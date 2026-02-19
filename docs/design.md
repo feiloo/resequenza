@@ -31,3 +31,29 @@ From `DESCRIPTION` and build files:
 - **R packages:** `Rcpp`, `stringr`, `dplyr`, `tibble`, `readr`, `pbapply`, `squash`, `iotools`, `seqminer`, `ks`, `Runuran`, `digest`.
 - **Linking/system:** `RcppArmadillo`, `RcppProgress`, BLAS/LAPACK/OpenMP toolchain, and `pandoc` for vignette builds.
 - **External preprocessing companion:** `sequenza-utils` (plus common BAM/tabix tooling) to generate `.seqz` from aligned sequencing data.
+
+## Design Decision (2026-02-19): Pileup-First Preprocessing
+
+For the redesign of this repository tooling, we will require **indexed pileup inputs** and remove BAM/FASTQ handling from the core runner.
+
+### Decision
+- Core preprocessing mode is now **pileup-only**.
+- Required inputs:
+  - `normal.pileup.gz` + `normal.pileup.gz.tbi`
+  - `tumor.pileup.gz` + `tumor.pileup.gz.tbi`
+  - GC wiggle file (e.g., `ref.gc50.wig.gz`)
+- Core conversion command:
+  - `sequenza-utils bam2seqz --pileup -n <normal.pileup.gz> -t <tumor.pileup.gz> -gc <gc.wig.gz> -o <sample.seqz.gz>`
+
+### Rationale
+- Performance priority is higher than UX for this project.
+- The main bottleneck is generating mpileup from BAM, not only parsing.
+- Requiring pileup enables reuse of precomputed intermediates and better HPC throughput.
+
+### Architecture Impact
+- mpileup generation is treated as an **upstream responsibility** (separate stage/tool).
+- The sequenza runner focuses on:
+  1. pileup -> seqz
+  2. seqz binning
+  3. sequenza R fitting/reporting
+- Cache `seqz.gz` and `small.seqz.gz` outputs for iterative reruns.
