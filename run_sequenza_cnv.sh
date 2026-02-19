@@ -1,0 +1,321 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  run_sequenza_cnv.sh [options]
+
+Run a tumor-normal WES CNV pipeline:
+1) (optional) align FASTQs to BAM with bwa+samtools
+2) build GC wiggle + seqz with sequenza-utils
+3) run sequenza (R) to call copy-number segments
+
+Inputs (choose one mode):
+  FASTQ mode (default):
+    --tumor-r1 FILE --tumor-r2 FILE
+    --normal-r1 FILE --normal-r2 FILE
+  BAM mode:
+    --tumor-bam FILE --normal-bam FILE
+
+Required:
+  --reference FILE     Reference FASTA
+
+Optional:
+  --outdir DIR         Output directory (default: ./sequenza_run)
+  --sample-id ID       Sample prefix (default: tumor_vs_normal)
+  --threads N          Threads for alignment/samtools (default: 8)
+  --bin-width N        seqz binning window (default: 50)
+  --memory-max SIZE    systemd MemoryMax (default: 100G)
+  --memory-swap-max N  systemd MemorySwapMax (default: 0)
+  --no-systemd-limit   Disable systemd-run resource limiting
+  -h, --help           Show this help
+
+Example (FASTQ mode):
+  ./run_sequenza_cnv.sh \
+    --tumor-r1 WES_EA_T_1_R1.fastq.gz --tumor-r2 WES_EA_T_1_R2.fastq.gz \
+    --normal-r1 WES_EA_N_1_R1.fastq.gz --normal-r2 WES_EA_N_1_R2.fastq.gz \
+    --reference reference/Homo_sapiens_assembly38.fasta \
+    --sample-id WES_EA_T1_vs_N1 --outdir out_wes --threads 8
+
+Example (BAM mode):
+  ./run_sequenza_cnv.sh \
+    --tumor-bam WES_EA_T_1.bwa.dedup.bam --normal-bam WES_EA_N_1.bwa.dedup.bam \
+    --reference reference/Homo_sapiens_assembly38.fasta \
+    --sample-id WES_EA_T1_vs_N1 --outdir out_wes
+USAGE
+}
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+original_args=("$@")
+
+# Defaults
+outdir="${script_dir}/sequenza_run"
+sample_id="tumor_vs_normal"
+threads=8
+bin_width=50
+reference=""
+memory_max="100G"
+memory_swap_max="0"
+enable_systemd_limit=1
+
+tumor_r1=""
+tumor_r2=""
+normal_r1=""
+normal_r2=""
+tumor_bam=""
+normal_bam=""
+
+# Parse args
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --tumor-r1)
+      tumor_r1="$2"; shift 2 ;;
+    --tumor-r2)
+      tumor_r2="$2"; shift 2 ;;
+    --normal-r1)
+      normal_r1="$2"; shift 2 ;;
+    --normal-r2)
+      normal_r2="$2"; shift 2 ;;
+    --tumor-bam)
+      tumor_bam="$2"; shift 2 ;;
+    --normal-bam)
+      normal_bam="$2"; shift 2 ;;
+    --reference)
+      reference="$2"; shift 2 ;;
+    --outdir)
+      outdir="$2"; shift 2 ;;
+    --sample-id)
+      sample_id="$2"; shift 2 ;;
+    --threads)
+      threads="$2"; shift 2 ;;
+    --bin-width)
+      bin_width="$2"; shift 2 ;;
+    --memory-max)
+      memory_max="$2"; shift 2 ;;
+    --memory-swap-max)
+      memory_swap_max="$2"; shift 2 ;;
+    --no-systemd-limit)
+      enable_systemd_limit=0; shift ;;
+    -h|--help)
+      usage; exit 0 ;;
+    *)
+      echo "Error: unknown argument '$1'" >&2
+      usage >&2
+      exit 1 ;;
+  esac
+done
+
+check_file() {
+  local f="$1"
+  if [[ ! -s "$f" ]]; then
+    echo "Error: file not found or empty: $f" >&2
+    exit 1
+  fi
+}
+
+check_cmd() {
+  local c="$1"
+  if ! command -v "$c" >/dev/null 2>&1; then
+    echo "Error: required command not found: $c" >&2
+    exit 1
+  fi
+}
+
+# Re-run the full script under systemd with memory limits.
+# Use an env flag to prevent recursive systemd-run calls.
+if [[ "$enable_systemd_limit" -eq 1 && "${SEQUENZA_IN_SYSTEMD:-0}" != "1" ]]; then
+  check_cmd systemd-run
+  unit_safe="$(echo "${sample_id}" | tr -cs 'A-Za-z0-9_.-' '_')"
+  unit_name="sequenza-cnv-${unit_safe}-$(date +%s)"
+  echo "[INFO] Launching under systemd-run (${unit_name}) with MemoryMax=${memory_max}, MemorySwapMax=${memory_swap_max}"
+  exec systemd-run \
+    --quiet \
+    --wait \
+    --collect \
+    --pipe \
+    --same-dir \
+    --unit "${unit_name}" \
+    --property "MemoryMax=${memory_max}" \
+    --property "MemorySwapMax=${memory_swap_max}" \
+    --setenv=SEQUENZA_IN_SYSTEMD=1 \
+    "$0" "${original_args[@]}"
+fi
+
+if [[ -z "$reference" ]]; then
+  echo "Error: --reference is required" >&2
+  usage >&2
+  exit 1
+fi
+check_file "$reference"
+
+# Validate mode
+fastq_mode=0
+bam_mode=0
+if [[ -n "$tumor_bam" || -n "$normal_bam" ]]; then
+  if [[ -z "$tumor_bam" || -z "$normal_bam" ]]; then
+    echo "Error: provide both --tumor-bam and --normal-bam" >&2
+    exit 1
+  fi
+  bam_mode=1
+fi
+
+if [[ -n "$tumor_r1" || -n "$tumor_r2" || -n "$normal_r1" || -n "$normal_r2" ]]; then
+  if [[ -z "$tumor_r1" || -z "$tumor_r2" || -z "$normal_r1" || -z "$normal_r2" ]]; then
+    echo "Error: provide all four FASTQ inputs in FASTQ mode" >&2
+    exit 1
+  fi
+  fastq_mode=1
+fi
+
+if [[ "$bam_mode" -eq 0 && "$fastq_mode" -eq 0 ]]; then
+  echo "Error: provide either FASTQ inputs or BAM inputs" >&2
+  usage >&2
+  exit 1
+fi
+
+if [[ "$bam_mode" -eq 1 && "$fastq_mode" -eq 1 ]]; then
+  echo "Error: provide either FASTQ mode or BAM mode, not both" >&2
+  exit 1
+fi
+
+mkdir -p "$outdir" "$outdir/align" "$outdir/seqz" "$outdir/results"
+
+# sequenza-utils wrapper
+sequtils_mode=""
+if command -v sequenza-utils >/dev/null 2>&1; then
+  sequtils_mode="cli"
+elif [[ -f "${script_dir}/sequenza-utils/sequenza/commands.py" ]]; then
+  check_cmd python3
+  sequtils_mode="module"
+else
+  echo "Error: sequenza-utils not found in PATH and local repo not found at ${script_dir}/sequenza-utils" >&2
+  exit 1
+fi
+
+run_sequtils() {
+  if [[ "$sequtils_mode" == "cli" ]]; then
+    sequenza-utils "$@"
+  else
+    PYTHONPATH="${script_dir}/sequenza-utils${PYTHONPATH:+:${PYTHONPATH}}" \
+      python3 -m sequenza.commands "$@"
+  fi
+}
+
+# Ensure R + sequenza package
+check_cmd Rscript
+if ! Rscript -e "quit(status = ifelse(requireNamespace('sequenza', quietly = TRUE), 0, 1))"; then
+  if [[ -d "${script_dir}/sequenza" ]]; then
+    echo "sequenza R package is not installed. Attempting local install from ${script_dir}/sequenza ..."
+    R CMD INSTALL "${script_dir}/sequenza"
+  else
+    echo "Error: R package 'sequenza' not installed and local source not found." >&2
+    exit 1
+  fi
+fi
+
+# Build reference indexes if needed
+check_cmd samtools
+if [[ "$fastq_mode" -eq 1 ]]; then
+  check_cmd bwa
+fi
+
+if [[ "$fastq_mode" -eq 1 ]]; then
+  if [[ ! -f "${reference}.bwt" || ! -f "${reference}.sa" ]]; then
+    echo "[INFO] Building bwa index for reference"
+    bwa index "$reference"
+  fi
+fi
+
+if [[ ! -f "${reference}.fai" ]]; then
+  echo "[INFO] Building samtools FASTA index"
+  samtools faidx "$reference"
+fi
+
+# Resolve BAMs
+if [[ "$fastq_mode" -eq 1 ]]; then
+  check_file "$tumor_r1"
+  check_file "$tumor_r2"
+  check_file "$normal_r1"
+  check_file "$normal_r2"
+
+  tumor_bam="$outdir/align/${sample_id}.tumor.sorted.bam"
+  normal_bam="$outdir/align/${sample_id}.normal.sorted.bam"
+
+  echo "[INFO] Aligning tumor FASTQs -> $tumor_bam"
+  bwa mem -t "$threads" \
+    -R "@RG\\tID:${sample_id}_tumor\\tSM:${sample_id}_tumor\\tPL:ILLUMINA" \
+    "$reference" "$tumor_r1" "$tumor_r2" \
+    | samtools sort -@ "$threads" -o "$tumor_bam" -
+  samtools index -@ "$threads" "$tumor_bam"
+
+  echo "[INFO] Aligning normal FASTQs -> $normal_bam"
+  bwa mem -t "$threads" \
+    -R "@RG\\tID:${sample_id}_normal\\tSM:${sample_id}_normal\\tPL:ILLUMINA" \
+    "$reference" "$normal_r1" "$normal_r2" \
+    | samtools sort -@ "$threads" -o "$normal_bam" -
+  samtools index -@ "$threads" "$normal_bam"
+else
+  check_file "$tumor_bam"
+  check_file "$normal_bam"
+  if [[ ! -f "${tumor_bam}.bai" ]]; then
+    samtools index -@ "$threads" "$tumor_bam"
+  fi
+  if [[ ! -f "${normal_bam}.bai" ]]; then
+    samtools index -@ "$threads" "$normal_bam"
+  fi
+fi
+
+# sequenza-utils preprocessing
+gc_wig="$outdir/seqz/$(basename "$reference").gc${bin_width}.wig.gz"
+raw_seqz="$outdir/seqz/${sample_id}.seqz.gz"
+binned_seqz="$outdir/seqz/${sample_id}.small.seqz.gz"
+
+if [[ ! -s "$gc_wig" ]]; then
+  echo "[INFO] Building GC wiggle: $gc_wig"
+  run_sequtils gc_wiggle -w "$bin_width" --fasta "$reference" -o "$gc_wig"
+fi
+
+echo "[INFO] Running sequenza-utils bam2seqz"
+run_sequtils bam2seqz \
+  -n "$normal_bam" \
+  -t "$tumor_bam" \
+  --fasta "$reference" \
+  -gc "$gc_wig" \
+  -o "$raw_seqz"
+
+echo "[INFO] Running sequenza-utils seqz_binning"
+run_sequtils seqz_binning --seqz "$raw_seqz" -w "$bin_width" -o "$binned_seqz"
+
+# sequenza analysis in R
+results_dir="$outdir/results"
+mkdir -p "$results_dir"
+
+echo "[INFO] Running sequenza in R"
+Rscript - "$binned_seqz" "$sample_id" "$results_dir" <<'RS'
+args <- commandArgs(trailingOnly = TRUE)
+seqz_file <- args[[1]]
+sample_id <- args[[2]]
+out_dir <- args[[3]]
+
+suppressPackageStartupMessages(library(sequenza))
+
+seqz_data <- sequenza.extract(seqz_file, verbose = TRUE)
+cp_table <- sequenza.fit(seqz_data, verbose = TRUE)
+sequenza.results(
+  sequenza.extract = seqz_data,
+  cp.table = cp_table,
+  sample.id = sample_id,
+  out.dir = out_dir
+)
+RS
+
+segments_file="$results_dir/${sample_id}_segments.txt"
+mutations_file="$results_dir/${sample_id}_mutations.txt"
+
+cat <<DONE
+[OK] Pipeline complete.
+- Segments/CNV calls: ${segments_file}
+- Mutation table:     ${mutations_file}
+- Full result folder: ${results_dir}
+DONE
