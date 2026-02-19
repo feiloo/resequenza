@@ -5,6 +5,8 @@ from sequenza.wig import Wiggle
 
 
 def add_parser(subparsers, module_name):
+    if module_name in subparsers.choices:
+        return subparsers.choices[module_name]
     return subparsers.add_parser(module_name, add_help=False,
                                  help=('Parse VCFs and other variant and '
                                        'coverage formats to produce seqz '

@@ -4,6 +4,8 @@ from sequenza.wig import Wiggle
 
 
 def add_parser(subparsers, module_name):
+    if module_name in subparsers.choices:
+        return subparsers.choices[module_name]
     return subparsers.add_parser(
         module_name, add_help=False, help=(
             'Given a fasta file and a window size it computes the GC '

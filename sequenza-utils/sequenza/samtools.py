@@ -2,8 +2,7 @@ import shlex
 import subprocess
 import os
 import signal
-
-from distutils.spawn import find_executable
+import shutil
 
 
 class bam_mpileup:
@@ -14,7 +13,7 @@ class bam_mpileup:
 
     def __init__(self, bam, fasta, q=20, Q=20,
                  samtools_bin='samtools', regions=[]):
-        samtools_bin = find_executable(samtools_bin)
+        samtools_bin = shutil.which(samtools_bin)
         if samtools_bin is None:
             raise Exception((
                 'Please install samtools or provide samtools path in the '
@@ -51,7 +50,7 @@ class indexed_pileup:
     '''
 
     def __init__(self, pileup, tabix_bin='tabix', regions=[]):
-        tabix_bin = find_executable(tabix_bin)
+        tabix_bin = shutil.which(tabix_bin)
         if tabix_bin is None:
             raise Exception((
                 'Please install tabix or provide tabix path in the '
@@ -74,7 +73,7 @@ def tabix_seqz(file_name, tabix_bin='tabix', seq=1, begin=2, end=2, skip=1):
     '''
     Index a seqz file with tabix
     '''
-    tabix_bin = find_executable(tabix_bin)
+    tabix_bin = shutil.which(tabix_bin)
     if tabix_bin is None:
         raise Exception((
             'Please install tabix or provide tabix path in the '
@@ -91,7 +90,7 @@ def program_version(program):
     Parse tabix or samtools help message in attempt to
     retrieve the software version: return format: [major, minor, *]
     '''
-    program_bin = find_executable(program)
+    program_bin = shutil.which(program)
     if program_bin is None:
         raise Exception((
             'Please install %s or provide %s path in the '
