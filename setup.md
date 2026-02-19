@@ -10,6 +10,14 @@ This repository installs `sequenza` from the local source directory at `sequenza
 Rscript --version
 ```
 
+### 1.1 Install required system tools
+
+`sequenza-utils` preprocessing needs `samtools` and `htslib-tools` (`tabix`/`bgzip`).
+
+```bash
+sudo dnf install -y samtools htslib-tools
+```
+
 ### 2. Use a local R library path
 
 ```bash
@@ -39,3 +47,16 @@ Expected output includes:
 
 - If R tries to install into `/usr/lib64/R/library` and fails, re-run with `--library="$R_LIBS_USER"` as shown above.
 - For repeated use in this shell, keep `R_LIBS_USER=/root/sequenza1/.Rlib` exported before running Sequenza-related commands.
+
+### Preprocessing timing note
+
+Observed runtime:
+
+```bash
+time python3 -m sequenza.commands gc_wiggle \
+  -w 50 \
+  --fasta reference/Homo_sapiens_assembly38.fasta \
+  -o out_wes/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz
+```
+
+This command takes about **2 minutes** on the current demo setup.

@@ -24,7 +24,7 @@ Required:
 Optional:
   --outdir DIR         Output directory (default: ./sequenza_run)
   --sample-id ID       Sample prefix (default: tumor_vs_normal)
-  --threads N          Threads for alignment/samtools (default: 8)
+  --threads N          Threads for alignment and bam2seqz parallelism (default: 8)
   --bin-width N        seqz binning window (default: 50)
   --memory-max SIZE    systemd MemoryMax (default: 100G)
   --memory-swap-max N  systemd MemorySwapMax (default: 0)
@@ -120,6 +120,56 @@ check_cmd() {
     echo "Error: required command not found: $c" >&2
     exit 1
   fi
+}
+
+detect_bam2seqz_chromosomes() {
+  local fai="$1"
+  local prefix=""
+  local -a selected=()
+  local chr
+
+  if awk '$1=="chr1"{found=1} END{exit(found ? 0 : 1)}' "$fai"; then
+    prefix="chr"
+  fi
+
+  for chr in {1..22} X Y; do
+    if awk -v name="${prefix}${chr}" '$1==name{found=1} END{exit(found ? 0 : 1)}' "$fai"; then
+      selected+=("${prefix}${chr}")
+    fi
+  done
+
+  if [[ "${#selected[@]}" -ge 2 ]]; then
+    printf '%s\n' "${selected[@]}"
+    return
+  fi
+
+  # Fallback for non-canonical references: use up to 25 contigs from FASTA index.
+  awk 'NR<=25 {print $1}' "$fai"
+}
+
+merge_seqz_parts() {
+  local out_seqz="$1"
+  shift
+  local -a parts=("$@")
+  local part
+
+  if [[ "${#parts[@]}" -eq 0 ]]; then
+    echo "Error: merge_seqz_parts called without input parts" >&2
+    exit 1
+  fi
+
+  for part in "${parts[@]}"; do
+    check_file "$part"
+  done
+
+  {
+    gzip -dc "${parts[0]}"
+    for part in "${parts[@]:1}"; do
+      gzip -dc "$part" | tail -n +2
+    done
+  } | bgzip -c > "$out_seqz"
+
+  tabix -f -s 1 -b 2 -e 2 -S 1 "$out_seqz"
 }
 
 # Re-run the full script under systemd with memory limits.
@@ -274,18 +324,77 @@ binned_seqz="$outdir/seqz/${sample_id}.small.seqz.gz"
 if [[ ! -s "$gc_wig" ]]; then
   echo "[INFO] Building GC wiggle: $gc_wig"
   run_sequtils gc_wiggle -w "$bin_width" --fasta "$reference" -o "$gc_wig"
+else
+  echo "[INFO] Reusing cached GC wiggle: $gc_wig"
 fi
 
-echo "[INFO] Running sequenza-utils bam2seqz"
-run_sequtils bam2seqz \
-  -n "$normal_bam" \
-  -t "$tumor_bam" \
-  --fasta "$reference" \
-  -gc "$gc_wig" \
-  -o "$raw_seqz"
+if [[ ! -s "$raw_seqz" ]]; then
+  if [[ "$threads" -gt 1 ]]; then
+    mapfile -t bam2seqz_chromosomes < <(detect_bam2seqz_chromosomes "${reference}.fai")
+    if [[ "${#bam2seqz_chromosomes[@]}" -ge 2 ]]; then
+      check_cmd bgzip
+      check_cmd tabix
+      parallel_prefix="$outdir/seqz/${sample_id}.parallel.seqz.gz"
+      part_prefix="${parallel_prefix%.seqz.gz}"
+      part_files=()
+      parts_missing=0
 
-echo "[INFO] Running sequenza-utils seqz_binning"
-run_sequtils seqz_binning --seqz "$raw_seqz" -w "$bin_width" -o "$binned_seqz"
+      for chr in "${bam2seqz_chromosomes[@]}"; do
+        part_files+=("${part_prefix}_${chr}.seqz.gz")
+      done
+
+      for part in "${part_files[@]}"; do
+        if [[ ! -s "$part" ]]; then
+          parts_missing=1
+          break
+        fi
+      done
+
+      if [[ "$parts_missing" -eq 1 ]]; then
+        echo "[INFO] Running sequenza-utils bam2seqz in parallel (${threads} workers)"
+        run_sequtils bam2seqz \
+          -n "$normal_bam" \
+          -t "$tumor_bam" \
+          --fasta "$reference" \
+          -gc "$gc_wig" \
+          --parallel "$threads" \
+          -C "${bam2seqz_chromosomes[@]}" \
+          -o "$parallel_prefix"
+      else
+        echo "[INFO] Reusing cached chromosome-level bam2seqz outputs"
+      fi
+
+      echo "[INFO] Merging chromosome-level seqz outputs -> $raw_seqz"
+      merge_seqz_parts "$raw_seqz" "${part_files[@]}"
+    else
+      echo "[WARN] Could not detect >=2 chromosomes for parallel bam2seqz; falling back to serial mode"
+      echo "[INFO] Running sequenza-utils bam2seqz"
+      run_sequtils bam2seqz \
+        -n "$normal_bam" \
+        -t "$tumor_bam" \
+        --fasta "$reference" \
+        -gc "$gc_wig" \
+        -o "$raw_seqz"
+    fi
+  else
+    echo "[INFO] Running sequenza-utils bam2seqz"
+    run_sequtils bam2seqz \
+      -n "$normal_bam" \
+      -t "$tumor_bam" \
+      --fasta "$reference" \
+      -gc "$gc_wig" \
+      -o "$raw_seqz"
+  fi
+else
+  echo "[INFO] Reusing cached raw seqz: $raw_seqz"
+fi
+
+if [[ ! -s "$binned_seqz" ]]; then
+  echo "[INFO] Running sequenza-utils seqz_binning"
+  run_sequtils seqz_binning --seqz "$raw_seqz" -w "$bin_width" -o "$binned_seqz"
+else
+  echo "[INFO] Reusing cached binned seqz: $binned_seqz"
+fi
 
 # sequenza analysis in R
 results_dir="$outdir/results"

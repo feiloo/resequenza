@@ -1,0 +1,25 @@
+# Run Sequenza CNV (BAM Mode)
+
+this project, improvements and ports are based on sequenza-utils tag 3.0.0 commit: 628964e0041567352edb42288ed8ae81f263cd42
+and sequenza 3.0.0 commit: 4ba0b8fe4b5ee5e8c53b389c6c89af4659e345cc
+
+Use this command from the repository root to run the pipeline with existing BAMs:
+
+```bash
+export R_LIBS_USER=/root/sequenza1/.Rlib
+
+./run_sequenza_cnv.sh \
+  --tumor-bam WES_EA_T_1.bwa.dedup.bam \
+  --normal-bam WES_EA_N_1.bwa.dedup.bam \
+  --reference reference/Homo_sapiens_assembly38.fasta \
+  --outdir out_wes \
+  --threads 20 \
+  --no-systemd-limit
+```
+
+## Notes
+
+- The script now caches preprocessing outputs in `out_wes/seqz/`. Re-running will skip completed preprocessing files.
+- `--threads 20` enables parallel chromosome-level `bam2seqz` preprocessing and then merges outputs automatically.
+- If you want memory limits enabled via `systemd-run`, remove `--no-systemd-limit`.
+- Required system tools for preprocessing: `samtools`, `tabix`, `bgzip` (from `htslib-tools`).
