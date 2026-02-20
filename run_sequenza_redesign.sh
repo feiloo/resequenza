@@ -53,6 +53,7 @@ r_lib="${script_dir}/ephemeral_build_testdata/r_libs/run_sequenza_redesign"
 memory_max="100G"
 memory_swap_max="0"
 enable_systemd_limit=1
+vroom_connection_size="${VROOM_CONNECTION_SIZE:-67108864}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -189,6 +190,7 @@ if [[ "$enable_systemd_limit" -eq 1 && "${SEQUENZA_IN_SYSTEMD:-0}" != "1" ]]; th
     --property "MemoryMax=${memory_max}" \
     --property "MemorySwapMax=${memory_swap_max}" \
     --setenv=SEQUENZA_IN_SYSTEMD=1 \
+    --setenv=VROOM_CONNECTION_SIZE="${vroom_connection_size}" \
     "$0" "${original_args[@]}"
 fi
 
@@ -218,6 +220,7 @@ if [[ -n "${R_LIBS:-}" ]]; then
 else
   export R_LIBS="${r_lib}"
 fi
+export VROOM_CONNECTION_SIZE="${vroom_connection_size}"
 
 mkdir -p "$outdir" "$outdir/seqz" "$outdir/results"
 
@@ -285,20 +288,31 @@ if [[ ! -s "$raw_seqz" ]]; then
 
       if [[ "$parts_missing" -eq 1 ]]; then
         echo "[INFO] Running sequenza-utils bam2seqz --pileup in parallel (${threads} workers)"
-        run_sequtils bam2seqz \
+        if run_sequtils bam2seqz \
           --pileup \
           -n "$normal_pileup" \
           -t "$tumor_pileup" \
           -gc "$gc_wig" \
           --parallel "$threads" \
           -C "${bam2seqz_chromosomes[@]}" \
-          -o "$parallel_prefix"
+          -o "$parallel_prefix"; then
+          echo "[INFO] Merging chromosome-level seqz outputs -> $raw_seqz"
+          merge_seqz_parts "$raw_seqz" "${part_files[@]}"
+        else
+          echo "[WARN] Parallel pileup bam2seqz failed; falling back to serial mode"
+          echo "[INFO] Running sequenza-utils bam2seqz --pileup"
+          run_sequtils bam2seqz \
+            --pileup \
+            -n "$normal_pileup" \
+            -t "$tumor_pileup" \
+            -gc "$gc_wig" \
+            -o "$raw_seqz"
+        fi
       else
         echo "[INFO] Reusing cached chromosome-level pileup bam2seqz outputs"
+        echo "[INFO] Merging chromosome-level seqz outputs -> $raw_seqz"
+        merge_seqz_parts "$raw_seqz" "${part_files[@]}"
       fi
-
-      echo "[INFO] Merging chromosome-level seqz outputs -> $raw_seqz"
-      merge_seqz_parts "$raw_seqz" "${part_files[@]}"
     else
       echo "[WARN] Could not detect >=2 chromosomes for parallel bam2seqz; falling back to serial mode"
       echo "[INFO] Running sequenza-utils bam2seqz --pileup"
@@ -322,18 +336,26 @@ else
   echo "[INFO] Reusing cached raw seqz: $raw_seqz"
 fi
 
+binned_created=0
 if [[ ! -s "$binned_seqz" ]]; then
   echo "[INFO] Running sequenza-utils seqz_binning"
   run_sequtils seqz_binning --seqz "$raw_seqz" -w "$bin_width" -o "$binned_seqz"
+  binned_created=1
 else
   echo "[INFO] Reusing cached binned seqz: $binned_seqz"
 fi
 
-# sequenza 3.0.0 can crash in seqminer/tabix path on some seqz files.
-# Force plain gz read path by removing any stale/auto-generated tabix index.
-if [[ -f "${binned_seqz}.tbi" || -f "${binned_seqz}.csi" ]]; then
-  echo "[INFO] Removing binned seqz index to avoid sequenza/seqminer tabix crash"
+# seqz_binning creates tabix index for .gz outputs, but sequenza 3.0.0 can
+# crash via seqminer when binned seqz has an index. Remove only if generated
+# in this run; otherwise fail fast on stale cached indexes.
+if [[ "$binned_created" -eq 1 ]]; then
   rm -f "${binned_seqz}.tbi" "${binned_seqz}.csi"
+elif [[ -f "${binned_seqz}.tbi" || -f "${binned_seqz}.csi" ]]; then
+  echo "Error: found cached binned seqz index: ${binned_seqz}.tbi/.csi" >&2
+  echo "Error: remove binned seqz indexes or wipe caches before running:" >&2
+  echo "  rm -f '${binned_seqz}.tbi' '${binned_seqz}.csi'" >&2
+  echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+  exit 1
 fi
 
 # sequenza analysis in R
@@ -346,11 +368,14 @@ args <- commandArgs(trailingOnly = TRUE)
 seqz_file <- args[[1]]
 sample_id <- args[[2]]
 out_dir <- args[[3]]
+if (!nzchar(Sys.getenv("VROOM_CONNECTION_SIZE"))) {
+  Sys.setenv(VROOM_CONNECTION_SIZE = "67108864")
+}
 
 suppressPackageStartupMessages(library(sequenza))
 
 seqz_data <- sequenza.extract(seqz_file, verbose = TRUE)
-cp_table <- sequenza.fit(seqz_data, verbose = TRUE)
+cp_table <- sequenza.fit(seqz_data)
 sequenza.results(
   sequenza.extract = seqz_data,
   cp.table = cp_table,

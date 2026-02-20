@@ -714,6 +714,15 @@ ensure_sequenza_in_lib() {
 build_pileup() {
   local bam="$1"
   local out="$2"
+  local io_threads="${3:-1}"
+  local bgzip_threads="${4:-1}"
+
+  if [[ "$io_threads" -lt 1 ]]; then
+    io_threads=1
+  fi
+  if [[ "$bgzip_threads" -lt 1 ]]; then
+    bgzip_threads=1
+  fi
 
   if [[ "$force" -eq 0 && -s "$out" ]] && has_index "$out"; then
     echo "[INFO] Reusing cached pileup: $out"
@@ -721,11 +730,47 @@ build_pileup() {
   fi
 
   mkdir -p "$(dirname "$out")"
-  echo "[INFO] Building pileup: $out"
-  samtools view -u "$bam" \
+  echo "[INFO] Building pileup: $out (io_threads=${io_threads}, bgzip_threads=${bgzip_threads})"
+  samtools view -@ "$io_threads" -u "$bam" \
     | samtools mpileup -f "$reference" -q 20 -Q 20 - \
-    | bgzip -c > "$out"
+    | bgzip -@ "$bgzip_threads" -c > "$out"
   tabix -f -s 1 -b 2 -e 2 "$out"
+}
+
+build_pair_pileups() {
+  local normal_bam_in="$1"
+  local normal_out="$2"
+  local tumor_bam_in="$3"
+  local tumor_out="$4"
+  local jobs=1
+  local threads_per_job=1
+
+  if [[ "$threads" -ge 2 ]]; then
+    jobs=2
+  fi
+  threads_per_job=$((threads / jobs))
+  if [[ "$threads_per_job" -lt 1 ]]; then
+    threads_per_job=1
+  fi
+
+  if [[ "$jobs" -eq 2 ]]; then
+    local fail=0
+    echo "[INFO] Building normal and tumor pileups concurrently (${threads_per_job} threads per pileup job)"
+    build_pileup "$normal_bam_in" "$normal_out" "$threads_per_job" "$threads_per_job" &
+    local pid_normal=$!
+    build_pileup "$tumor_bam_in" "$tumor_out" "$threads_per_job" "$threads_per_job" &
+    local pid_tumor=$!
+
+    wait "$pid_normal" || fail=1
+    wait "$pid_tumor" || fail=1
+    if [[ "$fail" -ne 0 ]]; then
+      echo "Error: one or more pileup builds failed" >&2
+      exit 1
+    fi
+  else
+    build_pileup "$normal_bam_in" "$normal_out" "$threads_per_job" "$threads_per_job"
+    build_pileup "$tumor_bam_in" "$tumor_out" "$threads_per_job" "$threads_per_job"
+  fi
 }
 
 run_baseline_if_needed() {
@@ -806,8 +851,7 @@ pileup_dir="${tmpdir}/pileup"
 normal_pileup="${pileup_dir}/${sample_id}.normal.pileup.gz"
 tumor_pileup="${pileup_dir}/${sample_id}.tumor.pileup.gz"
 
-build_pileup "$normal_bam" "$normal_pileup"
-build_pileup "$tumor_bam" "$tumor_pileup"
+build_pair_pileups "$normal_bam" "$normal_pileup" "$tumor_bam" "$tumor_pileup"
 run_redesign_if_needed "$normal_pileup" "$tumor_pileup" "$gc_wig"
 
 old_results="${old_outdir}/results"

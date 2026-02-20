@@ -1,0 +1,4 @@
+# Local ephemeral build/test dependencies and generated artifacts
+ephemeral_build_testdata/**
+!ephemeral_build_testdata/.gitkeep
+build/test/data/
