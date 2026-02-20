@@ -471,6 +471,13 @@ else
   echo "[INFO] Reusing cached binned seqz: $binned_seqz"
 fi
 
+# sequenza 3.0.0 can crash in seqminer/tabix path on some seqz files.
+# Force plain gz read path by removing any stale/auto-generated tabix index.
+if [[ -f "${binned_seqz}.tbi" || -f "${binned_seqz}.csi" ]]; then
+  echo "[INFO] Removing binned seqz index to avoid sequenza/seqminer tabix crash"
+  rm -f "${binned_seqz}.tbi" "${binned_seqz}.csi"
+fi
+
 # sequenza analysis in R
 results_dir="$outdir/results"
 mkdir -p "$results_dir"

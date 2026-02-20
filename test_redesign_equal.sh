@@ -27,6 +27,8 @@ Options:
   --copynumber-src DIR   Local copynumber source dir (default: copynumber)
   --old-r-lib DIR        R library for baseline run (default: ephemeral_build_testdata/r_libs/old_sequenza_300)
   --new-r-lib DIR        R library for redesign run (default: ephemeral_build_testdata/r_libs/redesign_sequenza_300)
+  --wipe-caches          Remove cached seqz/results/pileup artifacts before running
+  --deps-only            Install deps + sequenza in old/new libs, then exit
   --force                Re-run all steps even if cached outputs exist
   -h, --help             Show this help
 
@@ -34,6 +36,8 @@ Behavior:
   - Installs missing R deps separately for old and redesign libs.
   - Pins old/reference iotools to 0.3-2 for sequenza 3.0.0 compatibility.
   - Reuses cached package dirs from --cache-r-lib when available.
+  - When --wipe-caches (or --force) is set, removes cached run artifacts first.
+  - With --deps-only, skips pipeline execution after dependency install.
   - Installs sequenza from each source dir into its corresponding lib.
   - Runs old pipeline from BAM inputs.
   - Generates indexed normal/tumor pileups from BAMs.
@@ -65,6 +69,8 @@ copynumber_src="${script_dir}/copynumber"
 old_iotools_pin="0.3-2"
 old_r_lib="${data_root}/r_libs/old_sequenza_300"
 new_r_lib="${data_root}/r_libs/redesign_sequenza_300"
+wipe_caches=0
+deps_only=0
 force=0
 
 while [[ $# -gt 0 ]]; do
@@ -99,6 +105,10 @@ while [[ $# -gt 0 ]]; do
       old_r_lib="$2"; shift 2 ;;
     --new-r-lib)
       new_r_lib="$2"; shift 2 ;;
+    --wipe-caches)
+      wipe_caches=1; shift ;;
+    --deps-only)
+      deps_only=1; shift ;;
     --force)
       force=1; shift ;;
     -h|--help)
@@ -131,6 +141,29 @@ has_index() {
   [[ -f "${f}.tbi" || -f "${f}.csi" ]]
 }
 
+wipe_run_cache() {
+  local outdir="$1"
+  local sid="$2"
+  local gc_file="${outdir}/seqz/$(basename "$reference").gc${bin_width}.wig.gz"
+
+  echo "[INFO] Wiping cached run artifacts in: $outdir"
+  rm -f "$gc_file"
+  rm -f "${outdir}/seqz/${sid}.seqz.gz" "${outdir}/seqz/${sid}.seqz.gz.tbi" "${outdir}/seqz/${sid}.seqz.gz.csi"
+  rm -f "${outdir}/seqz/${sid}.small.seqz.gz" "${outdir}/seqz/${sid}.small.seqz.gz.tbi" "${outdir}/seqz/${sid}.small.seqz.gz.csi"
+  rm -f "${outdir}/seqz/${sid}.parallel"*.seqz.gz "${outdir}/seqz/${sid}.parallel"*.seqz.gz.tbi "${outdir}/seqz/${sid}.parallel"*.seqz.gz.csi
+  rm -f "${outdir}/results/${sid}_"*
+}
+
+wipe_pileup_cache() {
+  local tmp="$1"
+  local sid="$2"
+  local pileup_dir="${tmp}/pileup"
+
+  echo "[INFO] Wiping cached pileups in: $pileup_dir"
+  rm -f "${pileup_dir}/${sid}.normal.pileup.gz" "${pileup_dir}/${sid}.normal.pileup.gz.tbi" "${pileup_dir}/${sid}.normal.pileup.gz.csi"
+  rm -f "${pileup_dir}/${sid}.tumor.pileup.gz" "${pileup_dir}/${sid}.tumor.pileup.gz.tbi" "${pileup_dir}/${sid}.tumor.pileup.gz.csi"
+}
+
 check_cmd samtools
 check_cmd bgzip
 check_cmd tabix
@@ -154,6 +187,12 @@ if ! grep -q '^Version:[[:space:]]*3\.0\.0' "${old_sequenza_src}/DESCRIPTION"; t
 fi
 
 mkdir -p "$old_r_lib" "$new_r_lib" "$tmpdir" "$old_outdir" "$new_outdir"
+
+if [[ "$wipe_caches" -eq 1 || "$force" -eq 1 ]]; then
+  wipe_run_cache "$old_outdir" "$sample_id"
+  wipe_run_cache "$new_outdir" "$sample_id"
+  wipe_pileup_cache "$tmpdir" "$sample_id"
+fi
 
 old_seq_version="$(grep -E '^Version:' "${old_sequenza_src}/DESCRIPTION" | awk '{print $2}')"
 new_seq_version="$(grep -E '^Version:' "${new_sequenza_src}/DESCRIPTION" | awk '{print $2}')"
@@ -750,6 +789,14 @@ compare_file() {
 
 ensure_sequenza_in_lib "$old_r_lib" "old" "$old_sequenza_src" "$old_seq_version"
 ensure_sequenza_in_lib "$new_r_lib" "redesign" "$new_sequenza_src" "$new_seq_version"
+
+if [[ "$deps_only" -eq 1 ]]; then
+  echo "[OK] Dependency install complete for old/redesign libs."
+  echo "[OK] old lib: $old_r_lib"
+  echo "[OK] redesign lib: $new_r_lib"
+  exit 0
+fi
+
 run_baseline_if_needed
 
 gc_wig="${old_outdir}/seqz/$(basename "$reference").gc${bin_width}.wig.gz"
