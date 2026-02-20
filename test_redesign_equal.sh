@@ -1,0 +1,791 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  test_redesign_equal.sh [options]
+
+Run baseline (run_sequenza_cnv.sh) vs redesign (run_sequenza_redesign.sh)
+and compare key result files for equality.
+
+Defaults assume this repository layout and WES demo BAMs.
+
+Options:
+  --tumor-bam FILE       Tumor BAM (default: WES_EA_T_1.bwa.dedup.bam)
+  --normal-bam FILE      Normal BAM (default: WES_EA_N_1.bwa.dedup.bam)
+  --reference FILE       Reference FASTA (default: reference/Homo_sapiens_assembly38.fasta)
+  --old-sequenza-src DIR Old/reference sequenza source dir (default: sequenza)
+  --new-sequenza-src DIR Redesign sequenza source dir (default: sequenza)
+  --sample-id ID         Sample id/prefix (default: tumor_vs_normal)
+  --threads N            Threads/workers (default: 20)
+  --bin-width N          seqz binning window (default: 50)
+  --old-outdir DIR       Baseline output directory (default: ephemeral_build_testdata/out_wes_old300)
+  --new-outdir DIR       Redesign output directory (default: ephemeral_build_testdata/out_wes_redesign300)
+  --tmpdir DIR           Temporary working directory (default: ephemeral_build_testdata/tmp/redesign_equal)
+  --cache-r-lib DIR      Optional shared cache lib to copy packages from first (default: .Rlib)
+  --copynumber-src DIR   Local copynumber source dir (default: copynumber)
+  --old-r-lib DIR        R library for baseline run (default: ephemeral_build_testdata/r_libs/old_sequenza_300)
+  --new-r-lib DIR        R library for redesign run (default: ephemeral_build_testdata/r_libs/redesign_sequenza_300)
+  --force                Re-run all steps even if cached outputs exist
+  -h, --help             Show this help
+
+Behavior:
+  - Installs missing R deps separately for old and redesign libs.
+  - Pins old/reference iotools to 0.3-2 for sequenza 3.0.0 compatibility.
+  - Reuses cached package dirs from --cache-r-lib when available.
+  - Installs sequenza from each source dir into its corresponding lib.
+  - Runs old pipeline from BAM inputs.
+  - Generates indexed normal/tumor pileups from BAMs.
+  - Runs redesign pipeline from those pileups.
+  - Compares key text outputs:
+      *_segments.txt
+      *_mutations.txt
+      *_alternative_solutions.txt
+      *_confints_CP.txt
+USAGE
+}
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+tumor_bam="${script_dir}/WES_EA_T_1.bwa.dedup.bam"
+normal_bam="${script_dir}/WES_EA_N_1.bwa.dedup.bam"
+reference="${script_dir}/reference/Homo_sapiens_assembly38.fasta"
+old_sequenza_src="${script_dir}/sequenza"
+new_sequenza_src="${script_dir}/sequenza"
+sample_id="tumor_vs_normal"
+threads=20
+bin_width=50
+data_root="${script_dir}/ephemeral_build_testdata"
+old_outdir="${data_root}/out_wes_old300"
+new_outdir="${data_root}/out_wes_redesign300"
+tmpdir="${data_root}/tmp/redesign_equal"
+cache_r_lib="${script_dir}/.Rlib"
+copynumber_src="${script_dir}/copynumber"
+old_iotools_pin="0.3-2"
+old_r_lib="${data_root}/r_libs/old_sequenza_300"
+new_r_lib="${data_root}/r_libs/redesign_sequenza_300"
+force=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --tumor-bam)
+      tumor_bam="$2"; shift 2 ;;
+    --normal-bam)
+      normal_bam="$2"; shift 2 ;;
+    --reference)
+      reference="$2"; shift 2 ;;
+    --old-sequenza-src)
+      old_sequenza_src="$2"; shift 2 ;;
+    --new-sequenza-src)
+      new_sequenza_src="$2"; shift 2 ;;
+    --sample-id)
+      sample_id="$2"; shift 2 ;;
+    --threads)
+      threads="$2"; shift 2 ;;
+    --bin-width)
+      bin_width="$2"; shift 2 ;;
+    --old-outdir)
+      old_outdir="$2"; shift 2 ;;
+    --new-outdir)
+      new_outdir="$2"; shift 2 ;;
+    --tmpdir)
+      tmpdir="$2"; shift 2 ;;
+    --cache-r-lib)
+      cache_r_lib="$2"; shift 2 ;;
+    --copynumber-src)
+      copynumber_src="$2"; shift 2 ;;
+    --old-r-lib)
+      old_r_lib="$2"; shift 2 ;;
+    --new-r-lib)
+      new_r_lib="$2"; shift 2 ;;
+    --force)
+      force=1; shift ;;
+    -h|--help)
+      usage; exit 0 ;;
+    *)
+      echo "Error: unknown argument '$1'" >&2
+      usage >&2
+      exit 1 ;;
+  esac
+done
+
+check_cmd() {
+  local c="$1"
+  if ! command -v "$c" >/dev/null 2>&1; then
+    echo "Error: required command not found: $c" >&2
+    exit 1
+  fi
+}
+
+check_file() {
+  local f="$1"
+  if [[ ! -s "$f" ]]; then
+    echo "Error: file not found or empty: $f" >&2
+    exit 1
+  fi
+}
+
+has_index() {
+  local f="$1"
+  [[ -f "${f}.tbi" || -f "${f}.csi" ]]
+}
+
+check_cmd samtools
+check_cmd bgzip
+check_cmd tabix
+check_cmd Rscript
+check_cmd diff
+check_cmd curl
+
+old_script="${script_dir}/run_sequenza_cnv.sh"
+new_script="${script_dir}/run_sequenza_redesign.sh"
+check_file "$old_script"
+check_file "$new_script"
+check_file "${old_sequenza_src}/DESCRIPTION"
+check_file "${new_sequenza_src}/DESCRIPTION"
+check_file "$tumor_bam"
+check_file "$normal_bam"
+check_file "$reference"
+
+if ! grep -q '^Version:[[:space:]]*3\.0\.0' "${old_sequenza_src}/DESCRIPTION"; then
+  echo "Error: ${old_sequenza_src}/DESCRIPTION is not version 3.0.0" >&2
+  exit 1
+fi
+
+mkdir -p "$old_r_lib" "$new_r_lib" "$tmpdir" "$old_outdir" "$new_outdir"
+
+old_seq_version="$(grep -E '^Version:' "${old_sequenza_src}/DESCRIPTION" | awk '{print $2}')"
+new_seq_version="$(grep -E '^Version:' "${new_sequenza_src}/DESCRIPTION" | awk '{print $2}')"
+
+ensure_r_deps_for_lib() {
+  local lib_dir="$1"
+  local lib_label="$2"
+  local src_dir="$3"
+  local cache_lib="${4:-}"
+  local local_copynumber_src="${5:-}"
+  local pinned_iotools_version="${6:-0.3-2}"
+  local desc_file="${src_dir}/DESCRIPTION"
+
+  R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
+    Rscript --vanilla - "$lib_dir" "$desc_file" "$lib_label" "$cache_lib" "$local_copynumber_src" "$pinned_iotools_version" <<'RS'
+args <- commandArgs(trailingOnly = TRUE)
+lib_dir <- args[[1]]
+desc_file <- args[[2]]
+lib_label <- args[[3]]
+cache_lib <- ifelse(length(args) >= 4, args[[4]], "")
+copynumber_src <- ifelse(length(args) >= 5, args[[5]], "")
+pinned_iotools_version <- ifelse(length(args) >= 6, args[[6]], "0.3-2")
+
+dir.create(lib_dir, recursive = TRUE, showWarnings = FALSE)
+unlink(Sys.glob(file.path(lib_dir, "00LOCK*")), recursive = TRUE, force = TRUE)
+desc <- read.dcf(desc_file)
+fields <- intersect(c("Depends", "Imports", "LinkingTo"), colnames(desc))
+raw <- trimws(unlist(strsplit(paste(desc[1, fields], collapse = ","), ",")))
+raw <- raw[nzchar(raw)]
+pkgs <- unique(gsub("\\s*\\(.*\\)$", "", raw))
+pkgs <- setdiff(pkgs, "R")
+
+is_available_anywhere <- function(p) {
+  suppressWarnings(requireNamespace(p, quietly = TRUE))
+}
+
+normalize_version <- function(v) gsub("-", ".", v, fixed = TRUE)
+
+iotools_version_in_lib <- function() {
+  ip <- tryCatch(installed.packages(lib.loc = lib_dir), error = function(e) NULL)
+  if (is.null(ip) || !("iotools" %in% rownames(ip))) {
+    return("")
+  }
+  as.character(ip["iotools", "Version"])
+}
+
+iotools_is_pinned_ok <- function() {
+  cur <- iotools_version_in_lib()
+  if (!nzchar(cur)) {
+    return(FALSE)
+  }
+  identical(normalize_version(cur), normalize_version(pinned_iotools_version))
+}
+
+install_iotools_pinned <- function() {
+  target <- pinned_iotools_version
+  target_norm <- normalize_version(target)
+  if (iotools_is_pinned_ok()) {
+    return(TRUE)
+  }
+  cat("[INFO] Pinning old dependency iotools to", target, "(required by sequenza 3.0.0)\n")
+  urls <- c(
+    sprintf("https://cran.r-project.org/src/contrib/Archive/iotools/iotools_%s.tar.gz", target),
+    sprintf("https://cloud.r-project.org/src/contrib/Archive/iotools/iotools_%s.tar.gz", target)
+  )
+  for (u in urls) {
+    ok <- TRUE
+    tryCatch(
+      install.packages(u, repos = NULL, type = "source", lib = lib_dir),
+      error = function(e) ok <<- FALSE
+    )
+    if (ok && iotools_is_pinned_ok()) {
+      cat("[INFO] Installed pinned iotools version", target_norm, "for old lib.\n")
+      return(TRUE)
+    }
+  }
+  FALSE
+}
+
+missing <- pkgs[!vapply(pkgs, is_available_anywhere, logical(1))]
+if (identical(lib_label, "old") && !iotools_is_pinned_ok()) {
+  missing <- unique(c(missing, "iotools"))
+}
+if (length(missing) == 0) {
+  cat("[INFO] R deps already cached in", lib_label, "lib:", lib_dir, "\n")
+  quit(status = 0)
+}
+
+cat("[INFO] Installing missing R deps in", lib_label, "lib:", paste(missing, collapse = ", "), "\n")
+repos <- getOption("repos")
+if (is.null(repos) || !("CRAN" %in% names(repos)) || identical(repos["CRAN"], "@CRAN@") || !nzchar(repos["CRAN"])) {
+  repos["CRAN"] <- "https://cloud.r-project.org"
+}
+options(repos = repos)
+
+install_pkg <- function(pkg) {
+  is_installed <- function(p) is_available_anywhere(p)
+  parse_desc_deps <- function(desc_obj, exclude = character()) {
+    dep_fields <- c("Depends", "Imports", "LinkingTo")
+    fields <- intersect(dep_fields, colnames(desc_obj))
+    if (length(fields) == 0) {
+      return(character(0))
+    }
+    dep_raw <- trimws(unlist(strsplit(paste(desc_obj[1, fields], collapse = ","), ",")))
+    dep_raw <- dep_raw[nzchar(dep_raw)]
+    dep_pkgs <- unique(gsub("\\s*\\(.*\\)$", "", dep_raw))
+    setdiff(dep_pkgs, c("R", exclude))
+  }
+
+  ensure_pkg_deps_from_desc <- function(desc_obj, pkg_name) {
+    dep_pkgs <- parse_desc_deps(desc_obj, exclude = pkg_name)
+    if (length(dep_pkgs) == 0) {
+      return(TRUE)
+    }
+    cat("[INFO] Resolving dependencies for", pkg_name, ":", paste(dep_pkgs, collapse = ", "), "\n")
+    for (dp in dep_pkgs) {
+      if (!is_installed(dp)) {
+        if (!install_pkg(dp)) {
+          cat("[WARN] Failed dependency", dp, "required by", pkg_name, "\n")
+          return(FALSE)
+        }
+      }
+    }
+    TRUE
+  }
+
+  install_from_local_source <- function(pkg_name, src_dir) {
+    install_copynumber_offline_fallback <- function(src_dir_local) {
+      # Offline fallback: strip Bioconductor hard deps/imports from local copynumber.
+      if (pkg_name != "copynumber") {
+        return(FALSE)
+      }
+      if (!dir.exists(src_dir_local)) {
+        return(FALSE)
+      }
+      patched_src <- tempfile(pattern = "copynumber_offline_")
+      dir.create(patched_src, recursive = TRUE, showWarnings = FALSE)
+      ok_copy <- TRUE
+      tryCatch(
+        file.copy(src_dir_local, patched_src, recursive = TRUE),
+        error = function(e) ok_copy <<- FALSE
+      )
+      if (!ok_copy) {
+        return(FALSE)
+      }
+      pkg_dir <- file.path(patched_src, basename(src_dir_local))
+      desc_path2 <- file.path(pkg_dir, "DESCRIPTION")
+      ns_path2 <- file.path(pkg_dir, "NAMESPACE")
+      if (!file.exists(desc_path2) || !file.exists(ns_path2)) {
+        return(FALSE)
+      }
+
+      # Rewrite DESCRIPTION to remove Bioconductor package requirements.
+      desc2 <- tryCatch(read.dcf(desc_path2), error = function(e) NULL)
+      if (is.null(desc2)) {
+        return(FALSE)
+      }
+      desc2[1, "Depends"] <- "R (>= 2.10)"
+      if ("Imports" %in% colnames(desc2)) {
+        desc2 <- desc2[, setdiff(colnames(desc2), "Imports"), drop = FALSE]
+      }
+      ok_desc_write <- TRUE
+      tryCatch(
+        write.dcf(desc2, file = desc_path2),
+        error = function(e) ok_desc_write <<- FALSE
+      )
+      if (!ok_desc_write) {
+        return(FALSE)
+      }
+
+      ns_lines <- tryCatch(readLines(ns_path2, warn = FALSE), error = function(e) character())
+      if (length(ns_lines) == 0) {
+        return(FALSE)
+      }
+      ns_lines <- ns_lines[!grepl("^import\\(S4Vectors\\)$", ns_lines)]
+      ns_lines <- ns_lines[!grepl("^importFrom\\(IRanges, IRanges\\)$", ns_lines)]
+      ns_lines <- ns_lines[!grepl("^importFrom\\(GenomicRanges, GRanges\\)$", ns_lines)]
+      ns_lines <- ns_lines[!grepl("^importFrom\\(GenomicRanges, \"mcols<-\"\\)$", ns_lines)]
+      ok_ns_write <- TRUE
+      tryCatch(
+        writeLines(ns_lines, con = ns_path2),
+        error = function(e) ok_ns_write <<- FALSE
+      )
+      if (!ok_ns_write) {
+        return(FALSE)
+      }
+
+      ok_install <- TRUE
+      tryCatch(
+        install.packages(pkg_dir, repos = NULL, type = "source", lib = lib_dir),
+        error = function(e) ok_install <<- FALSE
+      )
+      ok_install && is_installed("copynumber")
+    }
+
+    if (!nzchar(src_dir) || !dir.exists(src_dir)) {
+      return(FALSE)
+    }
+    desc_path <- file.path(src_dir, "DESCRIPTION")
+    if (!file.exists(desc_path)) {
+      return(FALSE)
+    }
+    cat("[INFO] Trying local source for", pkg_name, "from", src_dir, "\n")
+    dep_desc <- tryCatch(read.dcf(desc_path), error = function(e) NULL)
+    if (!is.null(dep_desc)) {
+      if (!ensure_pkg_deps_from_desc(dep_desc, pkg_name)) {
+        cat("[WARN] Could not install local source dependencies for", pkg_name, "\n")
+        if (pkg_name == "copynumber") {
+          cat("[INFO] Trying offline fallback install for copynumber (no Bioconductor deps).\n")
+          if (install_copynumber_offline_fallback(src_dir)) {
+            cat("[INFO] Installed copynumber via offline fallback.\n")
+            return(TRUE)
+          }
+        }
+        return(FALSE)
+      }
+    }
+    ok <- TRUE
+    tryCatch(
+      install.packages(src_dir, repos = NULL, type = "source", lib = lib_dir),
+      error = function(e) {
+        cat("[WARN] Local source install failed for", pkg_name, ":", conditionMessage(e), "\n")
+        ok <<- FALSE
+      }
+    )
+    if (!ok && pkg_name == "copynumber") {
+      cat("[INFO] Trying offline fallback install for copynumber (no Bioconductor deps).\n")
+      if (install_copynumber_offline_fallback(src_dir)) {
+        cat("[INFO] Installed copynumber via offline fallback.\n")
+        return(TRUE)
+      }
+    }
+    if (ok && is_installed(pkg_name)) {
+      cat("[INFO] Installed", pkg_name, "from local source.\n")
+    }
+    ok && is_installed(pkg_name)
+  }
+
+  copy_from_cache <- function(p) {
+    if (!nzchar(cache_lib) || !dir.exists(cache_lib)) {
+      return(FALSE)
+    }
+    src <- file.path(cache_lib, p)
+    dst <- file.path(lib_dir, p)
+    if (!dir.exists(src)) {
+      return(FALSE)
+    }
+    if (identical(lib_label, "old") && p == "iotools") {
+      src_desc <- file.path(src, "DESCRIPTION")
+      src_ver <- tryCatch(
+        if (file.exists(src_desc)) as.character(read.dcf(src_desc)[1, "Version"]) else "",
+        error = function(e) ""
+      )
+      if (!identical(src_ver, normalize_version(pinned_iotools_version))) {
+        return(FALSE)
+      }
+    }
+    if (dir.exists(dst)) {
+      return(TRUE)
+    }
+    ok <- TRUE
+    tryCatch(
+      file.copy(src, lib_dir, recursive = TRUE),
+      error = function(e) ok <<- FALSE
+    )
+    ok && dir.exists(dst)
+  }
+
+  ensure_deps_for_installed_pkg_dir <- function(p) {
+    pkg_desc <- file.path(lib_dir, p, "DESCRIPTION")
+    if (!file.exists(pkg_desc)) {
+      return(TRUE)
+    }
+    desc_obj <- tryCatch(read.dcf(pkg_desc), error = function(e) NULL)
+    if (is.null(desc_obj)) {
+      return(TRUE)
+    }
+    ensure_pkg_deps_from_desc(desc_obj, p)
+  }
+
+  if (identical(lib_label, "old") && pkg == "iotools") {
+    if (iotools_is_pinned_ok()) {
+      return(TRUE)
+    }
+    return(install_iotools_pinned())
+  }
+
+  if (is_installed(pkg)) {
+    return(TRUE)
+  }
+  if (pkg == "copynumber" && install_from_local_source(pkg, copynumber_src)) {
+    return(TRUE)
+  }
+  if (copy_from_cache(pkg)) {
+    if (!ensure_deps_for_installed_pkg_dir(pkg)) {
+      return(FALSE)
+    }
+    if (is_installed(pkg)) {
+      return(TRUE)
+    }
+  }
+
+  ensure_biocmanager <- function() {
+    if (is_installed("BiocManager")) {
+      return(TRUE)
+    }
+    ok <- TRUE
+    tryCatch(
+      install.packages("BiocManager", lib = lib_dir, dependencies = TRUE),
+      error = function(e) ok <<- FALSE
+    )
+    ok && is_installed("BiocManager")
+  }
+
+  install_from_bioc <- function(p) {
+    parse_pkg_version <- function(lines, pkg_name) {
+      idx <- which(lines == paste0("Package: ", pkg_name))
+      if (length(idx) == 0) {
+        return(NULL)
+      }
+      i <- idx[1] + 1
+      while (i <= length(lines) && nzchar(lines[i])) {
+        if (startsWith(lines[i], "Version: ")) {
+          return(sub("^Version:\\s*", "", lines[i]))
+        }
+        i <- i + 1
+      }
+      NULL
+    }
+
+    install_from_bioc_manual <- function(pkg_name) {
+      # Try current and older Bioconductor release indices and install from tarball.
+      releases <- c(
+        "release", "3.22", "3.21", "3.20", "3.19", "3.18", "3.17",
+        "3.16", "3.15", "3.14", "3.13", "3.12", "3.11", "3.10", "3.9", "3.8"
+      )
+      for (rel in releases) {
+        packages_url <- sprintf(
+          "https://bioconductor.org/packages/%s/bioc/src/contrib/PACKAGES",
+          rel
+        )
+        packages_file <- tempfile(fileext = ".PACKAGES")
+        st <- tryCatch(
+          system2(
+            "curl",
+            c(
+              "-fsSL", "--retry", "3", "--retry-delay", "2",
+              "--max-time", "30", packages_url, "-o", packages_file
+            ),
+            stdout = FALSE, stderr = FALSE
+          ),
+          error = function(e) 1L
+        )
+        if (!identical(st, 0L) || !file.exists(packages_file)) {
+          next
+        }
+        lines <- tryCatch(readLines(packages_file, warn = FALSE), error = function(e) character())
+        version <- parse_pkg_version(lines, pkg_name)
+        if (is.null(version) || !nzchar(version)) {
+          next
+        }
+
+        tar_url <- sprintf(
+          "https://bioconductor.org/packages/%s/bioc/src/contrib/%s_%s.tar.gz",
+          rel, pkg_name, version
+        )
+        tar_file <- tempfile(fileext = ".tar.gz")
+        st2 <- tryCatch(
+          system2(
+            "curl",
+            c(
+              "-fsSL", "--retry", "3", "--retry-delay", "2",
+              "--max-time", "60", tar_url, "-o", tar_file
+            ),
+            stdout = FALSE, stderr = FALSE
+          ),
+          error = function(e) 1L
+        )
+        if (!identical(st2, 0L) || !file.exists(tar_file) || file.size(tar_file) == 0) {
+          next
+        }
+
+        # Install dependencies declared in the downloaded tarball first.
+        deps_ok <- TRUE
+        dep_desc <- NULL
+        dep_dir <- tempfile(pattern = "dep_desc_")
+        dir.create(dep_dir, recursive = TRUE, showWarnings = FALSE)
+        tryCatch(
+          {
+            untar(tar_file, exdir = dep_dir)
+            desc_candidates <- list.files(
+              dep_dir, pattern = "^DESCRIPTION$", recursive = TRUE, full.names = TRUE
+            )
+            desc_candidates <- unique(c(desc_candidates, file.path(dep_dir, "DESCRIPTION")))
+            desc_candidates <- desc_candidates[file.exists(desc_candidates)]
+            if (length(desc_candidates) > 0) {
+              dep_desc <- read.dcf(desc_candidates[1])
+            }
+          },
+          error = function(e) dep_desc <<- NULL
+        )
+        if (!is.null(dep_desc)) {
+          dep_pkgs <- parse_desc_deps(dep_desc, exclude = pkg_name)
+          for (dp in dep_pkgs) {
+            if (!is_installed(dp)) {
+              if (!install_pkg(dp)) {
+                deps_ok <- FALSE
+                break
+              }
+            }
+          }
+        }
+        if (!deps_ok) {
+          next
+        }
+
+        ok <- TRUE
+        tryCatch(
+          install.packages(tar_file, repos = NULL, type = "source", lib = lib_dir),
+          error = function(e) ok <<- FALSE
+        )
+        if (ok && is_installed(pkg_name)) {
+          return(TRUE)
+        }
+      }
+      FALSE
+    }
+
+    if (!ensure_biocmanager()) {
+      return(install_from_bioc_manual(p))
+    }
+    ok <- TRUE
+    tryCatch(
+      BiocManager::install(p, ask = FALSE, update = FALSE, lib = lib_dir, quiet = TRUE),
+      error = function(e) ok <<- FALSE
+    )
+    if (ok && is_installed(p)) {
+      return(TRUE)
+    }
+    install_from_bioc_manual(p)
+  }
+
+  if (pkg == "seqminer") {
+    ok <- TRUE
+    tryCatch(
+      install.packages("seqminer", lib = lib_dir, dependencies = TRUE),
+      error = function(e) ok <<- FALSE
+    )
+    if (!is_installed("seqminer")) {
+      ok <- TRUE
+      tryCatch(
+        install.packages(
+          "https://cran.r-project.org/src/contrib/Archive/seqminer/seqminer_8.0.tar.gz",
+          repos = NULL,
+          type = "source",
+          lib = lib_dir
+        ),
+        error = function(e) ok <<- FALSE
+      )
+    }
+    if (is_installed("seqminer")) {
+      return(TRUE)
+    }
+    return(install_from_bioc("seqminer"))
+  }
+
+  # Known Bioconductor dependency in sequenza 3.x.
+  if (pkg == "copynumber") {
+    return(install_from_bioc(pkg))
+  }
+
+  ok <- TRUE
+  tryCatch(
+    install.packages(pkg, lib = lib_dir, dependencies = TRUE),
+    error = function(e) ok <<- FALSE
+  )
+  if (ok && is_installed(pkg)) {
+    return(TRUE)
+  }
+
+  # Fallback for packages unavailable on CRAN for current R version.
+  install_from_bioc(pkg)
+}
+
+failed <- character(0)
+for (pkg in missing) {
+  if (!install_pkg(pkg)) {
+    failed <- c(failed, pkg)
+  }
+}
+
+if (length(failed) > 0) {
+  cat("[ERROR] Failed to install R deps:", paste(failed, collapse = ", "), "\n")
+  quit(status = 1)
+}
+
+cat("[INFO] R dependency install complete for", lib_label, "lib.\n")
+RS
+}
+
+ensure_sequenza_in_lib() {
+  local lib_dir="$1"
+  local lib_label="$2"
+  local src_dir="$3"
+  local expected_version="$4"
+
+  ensure_r_deps_for_lib "$lib_dir" "$lib_label" "$src_dir" "$cache_r_lib" "$copynumber_src" "$old_iotools_pin"
+
+  if ! R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
+      Rscript -e "ok <- requireNamespace('sequenza', quietly=TRUE) && as.character(utils::packageVersion('sequenza')) == '${expected_version}'; quit(status=ifelse(ok, 0, 1))"; then
+    echo "[INFO] Installing sequenza ${expected_version} into ${lib_label} lib: $lib_dir"
+    R_LIBS="$lib_dir" R_LIBS_SITE="" R CMD INSTALL --library="$lib_dir" "$src_dir"
+  fi
+
+  R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
+    Rscript -e "cat('[INFO] sequenza version in', '${lib_label}', 'lib:', as.character(utils::packageVersion('sequenza')), '\n')"
+}
+
+build_pileup() {
+  local bam="$1"
+  local out="$2"
+
+  if [[ "$force" -eq 0 && -s "$out" ]] && has_index "$out"; then
+    echo "[INFO] Reusing cached pileup: $out"
+    return
+  fi
+
+  mkdir -p "$(dirname "$out")"
+  echo "[INFO] Building pileup: $out"
+  samtools view -u "$bam" \
+    | samtools mpileup -f "$reference" -q 20 -Q 20 - \
+    | bgzip -c > "$out"
+  tabix -f -s 1 -b 2 -e 2 "$out"
+}
+
+run_baseline_if_needed() {
+  local old_segments="${old_outdir}/results/${sample_id}_segments.txt"
+  if [[ "$force" -eq 0 && -s "$old_segments" ]]; then
+    echo "[INFO] Reusing cached baseline output: $old_outdir"
+    return
+  fi
+
+  echo "[INFO] Running baseline pipeline (old script)"
+  R_LIBS_USER="$old_r_lib" R_LIBS="$old_r_lib" R_LIBS_SITE="" \
+    "$old_script" \
+      --tumor-bam "$tumor_bam" \
+      --normal-bam "$normal_bam" \
+      --reference "$reference" \
+      --sample-id "$sample_id" \
+      --threads "$threads" \
+      --bin-width "$bin_width" \
+      --r-lib "$old_r_lib" \
+      --outdir "$old_outdir" \
+      --no-systemd-limit
+}
+
+run_redesign_if_needed() {
+  local normal_pileup="$1"
+  local tumor_pileup="$2"
+  local gc_wig="$3"
+  local new_segments="${new_outdir}/results/${sample_id}_segments.txt"
+
+  if [[ "$force" -eq 0 && -s "$new_segments" ]]; then
+    echo "[INFO] Reusing cached redesign output: $new_outdir"
+    return
+  fi
+
+  echo "[INFO] Running redesign pipeline (pileup-first script)"
+  R_LIBS_USER="$new_r_lib" R_LIBS="$new_r_lib" R_LIBS_SITE="" \
+    "$new_script" \
+      --normal-pileup "$normal_pileup" \
+      --tumor-pileup "$tumor_pileup" \
+      --gc-wig "$gc_wig" \
+      --sample-id "$sample_id" \
+      --threads "$threads" \
+      --bin-width "$bin_width" \
+      --r-lib "$new_r_lib" \
+      --outdir "$new_outdir" \
+      --no-systemd-limit
+}
+
+compare_file() {
+  local left="$1"
+  local right="$2"
+  local label="$3"
+  if cmp -s "$left" "$right"; then
+    echo "[OK] ${label} matches"
+  else
+    echo "[FAIL] ${label} differs" >&2
+    diff -u "$left" "$right" | sed -n '1,200p' >&2 || true
+    return 1
+  fi
+}
+
+ensure_sequenza_in_lib "$old_r_lib" "old" "$old_sequenza_src" "$old_seq_version"
+ensure_sequenza_in_lib "$new_r_lib" "redesign" "$new_sequenza_src" "$new_seq_version"
+run_baseline_if_needed
+
+gc_wig="${old_outdir}/seqz/$(basename "$reference").gc${bin_width}.wig.gz"
+check_file "$gc_wig"
+
+pileup_dir="${tmpdir}/pileup"
+normal_pileup="${pileup_dir}/${sample_id}.normal.pileup.gz"
+tumor_pileup="${pileup_dir}/${sample_id}.tumor.pileup.gz"
+
+build_pileup "$normal_bam" "$normal_pileup"
+build_pileup "$tumor_bam" "$tumor_pileup"
+run_redesign_if_needed "$normal_pileup" "$tumor_pileup" "$gc_wig"
+
+old_results="${old_outdir}/results"
+new_results="${new_outdir}/results"
+check_file "${old_results}/${sample_id}_segments.txt"
+check_file "${new_results}/${sample_id}_segments.txt"
+
+status=0
+compare_file "${old_results}/${sample_id}_segments.txt" "${new_results}/${sample_id}_segments.txt" "segments" || status=1
+compare_file "${old_results}/${sample_id}_mutations.txt" "${new_results}/${sample_id}_mutations.txt" "mutations" || status=1
+compare_file "${old_results}/${sample_id}_alternative_solutions.txt" "${new_results}/${sample_id}_alternative_solutions.txt" "alternative_solutions" || status=1
+compare_file "${old_results}/${sample_id}_confints_CP.txt" "${new_results}/${sample_id}_confints_CP.txt" "confints_CP" || status=1
+
+if [[ "$status" -ne 0 ]]; then
+  echo "[FAIL] Redesign output is not identical to baseline for one or more files." >&2
+  exit 1
+fi
+
+cat <<DONE
+[OK] Redesign equality test passed.
+- Baseline output: ${old_outdir}
+- Redesign output: ${new_outdir}
+- Compared files:
+  - ${sample_id}_segments.txt
+  - ${sample_id}_mutations.txt
+  - ${sample_id}_alternative_solutions.txt
+  - ${sample_id}_confints_CP.txt
+DONE

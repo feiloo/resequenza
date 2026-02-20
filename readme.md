@@ -2,6 +2,7 @@
 
 this project, improvements and ports are based on sequenza-utils tag 3.0.0 commit: 628964e0041567352edb42288ed8ae81f263cd42
 and sequenza 3.0.0 commit: 4ba0b8fe4b5ee5e8c53b389c6c89af4659e345cc
+and copynumber commit 2e31d59f558d5e3e44215da2f612707791e3f030 from the copynumber hg38 fork repo: https://github.com/ShixiangWang/copynumber
 
 Use this command from the repository root to run the pipeline with existing BAMs:
 

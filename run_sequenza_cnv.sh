@@ -26,6 +26,7 @@ Optional:
   --sample-id ID       Sample prefix (default: tumor_vs_normal)
   --threads N          Threads for alignment and bam2seqz parallelism (default: 8)
   --bin-width N        seqz binning window (default: 50)
+  --r-lib DIR          R library dir (default: ./ephemeral_build_testdata/r_libs/run_sequenza_cnv)
   --memory-max SIZE    systemd MemoryMax (default: 100G)
   --memory-swap-max N  systemd MemorySwapMax (default: 0)
   --no-systemd-limit   Disable systemd-run resource limiting
@@ -55,6 +56,8 @@ sample_id="tumor_vs_normal"
 threads=8
 bin_width=50
 reference=""
+r_lib="${script_dir}/ephemeral_build_testdata/r_libs/run_sequenza_cnv"
+old_iotools_pin="0.3-2"
 memory_max="100G"
 memory_swap_max="0"
 enable_systemd_limit=1
@@ -91,6 +94,8 @@ while [[ $# -gt 0 ]]; do
       threads="$2"; shift 2 ;;
     --bin-width)
       bin_width="$2"; shift 2 ;;
+    --r-lib)
+      r_lib="$2"; shift 2 ;;
     --memory-max)
       memory_max="$2"; shift 2 ;;
     --memory-swap-max)
@@ -199,6 +204,14 @@ if [[ -z "$reference" ]]; then
 fi
 check_file "$reference"
 
+mkdir -p "$r_lib"
+export R_LIBS_USER="$r_lib"
+if [[ -n "${R_LIBS:-}" ]]; then
+  export R_LIBS="${r_lib}:${R_LIBS}"
+else
+  export R_LIBS="${r_lib}"
+fi
+
 # Validate mode
 fastq_mode=0
 bam_mode=0
@@ -252,12 +265,74 @@ run_sequtils() {
   fi
 }
 
+ensure_old_iotools_pin() {
+  local lib_dir="$1"
+  local pinned_version="$2"
+
+  R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
+    Rscript --vanilla - "$lib_dir" "$pinned_version" <<'RS'
+args <- commandArgs(trailingOnly = TRUE)
+lib_dir <- args[[1]]
+pinned_version <- ifelse(length(args) >= 2, args[[2]], "0.3-2")
+
+normalize_version <- function(v) gsub("-", ".", v, fixed = TRUE)
+
+iotools_version_in_lib <- function() {
+  ip <- tryCatch(installed.packages(lib.loc = lib_dir), error = function(e) NULL)
+  if (is.null(ip) || !("iotools" %in% rownames(ip))) {
+    return("")
+  }
+  as.character(ip["iotools", "Version"])
+}
+
+iotools_is_pinned_ok <- function() {
+  cur <- iotools_version_in_lib()
+  if (!nzchar(cur)) {
+    return(FALSE)
+  }
+  identical(normalize_version(cur), normalize_version(pinned_version))
+}
+
+if (iotools_is_pinned_ok()) {
+  cat("[INFO] old-sequenza iotools pin already satisfied:", as.character(utils::packageVersion("iotools")), "\n")
+  quit(status = 0)
+}
+
+cat("[INFO] Pinning old-sequenza dependency iotools to", pinned_version, "\n")
+urls <- c(
+  sprintf("https://cran.r-project.org/src/contrib/Archive/iotools/iotools_%s.tar.gz", pinned_version),
+  sprintf("https://cloud.r-project.org/src/contrib/Archive/iotools/iotools_%s.tar.gz", pinned_version)
+)
+
+ok <- FALSE
+for (u in urls) {
+  attempt_ok <- TRUE
+  tryCatch(
+    install.packages(u, repos = NULL, type = "source", lib = lib_dir),
+    error = function(e) attempt_ok <<- FALSE
+  )
+  if (attempt_ok && iotools_is_pinned_ok()) {
+    ok <- TRUE
+    break
+  }
+}
+
+if (!ok) {
+  cat("[ERROR] Failed to install pinned iotools", pinned_version, "for old sequenza.\n")
+  quit(status = 1)
+}
+
+cat("[INFO] Installed pinned iotools:", as.character(utils::packageVersion("iotools")), "\n")
+RS
+}
+
 # Ensure R + sequenza package
 check_cmd Rscript
+ensure_old_iotools_pin "$r_lib" "$old_iotools_pin"
 if ! Rscript -e "quit(status = ifelse(requireNamespace('sequenza', quietly = TRUE), 0, 1))"; then
   if [[ -d "${script_dir}/sequenza" ]]; then
     echo "sequenza R package is not installed. Attempting local install from ${script_dir}/sequenza ..."
-    R CMD INSTALL "${script_dir}/sequenza"
+    R CMD INSTALL --library="$r_lib" "${script_dir}/sequenza"
   else
     echo "Error: R package 'sequenza' not installed and local source not found." >&2
     exit 1

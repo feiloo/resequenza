@@ -1,0 +1,363 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  run_sequenza_redesign.sh [options]
+
+Run the redesigned pileup-first Sequenza pipeline:
+1) consume indexed tumor/normal pileups
+2) build seqz via sequenza-utils --pileup
+3) bin seqz and run sequenza (R)
+
+Required:
+  --normal-pileup FILE   Indexed normal pileup (.gz + .tbi/.csi)
+  --tumor-pileup FILE    Indexed tumor pileup (.gz + .tbi/.csi)
+  --gc-wig FILE          GC wiggle file (e.g. ref.gc50.wig.gz)
+
+Optional:
+  --outdir DIR           Output directory (default: ./sequenza_redesign_run)
+  --sample-id ID         Sample prefix (default: tumor_vs_normal)
+  --threads N            Parallel workers for bam2seqz --pileup (default: 8)
+  --bin-width N          seqz binning window (default: 50)
+  --r-lib DIR            R library dir (default: ./ephemeral_build_testdata/r_libs/run_sequenza_redesign)
+  --memory-max SIZE      systemd MemoryMax (default: 100G)
+  --memory-swap-max N    systemd MemorySwapMax (default: 0)
+  --no-systemd-limit     Disable systemd-run resource limiting
+  -h, --help             Show this help
+
+Example:
+  ./run_sequenza_redesign.sh \
+    --normal-pileup input/normal.pileup.gz \
+    --tumor-pileup input/tumor.pileup.gz \
+    --gc-wig out_wes/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz \
+    --sample-id WES_EA_T1_vs_N1 \
+    --outdir out_wes_redesign \
+    --threads 20
+USAGE
+}
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+original_args=("$@")
+
+# Defaults
+outdir="${script_dir}/sequenza_redesign_run"
+sample_id="tumor_vs_normal"
+threads=8
+bin_width=50
+normal_pileup=""
+tumor_pileup=""
+gc_wig=""
+r_lib="${script_dir}/ephemeral_build_testdata/r_libs/run_sequenza_redesign"
+memory_max="100G"
+memory_swap_max="0"
+enable_systemd_limit=1
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --normal-pileup)
+      normal_pileup="$2"; shift 2 ;;
+    --tumor-pileup)
+      tumor_pileup="$2"; shift 2 ;;
+    --gc-wig)
+      gc_wig="$2"; shift 2 ;;
+    --outdir)
+      outdir="$2"; shift 2 ;;
+    --sample-id)
+      sample_id="$2"; shift 2 ;;
+    --threads)
+      threads="$2"; shift 2 ;;
+    --bin-width)
+      bin_width="$2"; shift 2 ;;
+    --r-lib)
+      r_lib="$2"; shift 2 ;;
+    --memory-max)
+      memory_max="$2"; shift 2 ;;
+    --memory-swap-max)
+      memory_swap_max="$2"; shift 2 ;;
+    --no-systemd-limit)
+      enable_systemd_limit=0; shift ;;
+    -h|--help)
+      usage; exit 0 ;;
+    *)
+      echo "Error: unknown argument '$1'" >&2
+      usage >&2
+      exit 1 ;;
+  esac
+done
+
+check_file() {
+  local f="$1"
+  if [[ ! -s "$f" ]]; then
+    echo "Error: file not found or empty: $f" >&2
+    exit 1
+  fi
+}
+
+check_cmd() {
+  local c="$1"
+  if ! command -v "$c" >/dev/null 2>&1; then
+    echo "Error: required command not found: $c" >&2
+    exit 1
+  fi
+}
+
+has_index() {
+  local f="$1"
+  [[ -f "${f}.tbi" || -f "${f}.csi" ]]
+}
+
+detect_pileup_chromosomes() {
+  local pileup="$1"
+  local -a all=()
+  local -a selected=()
+  local prefix=""
+  local chr
+  local entry
+
+  mapfile -t all < <(tabix -l "$pileup" 2>/dev/null || true)
+  if [[ "${#all[@]}" -eq 0 ]]; then
+    return 1
+  fi
+
+  for entry in "${all[@]}"; do
+    if [[ "$entry" == "chr1" ]]; then
+      prefix="chr"
+      break
+    fi
+  done
+
+  for chr in {1..22} X Y; do
+    local name="${prefix}${chr}"
+    for entry in "${all[@]}"; do
+      if [[ "$entry" == "$name" ]]; then
+        selected+=("$name")
+        break
+      fi
+    done
+  done
+
+  if [[ "${#selected[@]}" -ge 2 ]]; then
+    printf '%s\n' "${selected[@]}"
+    return 0
+  fi
+
+  # Fallback for non-canonical references.
+  printf '%s\n' "${all[@]:0:25}"
+}
+
+merge_seqz_parts() {
+  local out_seqz="$1"
+  shift
+  local -a parts=("$@")
+  local part
+
+  if [[ "${#parts[@]}" -eq 0 ]]; then
+    echo "Error: merge_seqz_parts called without input parts" >&2
+    exit 1
+  fi
+
+  for part in "${parts[@]}"; do
+    check_file "$part"
+  done
+
+  {
+    gzip -dc "${parts[0]}"
+    for part in "${parts[@]:1}"; do
+      gzip -dc "$part" | tail -n +2
+    done
+  } | bgzip -c > "$out_seqz"
+
+  tabix -f -s 1 -b 2 -e 2 -S 1 "$out_seqz"
+}
+
+# Re-run the full script under systemd with memory limits.
+# Use an env flag to prevent recursive systemd-run calls.
+if [[ "$enable_systemd_limit" -eq 1 && "${SEQUENZA_IN_SYSTEMD:-0}" != "1" ]]; then
+  check_cmd systemd-run
+  unit_safe="$(echo "${sample_id}" | tr -cs 'A-Za-z0-9_.-' '_')"
+  unit_name="sequenza-redesign-${unit_safe}-$(date +%s)"
+  echo "[INFO] Launching under systemd-run (${unit_name}) with MemoryMax=${memory_max}, MemorySwapMax=${memory_swap_max}"
+  exec systemd-run \
+    --quiet \
+    --wait \
+    --collect \
+    --pipe \
+    --same-dir \
+    --unit "${unit_name}" \
+    --property "MemoryMax=${memory_max}" \
+    --property "MemorySwapMax=${memory_swap_max}" \
+    --setenv=SEQUENZA_IN_SYSTEMD=1 \
+    "$0" "${original_args[@]}"
+fi
+
+if [[ -z "$normal_pileup" || -z "$tumor_pileup" || -z "$gc_wig" ]]; then
+  echo "Error: --normal-pileup, --tumor-pileup, and --gc-wig are required" >&2
+  usage >&2
+  exit 1
+fi
+
+check_file "$normal_pileup"
+check_file "$tumor_pileup"
+check_file "$gc_wig"
+
+if ! has_index "$normal_pileup"; then
+  echo "Error: missing index for normal pileup ($normal_pileup). Expected .tbi or .csi" >&2
+  exit 1
+fi
+if ! has_index "$tumor_pileup"; then
+  echo "Error: missing index for tumor pileup ($tumor_pileup). Expected .tbi or .csi" >&2
+  exit 1
+fi
+
+mkdir -p "$r_lib"
+export R_LIBS_USER="$r_lib"
+if [[ -n "${R_LIBS:-}" ]]; then
+  export R_LIBS="${r_lib}:${R_LIBS}"
+else
+  export R_LIBS="${r_lib}"
+fi
+
+mkdir -p "$outdir" "$outdir/seqz" "$outdir/results"
+
+# sequenza-utils wrapper
+sequtils_mode=""
+if command -v sequenza-utils >/dev/null 2>&1; then
+  sequtils_mode="cli"
+elif [[ -f "${script_dir}/sequenza-utils/sequenza/commands.py" ]]; then
+  check_cmd python3
+  sequtils_mode="module"
+else
+  echo "Error: sequenza-utils not found in PATH and local repo not found at ${script_dir}/sequenza-utils" >&2
+  exit 1
+fi
+
+run_sequtils() {
+  if [[ "$sequtils_mode" == "cli" ]]; then
+    sequenza-utils "$@"
+  else
+    PYTHONPATH="${script_dir}/sequenza-utils${PYTHONPATH:+:${PYTHONPATH}}" \
+      python3 -m sequenza.commands "$@"
+  fi
+}
+
+# Ensure R + sequenza package
+check_cmd Rscript
+if ! Rscript -e "quit(status = ifelse(requireNamespace('sequenza', quietly = TRUE), 0, 1))"; then
+  if [[ -d "${script_dir}/sequenza" ]]; then
+    echo "[INFO] sequenza R package is not installed. Attempting local install from ${script_dir}/sequenza ..."
+    R CMD INSTALL --library="$r_lib" "${script_dir}/sequenza"
+  else
+    echo "Error: R package 'sequenza' not installed and local source not found." >&2
+    exit 1
+  fi
+fi
+
+check_cmd tabix
+check_cmd bgzip
+
+# sequenza-utils preprocessing
+raw_seqz="$outdir/seqz/${sample_id}.seqz.gz"
+binned_seqz="$outdir/seqz/${sample_id}.small.seqz.gz"
+
+if [[ ! -s "$raw_seqz" ]]; then
+  if [[ "$threads" -gt 1 ]]; then
+    mapfile -t bam2seqz_chromosomes < <(detect_pileup_chromosomes "$normal_pileup")
+    if [[ "${#bam2seqz_chromosomes[@]}" -ge 2 ]]; then
+      parallel_prefix="$outdir/seqz/${sample_id}.parallel.seqz.gz"
+      part_prefix="${parallel_prefix%.seqz.gz}"
+      part_files=()
+      parts_missing=0
+
+      for chr in "${bam2seqz_chromosomes[@]}"; do
+        safe_chr="${chr//:/_}"
+        safe_chr="${safe_chr//-/_}"
+        part_files+=("${part_prefix}_${safe_chr}.seqz.gz")
+      done
+
+      for part in "${part_files[@]}"; do
+        if [[ ! -s "$part" ]]; then
+          parts_missing=1
+          break
+        fi
+      done
+
+      if [[ "$parts_missing" -eq 1 ]]; then
+        echo "[INFO] Running sequenza-utils bam2seqz --pileup in parallel (${threads} workers)"
+        run_sequtils bam2seqz \
+          --pileup \
+          -n "$normal_pileup" \
+          -t "$tumor_pileup" \
+          -gc "$gc_wig" \
+          --parallel "$threads" \
+          -C "${bam2seqz_chromosomes[@]}" \
+          -o "$parallel_prefix"
+      else
+        echo "[INFO] Reusing cached chromosome-level pileup bam2seqz outputs"
+      fi
+
+      echo "[INFO] Merging chromosome-level seqz outputs -> $raw_seqz"
+      merge_seqz_parts "$raw_seqz" "${part_files[@]}"
+    else
+      echo "[WARN] Could not detect >=2 chromosomes for parallel bam2seqz; falling back to serial mode"
+      echo "[INFO] Running sequenza-utils bam2seqz --pileup"
+      run_sequtils bam2seqz \
+        --pileup \
+        -n "$normal_pileup" \
+        -t "$tumor_pileup" \
+        -gc "$gc_wig" \
+        -o "$raw_seqz"
+    fi
+  else
+    echo "[INFO] Running sequenza-utils bam2seqz --pileup"
+    run_sequtils bam2seqz \
+      --pileup \
+      -n "$normal_pileup" \
+      -t "$tumor_pileup" \
+      -gc "$gc_wig" \
+      -o "$raw_seqz"
+  fi
+else
+  echo "[INFO] Reusing cached raw seqz: $raw_seqz"
+fi
+
+if [[ ! -s "$binned_seqz" ]]; then
+  echo "[INFO] Running sequenza-utils seqz_binning"
+  run_sequtils seqz_binning --seqz "$raw_seqz" -w "$bin_width" -o "$binned_seqz"
+else
+  echo "[INFO] Reusing cached binned seqz: $binned_seqz"
+fi
+
+# sequenza analysis in R
+results_dir="$outdir/results"
+mkdir -p "$results_dir"
+
+echo "[INFO] Running sequenza in R"
+Rscript - "$binned_seqz" "$sample_id" "$results_dir" <<'RS'
+args <- commandArgs(trailingOnly = TRUE)
+seqz_file <- args[[1]]
+sample_id <- args[[2]]
+out_dir <- args[[3]]
+
+suppressPackageStartupMessages(library(sequenza))
+
+seqz_data <- sequenza.extract(seqz_file, verbose = TRUE)
+cp_table <- sequenza.fit(seqz_data, verbose = TRUE)
+sequenza.results(
+  sequenza.extract = seqz_data,
+  cp.table = cp_table,
+  sample.id = sample_id,
+  out.dir = out_dir
+)
+RS
+
+segments_file="$results_dir/${sample_id}_segments.txt"
+mutations_file="$results_dir/${sample_id}_mutations.txt"
+
+cat <<DONE
+[OK] Redesign pipeline complete.
+- Segments/CNV calls: ${segments_file}
+- Mutation table:     ${mutations_file}
+- Full result folder: ${results_dir}
+DONE
