@@ -1,0 +1,5 @@
+VERSION = "2.1.9999b1"
+DATE = "22 February 2019"
+AUTHOR = "Favero Francesco"
+EMAIL = "francesco.favero@bric.ku.dk"
+WEBSITE = "http://sequenza-utils.readthedocs.org"
