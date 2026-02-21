@@ -773,6 +773,103 @@ build_pair_pileups() {
   fi
 }
 
+report_r_lib_fingerprint() {
+  local lib_dir="$1"
+  local label="$2"
+  R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
+    Rscript --vanilla - "$lib_dir" "$label" <<'RS'
+args <- commandArgs(trailingOnly = TRUE)
+lib_dir <- args[[1]]
+label <- args[[2]]
+pkgs <- c("sequenza", "iotools", "readr", "seqminer", "copynumber", "pbapply", "squash")
+ip <- tryCatch(installed.packages(lib.loc = lib_dir), error = function(e) NULL)
+cat("[INFO] R dependency fingerprint (", label, "):", sep = "")
+if (is.null(ip)) {
+  cat(" <unavailable>\n")
+  quit(status = 0)
+}
+cat("\n")
+for (p in pkgs) {
+  v <- if (p %in% rownames(ip)) as.character(ip[p, "Version"]) else "<missing>"
+  cat("  - ", p, ": ", v, "\n", sep = "")
+}
+RS
+}
+
+list_seqz_canonical_chroms() {
+  local seqz_file="$1"
+  if [[ "$seqz_file" == *.gz ]]; then
+    gzip -dc "$seqz_file" \
+      | awk 'NR>1 {print $1}' \
+      | awk '/^chr([1-9]|1[0-9]|2[0-2]|X|Y)$/' \
+      | sort -u
+  else
+    awk 'NR>1 {print $1}' "$seqz_file" \
+      | awk '/^chr([1-9]|1[0-9]|2[0-2]|X|Y)$/' \
+      | sort -u
+  fi
+}
+
+count_seqz_canonical_chroms() {
+  local seqz_file="$1"
+  list_seqz_canonical_chroms "$seqz_file" | wc -l | awk '{print $1}'
+}
+
+assert_seqz_scope_ok() {
+  local seqz_file="$1"
+  local label="$2"
+  local min_canonical="${3:-22}"
+  local count
+  local present
+
+  check_file "$seqz_file"
+  count="$(count_seqz_canonical_chroms "$seqz_file")"
+  present="$(list_seqz_canonical_chroms "$seqz_file" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+  echo "[INFO] ${label} canonical chromosome count: ${count} (${present})"
+
+  if [[ "$count" -lt "$min_canonical" ]]; then
+    echo "Error: suspiciously narrow seqz scope in ${label}: ${count} canonical chromosomes" >&2
+    echo "Error: this usually indicates stale or partial cache artifacts." >&2
+    echo "Error: rerun with cache wipe:" >&2
+    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+    exit 1
+  fi
+}
+
+list_gc_wig_canonical_chroms() {
+  local gc_file="$1"
+  gzip -dc "$gc_file" \
+    | awk '/^variableStep /{for (i=1; i<=NF; i++) if ($i ~ /^chrom=/) {sub(/^chrom=/, "", $i); print $i; break}}' \
+    | awk '/^chr([1-9]|1[0-9]|2[0-2]|X|Y)$/' \
+    | sort -u
+}
+
+count_gc_wig_canonical_chroms() {
+  local gc_file="$1"
+  list_gc_wig_canonical_chroms "$gc_file" | wc -l | awk '{print $1}'
+}
+
+assert_gc_wig_scope_ok() {
+  local gc_file="$1"
+  local label="$2"
+  local min_canonical="${3:-22}"
+  local count
+  local present
+
+  check_file "$gc_file"
+  count="$(count_gc_wig_canonical_chroms "$gc_file")"
+  present="$(list_gc_wig_canonical_chroms "$gc_file" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+  echo "[INFO] ${label} canonical chromosome count: ${count} (${present})"
+
+  if [[ "$count" -lt "$min_canonical" ]]; then
+    echo "Error: suspiciously narrow GC wig scope in ${label}: ${count} canonical chromosomes" >&2
+    echo "Error: this usually indicates stale or partial cache artifacts." >&2
+    echo "Error: rerun with cache wipe:" >&2
+    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+    exit 1
+  fi
+}
+
 run_baseline_if_needed() {
   local old_segments="${old_outdir}/results/${sample_id}_segments.txt"
   if [[ "$force" -eq 0 && -s "$old_segments" ]]; then
@@ -834,6 +931,8 @@ compare_file() {
 
 ensure_sequenza_in_lib "$old_r_lib" "old" "$old_sequenza_src" "$old_seq_version"
 ensure_sequenza_in_lib "$new_r_lib" "redesign" "$new_sequenza_src" "$new_seq_version"
+report_r_lib_fingerprint "$old_r_lib" "old"
+report_r_lib_fingerprint "$new_r_lib" "redesign"
 
 if [[ "$deps_only" -eq 1 ]]; then
   echo "[OK] Dependency install complete for old/redesign libs."
@@ -846,6 +945,7 @@ run_baseline_if_needed
 
 gc_wig="${old_outdir}/seqz/$(basename "$reference").gc${bin_width}.wig.gz"
 check_file "$gc_wig"
+assert_gc_wig_scope_ok "$gc_wig" "old GC wig"
 
 pileup_dir="${tmpdir}/pileup"
 normal_pileup="${pileup_dir}/${sample_id}.normal.pileup.gz"
@@ -853,6 +953,11 @@ tumor_pileup="${pileup_dir}/${sample_id}.tumor.pileup.gz"
 
 build_pair_pileups "$normal_bam" "$normal_pileup" "$tumor_bam" "$tumor_pileup"
 run_redesign_if_needed "$normal_pileup" "$tumor_pileup" "$gc_wig"
+
+assert_seqz_scope_ok "${old_outdir}/seqz/${sample_id}.seqz.gz" "old raw seqz"
+assert_seqz_scope_ok "${old_outdir}/seqz/${sample_id}.small.seqz.gz" "old binned seqz"
+assert_seqz_scope_ok "${new_outdir}/seqz/${sample_id}.seqz.gz" "redesign raw seqz"
+assert_seqz_scope_ok "${new_outdir}/seqz/${sample_id}.small.seqz.gz" "redesign binned seqz"
 
 old_results="${old_outdir}/results"
 new_results="${new_outdir}/results"

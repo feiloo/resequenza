@@ -50,6 +50,7 @@ normal_pileup=""
 tumor_pileup=""
 gc_wig=""
 r_lib="${script_dir}/ephemeral_build_testdata/r_libs/run_sequenza_redesign"
+iotools_pin="0.3-2"
 memory_max="100G"
 memory_swap_max="0"
 enable_systemd_limit=1
@@ -173,6 +174,41 @@ merge_seqz_parts() {
   tabix -f -s 1 -b 2 -e 2 -S 1 "$out_seqz"
 }
 
+list_gc_wig_canonical_chroms() {
+  local gc_file="$1"
+  gzip -dc "$gc_file" \
+    | awk '/^variableStep /{for (i=1; i<=NF; i++) if ($i ~ /^chrom=/) {sub(/^chrom=/, "", $i); print $i; break}}' \
+    | awk '/^chr([1-9]|1[0-9]|2[0-2]|X|Y)$/' \
+    | sort -u
+}
+
+count_gc_wig_canonical_chroms() {
+  local gc_file="$1"
+  list_gc_wig_canonical_chroms "$gc_file" | wc -l | awk '{print $1}'
+}
+
+assert_gc_wig_scope_ok() {
+  local gc_file="$1"
+  local label="$2"
+  local min_canonical="${3:-22}"
+  local count
+  local present
+
+  check_file "$gc_file"
+  check_cmd gzip
+  count="$(count_gc_wig_canonical_chroms "$gc_file")"
+  present="$(list_gc_wig_canonical_chroms "$gc_file" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+  echo "[INFO] ${label} canonical chromosome count: ${count} (${present})"
+  if [[ "$count" -lt "$min_canonical" ]]; then
+    echo "Error: suspicious GC wig scope in ${label}: ${count} canonical chromosomes" >&2
+    echo "Error: this usually indicates a stale/partial GC wig cache." >&2
+    echo "Error: provide a complete GC wig (or rebuild baseline GC wig):" >&2
+    echo "  ./run_sequenza_cnv.sh ... --outdir <out>  # rebuilds gc_wig" >&2
+    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+    exit 1
+  fi
+}
+
 # Re-run the full script under systemd with memory limits.
 # Use an env flag to prevent recursive systemd-run calls.
 if [[ "$enable_systemd_limit" -eq 1 && "${SEQUENZA_IN_SYSTEMD:-0}" != "1" ]]; then
@@ -245,8 +281,70 @@ run_sequtils() {
   fi
 }
 
+ensure_sequenza_iotools_pin() {
+  local lib_dir="$1"
+  local pinned_version="$2"
+
+  R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
+    Rscript --vanilla - "$lib_dir" "$pinned_version" <<'RS'
+args <- commandArgs(trailingOnly = TRUE)
+lib_dir <- args[[1]]
+pinned_version <- ifelse(length(args) >= 2, args[[2]], "0.3-2")
+
+normalize_version <- function(v) gsub("-", ".", v, fixed = TRUE)
+
+iotools_version_in_lib <- function() {
+  ip <- tryCatch(installed.packages(lib.loc = lib_dir), error = function(e) NULL)
+  if (is.null(ip) || !("iotools" %in% rownames(ip))) {
+    return("")
+  }
+  as.character(ip["iotools", "Version"])
+}
+
+iotools_is_pinned_ok <- function() {
+  cur <- iotools_version_in_lib()
+  if (!nzchar(cur)) {
+    return(FALSE)
+  }
+  identical(normalize_version(cur), normalize_version(pinned_version))
+}
+
+if (iotools_is_pinned_ok()) {
+  cat("[INFO] redesign iotools pin already satisfied:", iotools_version_in_lib(), "\n")
+  quit(status = 0)
+}
+
+cat("[INFO] Pinning redesign dependency iotools to", pinned_version, "for sequenza 3.0.0 compatibility\n")
+urls <- c(
+  sprintf("https://cran.r-project.org/src/contrib/Archive/iotools/iotools_%s.tar.gz", pinned_version),
+  sprintf("https://cloud.r-project.org/src/contrib/Archive/iotools/iotools_%s.tar.gz", pinned_version)
+)
+
+ok <- FALSE
+for (u in urls) {
+  attempt_ok <- TRUE
+  tryCatch(
+    install.packages(u, repos = NULL, type = "source", lib = lib_dir),
+    error = function(e) attempt_ok <<- FALSE
+  )
+  if (attempt_ok && iotools_is_pinned_ok()) {
+    ok <- TRUE
+    break
+  }
+}
+
+if (!ok) {
+  cat("[ERROR] Failed to install pinned iotools", pinned_version, "for redesign sequenza.\n")
+  quit(status = 1)
+}
+
+cat("[INFO] Installed pinned redesign iotools:", iotools_version_in_lib(), "\n")
+RS
+}
+
 # Ensure R + sequenza package
 check_cmd Rscript
+ensure_sequenza_iotools_pin "$r_lib" "$iotools_pin"
 if ! Rscript -e "quit(status = ifelse(requireNamespace('sequenza', quietly = TRUE), 0, 1))"; then
   if [[ -d "${script_dir}/sequenza" ]]; then
     echo "[INFO] sequenza R package is not installed. Attempting local install from ${script_dir}/sequenza ..."
@@ -259,6 +357,8 @@ fi
 
 check_cmd tabix
 check_cmd bgzip
+check_cmd gzip
+assert_gc_wig_scope_ok "$gc_wig" "GC wiggle"
 
 # sequenza-utils preprocessing
 raw_seqz="$outdir/seqz/${sample_id}.seqz.gz"
@@ -358,16 +458,31 @@ elif [[ -f "${binned_seqz}.tbi" || -f "${binned_seqz}.csi" ]]; then
   exit 1
 fi
 
+# sequenza 3.0.0 can fail on readr/vroom when reading gzipped binned seqz
+# with large skip offsets. Use a plain-text binned seqz for the R stage.
+r_seqz_input="$binned_seqz"
+if [[ "$binned_seqz" == *.gz ]]; then
+  plain_binned_seqz="${binned_seqz%.gz}"
+  if [[ ! -s "$plain_binned_seqz" || "$binned_seqz" -nt "$plain_binned_seqz" ]]; then
+    echo "[INFO] Preparing plain-text binned seqz for R: $plain_binned_seqz"
+    gzip -dc "$binned_seqz" > "$plain_binned_seqz"
+  else
+    echo "[INFO] Reusing plain-text binned seqz for R: $plain_binned_seqz"
+  fi
+  r_seqz_input="$plain_binned_seqz"
+fi
+
 # sequenza analysis in R
 results_dir="$outdir/results"
 mkdir -p "$results_dir"
 
 echo "[INFO] Running sequenza in R"
-Rscript - "$binned_seqz" "$sample_id" "$results_dir" <<'RS'
+Rscript - "$r_seqz_input" "$sample_id" "$results_dir" <<'RS'
 args <- commandArgs(trailingOnly = TRUE)
 seqz_file <- args[[1]]
 sample_id <- args[[2]]
 out_dir <- args[[3]]
+options(lifecycle_verbosity = "quiet")
 if (!nzchar(Sys.getenv("VROOM_CONNECTION_SIZE"))) {
   Sys.setenv(VROOM_CONNECTION_SIZE = "67108864")
 }

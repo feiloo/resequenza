@@ -178,6 +178,41 @@ merge_seqz_parts() {
   tabix -f -s 1 -b 2 -e 2 -S 1 "$out_seqz"
 }
 
+list_gc_wig_canonical_chroms() {
+  local gc_file="$1"
+  gzip -dc "$gc_file" \
+    | awk '/^variableStep /{for (i=1; i<=NF; i++) if ($i ~ /^chrom=/) {sub(/^chrom=/, "", $i); print $i; break}}' \
+    | awk '/^chr([1-9]|1[0-9]|2[0-2]|X|Y)$/' \
+    | sort -u
+}
+
+count_gc_wig_canonical_chroms() {
+  local gc_file="$1"
+  list_gc_wig_canonical_chroms "$gc_file" | wc -l | awk '{print $1}'
+}
+
+assert_gc_wig_scope_ok() {
+  local gc_file="$1"
+  local label="$2"
+  local min_canonical="${3:-22}"
+  local count
+  local present
+
+  check_file "$gc_file"
+  check_cmd gzip
+  count="$(count_gc_wig_canonical_chroms "$gc_file")"
+  present="$(list_gc_wig_canonical_chroms "$gc_file" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+  echo "[INFO] ${label} canonical chromosome count: ${count} (${present})"
+  if [[ "$count" -lt "$min_canonical" ]]; then
+    echo "Error: suspicious GC wig scope in ${label}: ${count} canonical chromosomes" >&2
+    echo "Error: this usually indicates a stale/partial GC wig cache." >&2
+    echo "Error: remove GC wig and rerun (or wipe caches in test script):" >&2
+    echo "  rm -f '$gc_file'" >&2
+    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+    exit 1
+  fi
+}
+
 # Re-run the full script under systemd with memory limits.
 # Use an env flag to prevent recursive systemd-run calls.
 if [[ "$enable_systemd_limit" -eq 1 && "${SEQUENZA_IN_SYSTEMD:-0}" != "1" ]]; then
@@ -405,6 +440,7 @@ if [[ ! -s "$gc_wig" ]]; then
 else
   echo "[INFO] Reusing cached GC wiggle: $gc_wig"
 fi
+assert_gc_wig_scope_ok "$gc_wig" "GC wiggle"
 
 if [[ ! -s "$raw_seqz" ]]; then
   if [[ "$threads" -gt 1 ]]; then
@@ -500,16 +536,32 @@ elif [[ -f "${binned_seqz}.tbi" || -f "${binned_seqz}.csi" ]]; then
   exit 1
 fi
 
+# sequenza 3.0.0 can fail on readr/vroom when reading gzipped binned seqz
+# with large skip offsets. Use a plain-text binned seqz for the R stage.
+r_seqz_input="$binned_seqz"
+if [[ "$binned_seqz" == *.gz ]]; then
+  check_cmd gzip
+  plain_binned_seqz="${binned_seqz%.gz}"
+  if [[ ! -s "$plain_binned_seqz" || "$binned_seqz" -nt "$plain_binned_seqz" ]]; then
+    echo "[INFO] Preparing plain-text binned seqz for R: $plain_binned_seqz"
+    gzip -dc "$binned_seqz" > "$plain_binned_seqz"
+  else
+    echo "[INFO] Reusing plain-text binned seqz for R: $plain_binned_seqz"
+  fi
+  r_seqz_input="$plain_binned_seqz"
+fi
+
 # sequenza analysis in R
 results_dir="$outdir/results"
 mkdir -p "$results_dir"
 
 echo "[INFO] Running sequenza in R"
-Rscript - "$binned_seqz" "$sample_id" "$results_dir" <<'RS'
+Rscript - "$r_seqz_input" "$sample_id" "$results_dir" <<'RS'
 args <- commandArgs(trailingOnly = TRUE)
 seqz_file <- args[[1]]
 sample_id <- args[[2]]
 out_dir <- args[[3]]
+options(lifecycle_verbosity = "quiet")
 if (!nzchar(Sys.getenv("VROOM_CONNECTION_SIZE"))) {
   Sys.setenv(VROOM_CONNECTION_SIZE = "67108864")
 }
