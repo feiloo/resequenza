@@ -8,7 +8,7 @@ Usage:
 
 Run the redesigned pileup-first Sequenza pipeline:
 1) consume indexed tumor/normal pileups
-2) build seqz via sequenza-utils --pileup
+2) build seqz via sequenza-utils bam2seqz
 3) bin seqz and run sequenza (R)
 
 Required:
@@ -19,7 +19,7 @@ Required:
 Optional:
   --outdir DIR           Output directory (default: ./sequenza_redesign_run)
   --sample-id ID         Sample prefix (default: tumor_vs_normal)
-  --threads N            Parallel workers for bam2seqz --pileup (default: 8)
+  --threads N            Parallel workers for bam2seqz (default: all CPUs)
   --bin-width N          seqz binning window (default: 50)
   --sequenza-src DIR     Redesign sequenza R source (default: ./sequenza_redesign)
   --sequenza-utils-src DIR
@@ -47,7 +47,17 @@ original_args=("$@")
 # Defaults
 outdir="${script_dir}/sequenza_redesign_run"
 sample_id="tumor_vs_normal"
-threads=8
+detect_default_threads() {
+  if command -v nproc >/dev/null 2>&1; then
+    nproc
+    return
+  fi
+  if command -v getconf >/dev/null 2>&1; then
+    getconf _NPROCESSORS_ONLN 2>/dev/null && return
+  fi
+  echo 1
+}
+threads="$(detect_default_threads)"
 bin_width=50
 normal_pileup=""
 tumor_pileup=""
@@ -97,6 +107,11 @@ while [[ $# -gt 0 ]]; do
       exit 1 ;;
   esac
 done
+
+if ! [[ "$threads" =~ ^[0-9]+$ ]] || [[ "$threads" -lt 1 ]]; then
+  echo "Error: --threads must be an integer >= 1 (got: $threads)" >&2
+  exit 1
+fi
 
 check_file() {
   local f="$1"
@@ -396,9 +411,8 @@ if [[ ! -s "$raw_seqz" ]]; then
       done
 
       if [[ "$parts_missing" -eq 1 ]]; then
-        echo "[INFO] Running sequenza-utils bam2seqz --pileup in parallel (${threads} workers)"
+        echo "[INFO] Running sequenza-utils bam2seqz in parallel (${threads} workers)"
         if run_sequtils bam2seqz \
-          --pileup \
           -n "$normal_pileup" \
           -t "$tumor_pileup" \
           -gc "$gc_wig" \
@@ -408,34 +422,31 @@ if [[ ! -s "$raw_seqz" ]]; then
           echo "[INFO] Merging chromosome-level seqz outputs -> $raw_seqz"
           merge_seqz_parts "$raw_seqz" "${part_files[@]}"
         else
-          echo "[WARN] Parallel pileup bam2seqz failed; falling back to serial mode"
-          echo "[INFO] Running sequenza-utils bam2seqz --pileup"
+          echo "[WARN] Parallel bam2seqz failed; falling back to serial mode"
+          echo "[INFO] Running sequenza-utils bam2seqz"
           run_sequtils bam2seqz \
-            --pileup \
             -n "$normal_pileup" \
             -t "$tumor_pileup" \
             -gc "$gc_wig" \
             -o "$raw_seqz"
         fi
       else
-        echo "[INFO] Reusing cached chromosome-level pileup bam2seqz outputs"
+        echo "[INFO] Reusing cached chromosome-level bam2seqz outputs"
         echo "[INFO] Merging chromosome-level seqz outputs -> $raw_seqz"
         merge_seqz_parts "$raw_seqz" "${part_files[@]}"
       fi
     else
       echo "[WARN] Could not detect >=2 chromosomes for parallel bam2seqz; falling back to serial mode"
-      echo "[INFO] Running sequenza-utils bam2seqz --pileup"
+      echo "[INFO] Running sequenza-utils bam2seqz"
       run_sequtils bam2seqz \
-        --pileup \
         -n "$normal_pileup" \
         -t "$tumor_pileup" \
         -gc "$gc_wig" \
         -o "$raw_seqz"
     fi
   else
-    echo "[INFO] Running sequenza-utils bam2seqz --pileup"
+    echo "[INFO] Running sequenza-utils bam2seqz"
     run_sequtils bam2seqz \
-      --pileup \
       -n "$normal_pileup" \
       -t "$tumor_pileup" \
       -gc "$gc_wig" \

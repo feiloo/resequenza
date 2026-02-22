@@ -18,7 +18,7 @@ def gc_wiggle_args(parser, argv):
                         help=('the fasta file. It can be a file '
                               'name or "-" to use STDIN'))
     parser.add_argument('-o', dest='out', type=str, default='-',
-                        help='Output file \"-\" for STDOUT')
+                        help='Output file "-" for STDOUT')
     parser.add_argument('-w', dest='window', type=int, default=50,
                         help=('The window size to calculate '
                               'the GC-content percentage'))

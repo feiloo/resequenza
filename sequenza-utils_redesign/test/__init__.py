@@ -3,7 +3,8 @@
 # Prepare test files:
 #  - Use bwa to build BAM files
 #  - Use samtools to build pileups
-#  - oters
+#  - build GC wiggle if missing
+#
 ###############################
 
 # External program requirements:
@@ -14,9 +15,9 @@
 
 import os
 from shutil import rmtree
+import shutil
 import shlex
 import subprocess
-from sequenza.samtools import bam_mpileup
 from sequenza.misc import xopen, countN
 from sequenza.fasta import Fasta
 from sequenza.wig import Wiggle
@@ -30,28 +31,23 @@ bam_dir = os.path.join(test_data, 'bam')
 pup_dir = os.path.join(test_data, 'mpileup')
 gc_dir = os.path.join(test_data, 'gc')
 
-ref_fasta = 'subset.fa.gz'
-bam_tumor = 'testtum.bam'
-bam_normal = 'testnorm.bam'
-pup_tumor = 'testtum.pileup'
-pup_normal = 'testnorm.pileup'
-gc_wig = 'summary_gc50.wig.gz'
-vcf = 'test.vcf.gz'
+ref_fasta = os.path.join(fasta_dir, 'subset.fa.gz')
+bam_tumor = os.path.join(bam_dir, 'testtum.bam')
+bam_normal = os.path.join(bam_dir, 'testnorm.bam')
+pup_tumor = os.path.join(pup_dir, 'testtum.pileup')
+pup_normal = os.path.join(pup_dir, 'testnorm.pileup')
+gc_wig = os.path.join(gc_dir, 'summary_gc50.wig.gz')
 
-ref_fasta = os.path.join(fasta_dir, ref_fasta)
-bam_tumor = os.path.join(bam_dir, bam_tumor)
-bam_normal = os.path.join(bam_dir, bam_normal)
-pup_tumor = os.path.join(pup_dir, pup_tumor)
-pup_normal = os.path.join(pup_dir, pup_normal)
-gc_wig = os.path.join(gc_dir, gc_wig)
-vcf = os.path.join(pup_dir, vcf)
-# Some useful methods:
+has_bwa = shutil.which('bwa') is not None
+has_samtools = shutil.which('samtools') is not None
+has_bgzip = shutil.which('bgzip') is not None
+has_tabix = shutil.which('tabix') is not None
 
 
 def fastq_bam(f1, f2, fasta, bam_out, head_id, bwa_bin='bwa',
               samtools_bin='samtools'):
     bwa_idx = "%s index %s" % (bwa_bin, fasta)
-    bwa_mem = "%s mem -r '@RG\tID:%s\tSM:%s' %s %s %s" % (
+    bwa_mem = "%s mem -r '@RG\\tID:%s\\tSM:%s' %s %s %s" % (
         bwa_bin, head_id, head_id, fasta, f1, f2)
     bam_srt = "%s sort -l 9 -O bam --reference %s" % (
         samtools_bin, fasta)
@@ -89,15 +85,13 @@ def bgzip_file(file, bgzip_bin='bgzip', tabix_bin='tabix'):
     proc2.communicate()
 
 
-def vcf_mpileup(bam_normal, bam_tumor, output, fasta, samtools_bin='samtools'):
-    samtools_mpileup = ('%s mpileup --reference %s '
-                        '-v -t DP,AD -I -o %s %s %s') % (
-        samtools_bin, fasta, output, bam_normal, bam_tumor)
-    samtools_mpileup = shlex.split(samtools_mpileup)
-    proc1 = subprocess.Popen(samtools_mpileup)
-    proc1.communicate()
-
-# Prepare the files
+def bam_to_pileup(bam_file, fasta, output, samtools_bin='samtools'):
+    cmd = [
+        samtools_bin, 'mpileup', '-f', fasta, '-q', '20', '-Q', '20', bam_file
+    ]
+    with open(output, 'wt') as out:
+        proc = subprocess.Popen(cmd, stdout=out)
+        proc.communicate()
 
 
 try:
@@ -107,41 +101,31 @@ except OSError:
     os.mkdir(tmp_dir)
 
 # fasta index
-
-
-fasta_idx(ref_fasta)
+if has_samtools:
+    fasta_idx(ref_fasta)
 
 # BAM files
 if not os.path.isdir(bam_dir):
     os.makedirs(bam_dir)
-    fastq_bam(os.path.join(fastq_dir, 'testn_1.fq.gz'),
-              os.path.join(fastq_dir, 'testn_2.fq.gz'),
-              ref_fasta, bam_normal, 'sequenza_test_normal')
-    fastq_bam(os.path.join(fastq_dir, 'testt_1.fq.gz'),
-              os.path.join(fastq_dir, 'testt_2.fq.gz'),
-              ref_fasta, bam_tumor, 'sequenza_test_tumor')
-
+    if has_bwa and has_samtools:
+        fastq_bam(os.path.join(fastq_dir, 'testn_1.fq.gz'),
+                  os.path.join(fastq_dir, 'testn_2.fq.gz'),
+                  ref_fasta, bam_normal, 'sequenza_test_normal')
+        fastq_bam(os.path.join(fastq_dir, 'testt_1.fq.gz'),
+                  os.path.join(fastq_dir, 'testt_2.fq.gz'),
+                  ref_fasta, bam_tumor, 'sequenza_test_tumor')
 
 # mpileup files
 if not os.path.isdir(pup_dir):
     os.makedirs(pup_dir)
-    with xopen(pup_normal, 'wt') as normal_out:
-        pileup_normal = bam_mpileup(bam_normal, ref_fasta)
-        for line in pileup_normal:
-            normal_out.write(line)
-    bgzip_file(pup_normal)
-    with xopen(pup_tumor, 'wt') as tumor_out:
-        pileup_tumor = bam_mpileup(bam_tumor, ref_fasta)
-        for line in pileup_tumor:
-            tumor_out.write(line)
-    bgzip_file(pup_tumor)
+    if has_samtools and has_bgzip and has_tabix and \
+            os.path.isfile(bam_normal) and os.path.isfile(bam_tumor):
+        bam_to_pileup(bam_normal, ref_fasta, pup_normal)
+        bgzip_file(pup_normal)
+        bam_to_pileup(bam_tumor, ref_fasta, pup_tumor)
+        bgzip_file(pup_tumor)
 
-# VCF files
-if not os.path.isfile(vcf):
-    vcf_mpileup(bam_normal, bam_tumor, vcf, ref_fasta)
-
-# gc_files
-
+# gc files
 if not os.path.isdir(gc_dir):
     os.makedirs(gc_dir)
     with xopen(ref_fasta, 'rt') as fa_file, xopen(gc_wig, 'wt') as wig_out:
@@ -151,8 +135,7 @@ if not os.path.isdir(gc_dir):
             if seq:
                 nucleotides = seq[3]
                 Ns = countN(nucleotides, 'N')
-                if Ns < 50:
-                    if (seq[2] - seq[1] + 1) == 50:
-                        gc = int(round(countN(nucleotides, 'G'), 0) +
-                                 round(countN(nucleotides, 'C'), 0))
-                        wiggle.write((seq[0], seq[1], (seq[2] + 1), gc))
+                if Ns < 50 and (seq[2] - seq[1] + 1) == 50:
+                    gc = int(round(countN(nucleotides, 'G'), 0) +
+                             round(countN(nucleotides, 'C'), 0))
+                    wiggle.write((seq[0], seq[1], (seq[2] + 1), gc))

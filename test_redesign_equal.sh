@@ -26,7 +26,11 @@ Options:
   --new-outdir DIR       Redesign output directory (default: ephemeral_build_testdata/out_wes_redesign300)
   --tmpdir DIR           Temporary working directory (default: ephemeral_build_testdata/tmp/redesign_equal)
   --cache-r-lib DIR      Optional shared cache lib to copy packages from first (default: .Rlib)
-  --copynumber-src DIR   Local copynumber source dir (default: copynumber)
+  --old-copynumber-src DIR
+                         Local copynumber source dir for baseline (default: copynumber)
+  --new-copynumber-src DIR
+                         Local copynumber source dir for redesign (default: copynumber_redesign)
+  --copynumber-src DIR   Legacy alias: set both old/new copynumber source dirs
   --old-r-lib DIR        R library for baseline run (default: ephemeral_build_testdata/r_libs/old_sequenza_300)
   --new-r-lib DIR        R library for redesign run (default: ephemeral_build_testdata/r_libs/redesign_sequenza_300)
   --wipe-caches          Remove cached seqz/results/pileup artifacts before running
@@ -68,7 +72,8 @@ old_outdir="${data_root}/out_wes_old300"
 new_outdir="${data_root}/out_wes_redesign300"
 tmpdir="${data_root}/tmp/redesign_equal"
 cache_r_lib="${script_dir}/.Rlib"
-copynumber_src="${script_dir}/copynumber"
+old_copynumber_src="${script_dir}/copynumber"
+new_copynumber_src="${script_dir}/copynumber_redesign"
 old_iotools_pin="0.3-2"
 old_r_lib="${data_root}/r_libs/old_sequenza_300"
 new_r_lib="${data_root}/r_libs/redesign_sequenza_300"
@@ -104,8 +109,12 @@ while [[ $# -gt 0 ]]; do
       tmpdir="$2"; shift 2 ;;
     --cache-r-lib)
       cache_r_lib="$2"; shift 2 ;;
+    --old-copynumber-src)
+      old_copynumber_src="$2"; shift 2 ;;
+    --new-copynumber-src)
+      new_copynumber_src="$2"; shift 2 ;;
     --copynumber-src)
-      copynumber_src="$2"; shift 2 ;;
+      old_copynumber_src="$2"; new_copynumber_src="$2"; shift 2 ;;
     --old-r-lib)
       old_r_lib="$2"; shift 2 ;;
     --new-r-lib)
@@ -186,6 +195,14 @@ check_file "${new_sequenza_utils_src}/sequenza/commands.py"
 check_file "$tumor_bam"
 check_file "$normal_bam"
 check_file "$reference"
+if [[ ! -d "$old_copynumber_src" ]]; then
+  echo "Error: old copynumber source dir not found: $old_copynumber_src" >&2
+  exit 1
+fi
+if [[ ! -d "$new_copynumber_src" ]]; then
+  echo "Error: redesign copynumber source dir not found: $new_copynumber_src" >&2
+  exit 1
+fi
 
 if ! grep -q '^Version:[[:space:]]*3\.0\.0' "${old_sequenza_src}/DESCRIPTION"; then
   echo "Error: ${old_sequenza_src}/DESCRIPTION is not version 3.0.0" >&2
@@ -704,6 +721,7 @@ ensure_sequenza_in_lib() {
   local lib_label="$2"
   local src_dir="$3"
   local expected_version="$4"
+  local local_copynumber_src="$5"
   local src_abs
   local marker
   local need_install=0
@@ -711,7 +729,7 @@ ensure_sequenza_in_lib() {
   src_abs="$(cd "$src_dir" && pwd)"
   marker="${lib_dir}/.sequenza_source_path"
 
-  ensure_r_deps_for_lib "$lib_dir" "$lib_label" "$src_dir" "$cache_r_lib" "$copynumber_src" "$old_iotools_pin"
+  ensure_r_deps_for_lib "$lib_dir" "$lib_label" "$src_dir" "$cache_r_lib" "$local_copynumber_src" "$old_iotools_pin"
 
   if ! R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
       Rscript -e "ok <- requireNamespace('sequenza', quietly=TRUE) && as.character(utils::packageVersion('sequenza')) == '${expected_version}'; quit(status=ifelse(ok, 0, 1))"; then
@@ -950,8 +968,8 @@ compare_file() {
   fi
 }
 
-ensure_sequenza_in_lib "$old_r_lib" "old" "$old_sequenza_src" "$old_seq_version"
-ensure_sequenza_in_lib "$new_r_lib" "redesign" "$new_sequenza_src" "$new_seq_version"
+ensure_sequenza_in_lib "$old_r_lib" "old" "$old_sequenza_src" "$old_seq_version" "$old_copynumber_src"
+ensure_sequenza_in_lib "$new_r_lib" "redesign" "$new_sequenza_src" "$new_seq_version" "$new_copynumber_src"
 report_r_lib_fingerprint "$old_r_lib" "old"
 report_r_lib_fingerprint "$new_r_lib" "redesign"
 
