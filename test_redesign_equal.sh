@@ -16,7 +16,9 @@ Options:
   --normal-bam FILE      Normal BAM (default: WES_EA_N_1.bwa.dedup.bam)
   --reference FILE       Reference FASTA (default: reference/Homo_sapiens_assembly38.fasta)
   --old-sequenza-src DIR Old/reference sequenza source dir (default: sequenza)
-  --new-sequenza-src DIR Redesign sequenza source dir (default: sequenza)
+  --new-sequenza-src DIR Redesign sequenza source dir (default: sequenza_redesign)
+  --new-sequenza-utils-src DIR
+                         Redesign sequenza-utils source dir (default: sequenza-utils_redesign)
   --sample-id ID         Sample id/prefix (default: tumor_vs_normal)
   --threads N            Threads/workers (default: 20)
   --bin-width N          seqz binning window (default: 50)
@@ -56,7 +58,8 @@ tumor_bam="${script_dir}/WES_EA_T_1.bwa.dedup.bam"
 normal_bam="${script_dir}/WES_EA_N_1.bwa.dedup.bam"
 reference="${script_dir}/reference/Homo_sapiens_assembly38.fasta"
 old_sequenza_src="${script_dir}/sequenza"
-new_sequenza_src="${script_dir}/sequenza"
+new_sequenza_src="${script_dir}/sequenza_redesign"
+new_sequenza_utils_src="${script_dir}/sequenza-utils_redesign"
 sample_id="tumor_vs_normal"
 threads=20
 bin_width=50
@@ -85,6 +88,8 @@ while [[ $# -gt 0 ]]; do
       old_sequenza_src="$2"; shift 2 ;;
     --new-sequenza-src)
       new_sequenza_src="$2"; shift 2 ;;
+    --new-sequenza-utils-src)
+      new_sequenza_utils_src="$2"; shift 2 ;;
     --sample-id)
       sample_id="$2"; shift 2 ;;
     --threads)
@@ -177,6 +182,7 @@ check_file "$old_script"
 check_file "$new_script"
 check_file "${old_sequenza_src}/DESCRIPTION"
 check_file "${new_sequenza_src}/DESCRIPTION"
+check_file "${new_sequenza_utils_src}/sequenza/commands.py"
 check_file "$tumor_bam"
 check_file "$normal_bam"
 check_file "$reference"
@@ -698,13 +704,26 @@ ensure_sequenza_in_lib() {
   local lib_label="$2"
   local src_dir="$3"
   local expected_version="$4"
+  local src_abs
+  local marker
+  local need_install=0
+
+  src_abs="$(cd "$src_dir" && pwd)"
+  marker="${lib_dir}/.sequenza_source_path"
 
   ensure_r_deps_for_lib "$lib_dir" "$lib_label" "$src_dir" "$cache_r_lib" "$copynumber_src" "$old_iotools_pin"
 
   if ! R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
       Rscript -e "ok <- requireNamespace('sequenza', quietly=TRUE) && as.character(utils::packageVersion('sequenza')) == '${expected_version}'; quit(status=ifelse(ok, 0, 1))"; then
+    need_install=1
+  elif [[ ! -f "$marker" ]] || [[ "$(cat "$marker")" != "$src_abs" ]]; then
+    need_install=1
+  fi
+
+  if [[ "$need_install" -eq 1 ]]; then
     echo "[INFO] Installing sequenza ${expected_version} into ${lib_label} lib: $lib_dir"
     R_LIBS="$lib_dir" R_LIBS_SITE="" R CMD INSTALL --library="$lib_dir" "$src_dir"
+    printf '%s\n' "$src_abs" > "$marker"
   fi
 
   R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
@@ -908,6 +927,8 @@ run_redesign_if_needed() {
       --normal-pileup "$normal_pileup" \
       --tumor-pileup "$tumor_pileup" \
       --gc-wig "$gc_wig" \
+      --sequenza-src "$new_sequenza_src" \
+      --sequenza-utils-src "$new_sequenza_utils_src" \
       --sample-id "$sample_id" \
       --threads "$threads" \
       --bin-width "$bin_width" \

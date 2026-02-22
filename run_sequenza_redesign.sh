@@ -21,6 +21,9 @@ Optional:
   --sample-id ID         Sample prefix (default: tumor_vs_normal)
   --threads N            Parallel workers for bam2seqz --pileup (default: 8)
   --bin-width N          seqz binning window (default: 50)
+  --sequenza-src DIR     Redesign sequenza R source (default: ./sequenza_redesign)
+  --sequenza-utils-src DIR
+                         Redesign sequenza-utils source (default: ./sequenza-utils_redesign)
   --r-lib DIR            R library dir (default: ./ephemeral_build_testdata/r_libs/run_sequenza_redesign)
   --memory-max SIZE      systemd MemoryMax (default: 100G)
   --memory-swap-max N    systemd MemorySwapMax (default: 0)
@@ -49,6 +52,8 @@ bin_width=50
 normal_pileup=""
 tumor_pileup=""
 gc_wig=""
+sequenza_src="${script_dir}/sequenza_redesign"
+sequenza_utils_src="${script_dir}/sequenza-utils_redesign"
 r_lib="${script_dir}/ephemeral_build_testdata/r_libs/run_sequenza_redesign"
 iotools_pin="0.3-2"
 memory_max="100G"
@@ -72,6 +77,10 @@ while [[ $# -gt 0 ]]; do
       threads="$2"; shift 2 ;;
     --bin-width)
       bin_width="$2"; shift 2 ;;
+    --sequenza-src)
+      sequenza_src="$2"; shift 2 ;;
+    --sequenza-utils-src)
+      sequenza_utils_src="$2"; shift 2 ;;
     --r-lib)
       r_lib="$2"; shift 2 ;;
     --memory-max)
@@ -260,25 +269,17 @@ export VROOM_CONNECTION_SIZE="${vroom_connection_size}"
 
 mkdir -p "$outdir" "$outdir/seqz" "$outdir/results"
 
-# sequenza-utils wrapper
-sequtils_mode=""
-if command -v sequenza-utils >/dev/null 2>&1; then
-  sequtils_mode="cli"
-elif [[ -f "${script_dir}/sequenza-utils/sequenza/commands.py" ]]; then
-  check_cmd python3
-  sequtils_mode="module"
-else
-  echo "Error: sequenza-utils not found in PATH and local repo not found at ${script_dir}/sequenza-utils" >&2
+# redesign sources
+check_file "${sequenza_src}/DESCRIPTION"
+if [[ ! -f "${sequenza_utils_src}/sequenza/commands.py" ]]; then
+  echo "Error: redesign sequenza-utils source not found at ${sequenza_utils_src}" >&2
   exit 1
 fi
+check_cmd python3
 
 run_sequtils() {
-  if [[ "$sequtils_mode" == "cli" ]]; then
-    sequenza-utils "$@"
-  else
-    PYTHONPATH="${script_dir}/sequenza-utils${PYTHONPATH:+:${PYTHONPATH}}" \
-      python3 -m sequenza.commands "$@"
-  fi
+  PYTHONPATH="${sequenza_utils_src}${PYTHONPATH:+:${PYTHONPATH}}" \
+    python3 -m sequenza.commands "$@"
 }
 
 ensure_sequenza_iotools_pin() {
@@ -345,14 +346,22 @@ RS
 # Ensure R + sequenza package
 check_cmd Rscript
 ensure_sequenza_iotools_pin "$r_lib" "$iotools_pin"
+
+sequenza_src_abs="$(cd "$sequenza_src" && pwd)"
+sequenza_marker="${r_lib}/.sequenza_source_path"
+need_install=0
 if ! Rscript -e "quit(status = ifelse(requireNamespace('sequenza', quietly = TRUE), 0, 1))"; then
-  if [[ -d "${script_dir}/sequenza" ]]; then
-    echo "[INFO] sequenza R package is not installed. Attempting local install from ${script_dir}/sequenza ..."
-    R CMD INSTALL --library="$r_lib" "${script_dir}/sequenza"
-  else
-    echo "Error: R package 'sequenza' not installed and local source not found." >&2
-    exit 1
-  fi
+  need_install=1
+elif [[ ! -f "$sequenza_marker" ]] || [[ "$(cat "$sequenza_marker")" != "$sequenza_src_abs" ]]; then
+  need_install=1
+fi
+
+if [[ "$need_install" -eq 1 ]]; then
+  echo "[INFO] Installing sequenza from redesign source: ${sequenza_src_abs}"
+  R CMD INSTALL --library="$r_lib" "$sequenza_src"
+  printf '%s\n' "$sequenza_src_abs" > "$sequenza_marker"
+else
+  echo "[INFO] Reusing cached sequenza install from redesign source: ${sequenza_src_abs}"
 fi
 
 check_cmd tabix

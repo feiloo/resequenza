@@ -3,6 +3,25 @@
 ## Objective
 Get Sequenza running reliably on a demo/test case, then progressively simplify and harden the stack, improve packaging, optimize performance, and finally evaluate a partial/full port to Python or C++.
 
+## Foundational Input Decision
+- Production redesign will use **pileup files only** as input to `sequenza-utils`.
+- BAM input support is out of scope for the redesigned execution path.
+- Pileup generation is treated as an explicit upstream prerequisite step.
+- This decision is fixed unless a later formal design review reopens it.
+
+## Pileup-Only Scope Cuts (sequenza-utils_redesign)
+- Remove BAM-only CLI surfaces in `bam2seqz`: `--fasta`, `--samtools`, and the mode switch behavior around `--pileup`.
+- Delete BAM execution branches in `sequenza/programs/bam2seqz.py` and keep one direct pileup path.
+- Remove `sequenza/samtools.py` BAM mpileup subprocess path (`bam_mpileup` and related process cleanup code).
+- Simplify pileup opening logic to file/indexed pileup readers only; drop BAM conversion plumbing.
+- Remove BAM/FASTQ synthesis test helpers that exist only to exercise BAM->mpileup conversion.
+- Keep and harden pileup-region code paths (`tabix`-indexed access), GC wiggle merge, and seqz binning.
+
+## Dependency Impact from Pileup-Only Design
+- Redesign runtime no longer requires BAM-to-pileup orchestration via `sequenza-utils`; pileup is now an external prerequisite artifact.
+- Redesign tests can avoid `bwa`/BAM-construction scaffolding and focus on deterministic pileup fixtures.
+- Keep `tabix`/`bgzip` requirements for indexed pileup and seqz handling.
+
 ## Phase 1: Baseline Demo Success
 - Define one canonical demo dataset and fixed expected outputs.
 - Make a single command that runs end-to-end and produces CNV segments.
