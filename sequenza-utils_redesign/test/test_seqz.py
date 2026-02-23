@@ -1,6 +1,6 @@
 import unittest
 from sequenza.misc import xopen
-from sequenza.seqz import do_seqz, seqz_header
+from sequenza.seqz import do_seqz, seqz_header, binned_seqz
 
 
 class TestSeqz(unittest.TestCase):
@@ -44,6 +44,11 @@ class TestSeqz(unittest.TestCase):
     def test_header(self):
         header = seqz_header()
         self.assertEqual(len(header), 14)
+
+    def test_binned_seqz_header_only(self):
+        header_line = '\t'.join(seqz_header()) + '\n'
+        out = list(binned_seqz(iter([header_line]), 50))
+        self.assertEqual(out, [header_line])
 
 
 if __name__ == '__main__':

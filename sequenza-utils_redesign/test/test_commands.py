@@ -1,6 +1,7 @@
 import unittest
 import sys
 import os
+import gzip
 import sequenza.commands
 
 
@@ -11,8 +12,11 @@ class TestCommands(unittest.TestCase):
         self.mpt = 'test/data/mpileup/testtum.pileup.gz'
         self.pregc50 = 'test/data/fasta/subset.gc50.gz'
 
-        self.seqz_mpi = 'test/data/tmp/test_mpi.seqz.gz'
-        self.seqz_mpi_bin = 'test/data/tmp/test_mpi_bin200.seqz.gz'
+        self.seqz_raw = 'test/data/tmp/test_mpi.seqz.gz'
+        self.seqz_ref_bin200 = 'test/data/tmp/test_ref_bin200.seqz.gz'
+        self.seqz_pipe_bin200 = 'test/data/tmp/test_pipe_bin200.seqz.gz'
+        self.seqz_pipe_bin50 = 'test/data/tmp/test_pipe_bin50.seqz.gz'
+        self.seqz_pipe_bin_part12 = 'test/data/tmp/test_pipe_bin50_part_12.seqz.gz'
         self.argv = sys.argv
 
         required = [self.mpn, self.mpt, self.pregc50]
@@ -21,32 +25,54 @@ class TestCommands(unittest.TestCase):
             self.skipTest('missing test fixtures: %s' % ', '.join(missing))
 
     def test_pileup_seqz(self):
-        sys.argv = ['commands', 'bam2seqz',
+        # Primary redesign workflow: combined in-memory conversion + binning.
+        sys.argv = ['commands', 'bam2seqz_binning',
                     '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
-                    '-o', self.seqz_mpi]
+                    '-w', '200', '-o', self.seqz_pipe_bin200]
         sequenza.commands.main()
-        self.assertEqual(os.path.isfile(self.seqz_mpi), True)
-        self.assertEqual(os.path.isfile('%s.tbi' % self.seqz_mpi), True)
+        self.assertEqual(os.path.isfile(self.seqz_pipe_bin200), True)
+        self.assertEqual(os.path.isfile('%s.tbi' % self.seqz_pipe_bin200), True)
 
     def test_pileup_seqz_region(self):
-        part_seqz = self.seqz_mpi.replace('.seqz.gz', 'part_12.seqz.gz')
-        sys.argv = ['commands', 'bam2seqz',
+        # Primary redesign workflow: combined in-memory conversion + binning.
+        sys.argv = ['commands', 'bam2seqz_binning',
                     '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
-                    '-C', '12', '-o', part_seqz]
+                    '-w', '50', '-C', '12', '-o', self.seqz_pipe_bin_part12]
         sequenza.commands.main()
-        self.assertEqual(os.path.isfile(part_seqz), True)
-        self.assertEqual(os.path.isfile('%s.tbi' % part_seqz), True)
+        self.assertEqual(os.path.isfile(self.seqz_pipe_bin_part12), True)
+        self.assertEqual(os.path.isfile('%s.tbi' % self.seqz_pipe_bin_part12), True)
 
     def test_seqz_binning(self):
+        # Use the combined command instead of two-step preprocessing.
+        sys.argv = ['commands', 'bam2seqz_binning',
+                    '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
+                    '-w', '50', '-o', self.seqz_pipe_bin50]
+        sequenza.commands.main()
+        self.assertEqual(os.path.isfile(self.seqz_pipe_bin50), True)
+        self.assertEqual(os.path.isfile('%s.tbi' % self.seqz_pipe_bin50), True)
+
+    def test_bam2seqz_binning(self):
+        # Reference two-step pipeline output.
         sys.argv = ['commands', 'bam2seqz',
                     '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
-                    '-o', self.seqz_mpi]
+                    '-o', self.seqz_raw]
         sequenza.commands.main()
         sys.argv = ['commands', 'seqz_binning', '-w', '200',
-                    '-s', self.seqz_mpi, '-o', self.seqz_mpi_bin]
+                    '-s', self.seqz_raw, '-o', self.seqz_ref_bin200]
         sequenza.commands.main()
-        self.assertEqual(os.path.isfile(self.seqz_mpi_bin), True)
-        self.assertEqual(os.path.isfile('%s.tbi' % self.seqz_mpi_bin), True)
+
+        # New in-memory pipeline output.
+        sys.argv = ['commands', 'bam2seqz_binning',
+                    '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
+                    '-w', '200', '-o', self.seqz_pipe_bin200]
+        sequenza.commands.main()
+
+        self.assertEqual(os.path.isfile(self.seqz_pipe_bin200), True)
+        self.assertEqual(os.path.isfile('%s.tbi' % self.seqz_pipe_bin200), True)
+
+        with gzip.open(self.seqz_ref_bin200, 'rt') as left, \
+                gzip.open(self.seqz_pipe_bin200, 'rt') as right:
+            self.assertEqual(left.read(), right.read())
 
     def tearDown(self):
         sys.argv = self.argv

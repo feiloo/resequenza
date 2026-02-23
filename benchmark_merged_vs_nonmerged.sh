@@ -1,0 +1,665 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  benchmark_merged_vs_nonmerged.sh [options]
+
+Benchmark sequenza-utils_redesign preprocessing speed:
+  1) non-merged: bam2seqz -> seqz_binning
+  2) merged:     bam2seqz_binning
+
+Defaults are set for full-sample, all-indexed-chromosome benchmarking with
+3 runs and max worker parallelism.
+
+Options:
+  --normal-pileup FILE    Normal/indexed pileup.gz
+                          (default: ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.normal.pileup.gz)
+  --tumor-pileup FILE     Tumor/indexed pileup.gz
+                          (default: ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz)
+  --gc-wig FILE           GC wiggle gz file
+                          (default: ephemeral_build_testdata/out_wes_old300/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz)
+  --sequtils-dir DIR      sequenza-utils redesign repo (default: sequenza-utils_redesign)
+  --outdir DIR            Benchmark workspace/output dir
+                          (default: ephemeral_build_testdata/bench_merge_vs_nonmerged)
+  --runs N                Number of measured runs (default: 3)
+  --window N              seqz binning window size (default: 50)
+  --depth-sum N           -N threshold for bam2seqz steps (default: 20)
+  --qlimit N              -q threshold for bam2seqz steps (default: 20)
+  --qformat FMT           Quality format: sanger|illumina (default: sanger)
+  --tabix PATH            tabix binary path (default: tabix)
+  --workers N|max         Region-level parallel workers (default: max CPU cores)
+  --chromosome REGION     Restrict benchmark to region/chromosome (repeatable)
+  --check-equal           Verify merged vs non-merged binned outputs match
+  --keep-artifacts        Keep per-run seqz outputs (default: remove)
+  --disable-c-ext         Temporarily disable sequenza.c_pileup during benchmark
+  -h, --help              Show this help
+
+Examples:
+  bash benchmark_merged_vs_nonmerged.sh
+  bash benchmark_merged_vs_nonmerged.sh --workers max --runs 3
+  bash benchmark_merged_vs_nonmerged.sh --chromosome chr1 --chromosome chr2 --workers 8
+USAGE
+}
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+normal_pileup="${script_dir}/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.normal.pileup.gz"
+tumor_pileup="${script_dir}/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz"
+gc_wig="${script_dir}/ephemeral_build_testdata/out_wes_old300/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz"
+sequtils_dir="${script_dir}/sequenza-utils_redesign"
+outdir="${script_dir}/ephemeral_build_testdata/bench_merge_vs_nonmerged"
+runs=3
+window=50
+depth_sum=20
+qlimit=20
+qformat="sanger"
+tabix_bin="tabix"
+check_equal=0
+keep_artifacts=0
+disable_c_ext=0
+chromosomes=()
+
+workers_default="$(getconf _NPROCESSORS_ONLN 2>/dev/null || true)"
+if ! [[ "${workers_default}" =~ ^[0-9]+$ ]] || [[ "${workers_default}" -lt 1 ]]; then
+  workers_default="$(python3 - <<'PY'
+import os
+print(os.cpu_count() or 1)
+PY
+)"
+fi
+workers="$workers_default"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --normal-pileup)
+      normal_pileup="$2"; shift 2 ;;
+    --tumor-pileup)
+      tumor_pileup="$2"; shift 2 ;;
+    --gc-wig)
+      gc_wig="$2"; shift 2 ;;
+    --sequtils-dir)
+      sequtils_dir="$2"; shift 2 ;;
+    --outdir)
+      outdir="$2"; shift 2 ;;
+    --runs)
+      runs="$2"; shift 2 ;;
+    --window)
+      window="$2"; shift 2 ;;
+    --depth-sum)
+      depth_sum="$2"; shift 2 ;;
+    --qlimit)
+      qlimit="$2"; shift 2 ;;
+    --qformat)
+      qformat="$2"; shift 2 ;;
+    --tabix)
+      tabix_bin="$2"; shift 2 ;;
+    --workers)
+      workers="$2"; shift 2 ;;
+    --chromosome)
+      chromosomes+=("$2"); shift 2 ;;
+    --check-equal)
+      check_equal=1; shift ;;
+    --keep-artifacts)
+      keep_artifacts=1; shift ;;
+    --disable-c-ext)
+      disable_c_ext=1; shift ;;
+    -h|--help)
+      usage; exit 0 ;;
+    *)
+      echo "Error: unknown argument '$1'" >&2
+      usage >&2
+      exit 1 ;;
+  esac
+done
+
+check_cmd() {
+  local c="$1"
+  if ! command -v "$c" >/dev/null 2>&1; then
+    echo "Error: required command not found: $c" >&2
+    exit 1
+  fi
+}
+
+check_file() {
+  local f="$1"
+  if [[ ! -s "$f" ]]; then
+    echo "Error: file not found or empty: $f" >&2
+    exit 1
+  fi
+}
+
+abspath() {
+  local p="$1"
+  if [[ "$p" == /* ]]; then
+    printf '%s\n' "$p"
+  else
+    printf '%s\n' "$PWD/$p"
+  fi
+}
+
+sanitize_region() {
+  local s="$1"
+  s="${s//:/_}"
+  s="${s//-/_}"
+  s="${s//\//_}"
+  s="${s// /_}"
+  printf '%s\n' "$s"
+}
+
+ns_to_s() {
+  awk -v n="$1" 'BEGIN { printf "%.3f", n / 1000000000 }'
+}
+
+ratio_fmt() {
+  local num="$1"
+  local den="$2"
+  awk -v n="$num" -v d="$den" 'BEGIN { if (d <= 0) { printf "nan" } else { printf "%.3f", n / d } }'
+}
+
+run_timed_ns() {
+  local label="$1"
+  shift
+
+  local start_ns end_ns elapsed_ns rc
+  start_ns="$(date +%s%N)"
+  set +e
+  "$@"
+  rc=$?
+  set -e
+  end_ns="$(date +%s%N)"
+  elapsed_ns=$((end_ns - start_ns))
+
+  if [[ $rc -ne 0 ]]; then
+    echo "Error: command failed for $label (exit $rc)" >&2
+    return "$rc"
+  fi
+
+  echo "$elapsed_ns"
+}
+
+wait_for_slot() {
+  local -n pids_ref=$1
+  local max_jobs="$2"
+
+  while (( ${#pids_ref[@]} >= max_jobs )); do
+    if ! wait -n; then
+      return 1
+    fi
+    local -a live=()
+    local pid
+    for pid in "${pids_ref[@]}"; do
+      if kill -0 "$pid" 2>/dev/null; then
+        live+=("$pid")
+      fi
+    done
+    pids_ref=("${live[@]}")
+  done
+  return 0
+}
+
+wait_all_jobs() {
+  local -n pids_ref=$1
+  local fail=0
+  local pid
+  for pid in "${pids_ref[@]}"; do
+    if ! wait "$pid"; then
+      fail=1
+    fi
+  done
+  pids_ref=()
+  return "$fail"
+}
+
+merge_seqz_parts() {
+  local out_file="$1"
+  shift
+  local parts=("$@")
+  if [[ ${#parts[@]} -lt 1 ]]; then
+    echo "Error: merge_seqz_parts called with no parts" >&2
+    return 1
+  fi
+
+  local first=1
+  {
+    local part
+    for part in "${parts[@]}"; do
+      if [[ ! -s "$part" ]]; then
+        echo "Error: missing part for merge: $part" >&2
+        return 1
+      fi
+      if [[ "$first" -eq 1 ]]; then
+        gzip -cd "$part"
+        first=0
+      else
+        gzip -cd "$part" | awk 'NR > 1'
+      fi
+    done
+  } | bgzip -c > "$out_file"
+
+  "$tabix_bin" -f -s 1 -b 2 -e 2 -S 1 "$out_file"
+}
+
+regions=()
+resolve_regions() {
+  regions=()
+  if [[ ${#chromosomes[@]} -gt 0 ]]; then
+    regions=("${chromosomes[@]}")
+    return
+  fi
+
+  local -a normal_regions=()
+  local -a tumor_regions=()
+  mapfile -t normal_regions < <("$tabix_bin" -l "$normal_pileup")
+  mapfile -t tumor_regions < <("$tabix_bin" -l "$tumor_pileup")
+
+  declare -A tumor_set=()
+  local r
+  for r in "${tumor_regions[@]}"; do
+    tumor_set["$r"]=1
+  done
+  for r in "${normal_regions[@]}"; do
+    if [[ -n "$r" && -n "${tumor_set[$r]:-}" ]]; then
+      regions+=("$r")
+    fi
+  done
+
+  if [[ ${#regions[@]} -lt 1 ]]; then
+    echo "Error: no overlapping chromosomes/regions between normal and tumor pileups" >&2
+    exit 1
+  fi
+}
+
+c_ext_file=""
+c_ext_backup=""
+ensure_c_ext_enabled() {
+  shopt -s nullglob
+  local enabled=("$sequtils_dir"/sequenza/c_pileup*.so)
+  local disabled=("$sequtils_dir"/sequenza/c_pileup*.so.benchoff "$sequtils_dir"/sequenza/c_pileup*.so.bench_disabled)
+  shopt -u nullglob
+
+  if [[ ${#enabled[@]} -gt 0 ]]; then
+    echo "[INFO] c extension enabled: ${enabled[0]}"
+    return
+  fi
+
+  if [[ ${#disabled[@]} -gt 0 ]]; then
+    local src="${disabled[0]}"
+    local dst="$src"
+    dst="${dst%.benchoff}"
+    dst="${dst%.bench_disabled}"
+    mv "$src" "$dst"
+    echo "[INFO] Re-enabled c extension: $dst"
+    return
+  fi
+
+  echo "[WARN] No c_pileup shared object found; benchmark will use Python parser."
+}
+
+disable_c_ext_temporarily() {
+  shopt -s nullglob
+  local enabled=("$sequtils_dir"/sequenza/c_pileup*.so)
+  shopt -u nullglob
+
+  if [[ ${#enabled[@]} -gt 0 ]]; then
+    c_ext_file="${enabled[0]}"
+    c_ext_backup="${c_ext_file}.bench_disabled"
+    rm -f "$c_ext_backup"
+    mv "$c_ext_file" "$c_ext_backup"
+    echo "[INFO] Disabled c extension for benchmark: $c_ext_file"
+  else
+    echo "[INFO] --disable-c-ext set, but no c_pileup .so found; using current parser path."
+  fi
+}
+
+restore_c_ext() {
+  if [[ -n "$c_ext_backup" && -f "$c_ext_backup" ]]; then
+    mv "$c_ext_backup" "$c_ext_file"
+    echo "[INFO] Restored c extension: $c_ext_file"
+  fi
+}
+trap restore_c_ext EXIT
+
+run_nonmerged_raw_parallel() {
+  local run_dir="$1"
+  local -a pids=()
+  local region san out_part
+
+  for region in "${regions[@]}"; do
+    san="$(sanitize_region "$region")"
+    out_part="${run_dir}/nonmerged.raw.${san}.seqz.gz"
+    rm -f "$out_part" "$out_part.tbi" "$out_part.csi"
+
+    (
+      set -euo pipefail
+      cd "$sequtils_dir"
+      python3 -m sequenza.commands bam2seqz \
+        -n "$normal_pileup" \
+        -t "$tumor_pileup" \
+        -gc "$gc_wig" \
+        -N "$depth_sum" \
+        -q "$qlimit" \
+        -f "$qformat" \
+        --parallel 1 \
+        -T "$tabix_bin" \
+        -C "$region" \
+        -o "$out_part"
+    ) &
+    pids+=("$!")
+
+    if ! wait_for_slot pids "$workers"; then
+      wait_all_jobs pids || true
+      return 1
+    fi
+  done
+
+  wait_all_jobs pids
+}
+
+run_nonmerged_raw_serial() {
+  local out_raw="$1"
+  local -a cmd=(
+    python3 -m sequenza.commands bam2seqz
+    -n "$normal_pileup"
+    -t "$tumor_pileup"
+    -gc "$gc_wig"
+    -N "$depth_sum"
+    -q "$qlimit"
+    -f "$qformat"
+    --parallel 1
+    -T "$tabix_bin"
+    -o "$out_raw"
+  )
+  if [[ ${#regions[@]} -gt 0 ]]; then
+    cmd+=( -C "${regions[@]}" )
+  fi
+
+  (
+    cd "$sequtils_dir"
+    "${cmd[@]}"
+  )
+}
+
+run_nonmerged_binning_stage_parallel() {
+  local run_dir="$1"
+  local out_small="$2"
+  local -a pids=()
+  local -a bin_parts=()
+  local region san raw_part bin_part
+
+  for region in "${regions[@]}"; do
+    san="$(sanitize_region "$region")"
+    raw_part="${run_dir}/nonmerged.raw.${san}.seqz.gz"
+    bin_part="${run_dir}/nonmerged.small.${san}.seqz.gz"
+    bin_parts+=("$bin_part")
+    rm -f "$bin_part" "$bin_part.tbi" "$bin_part.csi"
+
+    (
+      set -euo pipefail
+      cd "$sequtils_dir"
+      python3 -m sequenza.commands seqz_binning \
+        -s "$raw_part" \
+        -w "$window" \
+        -T "$tabix_bin" \
+        -o "$bin_part"
+    ) &
+    pids+=("$!")
+
+    if ! wait_for_slot pids "$workers"; then
+      wait_all_jobs pids || true
+      return 1
+    fi
+  done
+
+  if ! wait_all_jobs pids; then
+    return 1
+  fi
+
+  merge_seqz_parts "$out_small" "${bin_parts[@]}"
+}
+
+run_nonmerged_binning_stage_serial() {
+  local in_raw="$1"
+  local out_small="$2"
+  (
+    cd "$sequtils_dir"
+    python3 -m sequenza.commands seqz_binning \
+      -s "$in_raw" \
+      -w "$window" \
+      -T "$tabix_bin" \
+      -o "$out_small"
+  )
+}
+
+run_merged_stage_parallel() {
+  local run_dir="$1"
+  local out_small="$2"
+  local -a pids=()
+  local -a merged_parts=()
+  local region san part
+
+  for region in "${regions[@]}"; do
+    san="$(sanitize_region "$region")"
+    part="${run_dir}/merged.small.${san}.seqz.gz"
+    merged_parts+=("$part")
+    rm -f "$part" "$part.tbi" "$part.csi"
+
+    (
+      set -euo pipefail
+      cd "$sequtils_dir"
+      python3 -m sequenza.commands bam2seqz_binning \
+        -n "$normal_pileup" \
+        -t "$tumor_pileup" \
+        -gc "$gc_wig" \
+        -N "$depth_sum" \
+        -q "$qlimit" \
+        -f "$qformat" \
+        -w "$window" \
+        -T "$tabix_bin" \
+        -C "$region" \
+        -o "$part"
+    ) &
+    pids+=("$!")
+
+    if ! wait_for_slot pids "$workers"; then
+      wait_all_jobs pids || true
+      return 1
+    fi
+  done
+
+  if ! wait_all_jobs pids; then
+    return 1
+  fi
+
+  merge_seqz_parts "$out_small" "${merged_parts[@]}"
+}
+
+run_merged_stage_serial() {
+  local out_small="$1"
+  local -a cmd=(
+    python3 -m sequenza.commands bam2seqz_binning
+    -n "$normal_pileup"
+    -t "$tumor_pileup"
+    -gc "$gc_wig"
+    -N "$depth_sum"
+    -q "$qlimit"
+    -f "$qformat"
+    -w "$window"
+    -T "$tabix_bin"
+    -o "$out_small"
+  )
+  if [[ ${#regions[@]} -gt 0 ]]; then
+    cmd+=( -C "${regions[@]}" )
+  fi
+
+  (
+    cd "$sequtils_dir"
+    "${cmd[@]}"
+  )
+}
+
+check_cmd python3
+check_cmd "$tabix_bin"
+check_cmd bgzip
+check_cmd gzip
+check_cmd awk
+
+normal_pileup="$(abspath "$normal_pileup")"
+tumor_pileup="$(abspath "$tumor_pileup")"
+gc_wig="$(abspath "$gc_wig")"
+sequtils_dir="$(abspath "$sequtils_dir")"
+outdir="$(abspath "$outdir")"
+
+check_file "$normal_pileup"
+check_file "$tumor_pileup"
+check_file "$gc_wig"
+check_file "$sequtils_dir/sequenza/commands.py"
+
+if ! [[ "$runs" =~ ^[0-9]+$ ]] || [[ "$runs" -lt 1 ]]; then
+  echo "Error: --runs must be an integer >= 1" >&2
+  exit 1
+fi
+
+if [[ "$workers" == "max" ]]; then
+  workers="$workers_default"
+fi
+if ! [[ "$workers" =~ ^[0-9]+$ ]] || [[ "$workers" -lt 1 ]]; then
+  echo "Error: --workers must be an integer >= 1 or 'max'" >&2
+  exit 1
+fi
+
+if [[ "$qformat" != "sanger" && "$qformat" != "illumina" ]]; then
+  echo "Error: --qformat must be sanger or illumina" >&2
+  exit 1
+fi
+
+mkdir -p "$outdir"
+
+if [[ "$disable_c_ext" -eq 1 ]]; then
+  disable_c_ext_temporarily
+else
+  ensure_c_ext_enabled
+fi
+
+resolve_regions
+
+if [[ ${#regions[@]} -lt 1 ]]; then
+  echo "Error: no regions to process" >&2
+  exit 1
+fi
+
+use_parallel=0
+if [[ "$workers" -gt 1 && ${#regions[@]} -gt 1 ]]; then
+  use_parallel=1
+fi
+
+declare -a nonmerged_total_ns=()
+declare -a nonmerged_bam2seqz_ns=()
+declare -a nonmerged_binning_ns=()
+declare -a merged_total_ns=()
+
+echo "[INFO] Benchmark setup"
+echo "  sequtils-dir: $sequtils_dir"
+echo "  normal-pileup: $normal_pileup"
+echo "  tumor-pileup:  $tumor_pileup"
+echo "  gc-wig:        $gc_wig"
+echo "  outdir:        $outdir"
+echo "  runs:          $runs"
+echo "  workers:       $workers"
+echo "  mode:          $([[ "$use_parallel" -eq 1 ]] && echo parallel || echo serial)"
+echo "  region-count:  ${#regions[@]}"
+echo "  window:        $window"
+echo "  depth-sum:     $depth_sum"
+echo "  qlimit/qformat:$qlimit/$qformat"
+
+for ((i=1; i<=runs; i++)); do
+  run_dir="$outdir/run_${i}"
+  mkdir -p "$run_dir"
+
+  nonmerged_raw="$run_dir/nonmerged.raw.seqz.gz"
+  nonmerged_small="$run_dir/nonmerged.small.seqz.gz"
+  merged_small="$run_dir/merged.small.seqz.gz"
+
+  rm -f "$nonmerged_raw" "$nonmerged_raw.tbi" "$nonmerged_raw.csi"
+  rm -f "$nonmerged_small" "$nonmerged_small.tbi" "$nonmerged_small.csi"
+  rm -f "$merged_small" "$merged_small.tbi" "$merged_small.csi"
+  rm -f "$run_dir"/nonmerged.raw.*.seqz.gz "$run_dir"/nonmerged.raw.*.seqz.gz.tbi "$run_dir"/nonmerged.raw.*.seqz.gz.csi
+  rm -f "$run_dir"/nonmerged.small.*.seqz.gz "$run_dir"/nonmerged.small.*.seqz.gz.tbi "$run_dir"/nonmerged.small.*.seqz.gz.csi
+  rm -f "$run_dir"/merged.small.*.seqz.gz "$run_dir"/merged.small.*.seqz.gz.tbi "$run_dir"/merged.small.*.seqz.gz.csi
+
+  echo "[INFO] Run $i/$runs: non-merged"
+  if [[ "$use_parallel" -eq 1 ]]; then
+    bam2seqz_ns="$(run_timed_ns "run${i}:bam2seqz_parallel" run_nonmerged_raw_parallel "$run_dir")"
+    binning_ns="$(run_timed_ns "run${i}:seqz_binning_parallel" run_nonmerged_binning_stage_parallel "$run_dir" "$nonmerged_small")"
+  else
+    bam2seqz_ns="$(run_timed_ns "run${i}:bam2seqz" run_nonmerged_raw_serial "$nonmerged_raw")"
+    binning_ns="$(run_timed_ns "run${i}:seqz_binning" run_nonmerged_binning_stage_serial "$nonmerged_raw" "$nonmerged_small")"
+  fi
+  total_nonmerged_ns=$((bam2seqz_ns + binning_ns))
+
+  echo "[INFO] Run $i/$runs: merged"
+  if [[ "$use_parallel" -eq 1 ]]; then
+    total_merged_ns="$(run_timed_ns "run${i}:bam2seqz_binning_parallel" run_merged_stage_parallel "$run_dir" "$merged_small")"
+  else
+    total_merged_ns="$(run_timed_ns "run${i}:bam2seqz_binning" run_merged_stage_serial "$merged_small")"
+  fi
+
+  if [[ "$check_equal" -eq 1 ]]; then
+    if ! cmp -s <(gzip -cd "$nonmerged_small") <(gzip -cd "$merged_small"); then
+      echo "Error: run $i merged/non-merged binned outputs differ" >&2
+      exit 1
+    fi
+  fi
+
+  nonmerged_bam2seqz_ns+=("$bam2seqz_ns")
+  nonmerged_binning_ns+=("$binning_ns")
+  nonmerged_total_ns+=("$total_nonmerged_ns")
+  merged_total_ns+=("$total_merged_ns")
+
+  run_speedup="$(ratio_fmt "$total_nonmerged_ns" "$total_merged_ns")"
+  echo "[RUN $i] non-merged bam2seqz=$(ns_to_s "$bam2seqz_ns")s binning=$(ns_to_s "$binning_ns")s total=$(ns_to_s "$total_nonmerged_ns")s | merged total=$(ns_to_s "$total_merged_ns")s | speedup=${run_speedup}x"
+
+  if [[ "$keep_artifacts" -eq 0 ]]; then
+    rm -f "$nonmerged_raw" "$nonmerged_raw.tbi" "$nonmerged_raw.csi"
+    rm -f "$nonmerged_small" "$nonmerged_small.tbi" "$nonmerged_small.csi"
+    rm -f "$merged_small" "$merged_small.tbi" "$merged_small.csi"
+    rm -f "$run_dir"/nonmerged.raw.*.seqz.gz "$run_dir"/nonmerged.raw.*.seqz.gz.tbi "$run_dir"/nonmerged.raw.*.seqz.gz.csi
+    rm -f "$run_dir"/nonmerged.small.*.seqz.gz "$run_dir"/nonmerged.small.*.seqz.gz.tbi "$run_dir"/nonmerged.small.*.seqz.gz.csi
+    rm -f "$run_dir"/merged.small.*.seqz.gz "$run_dir"/merged.small.*.seqz.gz.tbi "$run_dir"/merged.small.*.seqz.gz.csi
+  fi
+done
+
+sum_nonmerged_bam2seqz=0
+sum_nonmerged_binning=0
+sum_nonmerged_total=0
+sum_merged_total=0
+for ((i=0; i<runs; i++)); do
+  sum_nonmerged_bam2seqz=$((sum_nonmerged_bam2seqz + nonmerged_bam2seqz_ns[i]))
+  sum_nonmerged_binning=$((sum_nonmerged_binning + nonmerged_binning_ns[i]))
+  sum_nonmerged_total=$((sum_nonmerged_total + nonmerged_total_ns[i]))
+  sum_merged_total=$((sum_merged_total + merged_total_ns[i]))
+done
+
+avg_nonmerged_bam2seqz=$((sum_nonmerged_bam2seqz / runs))
+avg_nonmerged_binning=$((sum_nonmerged_binning / runs))
+avg_nonmerged_total=$((sum_nonmerged_total / runs))
+avg_merged_total=$((sum_merged_total / runs))
+avg_speedup="$(ratio_fmt "$avg_nonmerged_total" "$avg_merged_total")"
+
+tsv_file="$outdir/benchmark_merged_vs_nonmerged.tsv"
+{
+  echo -e "run\tnonmerged_bam2seqz_s\tnonmerged_binning_s\tnonmerged_total_s\tmerged_total_s\tspeedup_nonmerged_over_merged"
+  for ((i=0; i<runs; i++)); do
+    speedup_i="$(ratio_fmt "${nonmerged_total_ns[i]}" "${merged_total_ns[i]}")"
+    echo -e "$((i+1))\t$(ns_to_s "${nonmerged_bam2seqz_ns[i]}")\t$(ns_to_s "${nonmerged_binning_ns[i]}")\t$(ns_to_s "${nonmerged_total_ns[i]}")\t$(ns_to_s "${merged_total_ns[i]}")\t${speedup_i}"
+  done
+  echo -e "avg\t$(ns_to_s "$avg_nonmerged_bam2seqz")\t$(ns_to_s "$avg_nonmerged_binning")\t$(ns_to_s "$avg_nonmerged_total")\t$(ns_to_s "$avg_merged_total")\t${avg_speedup}"
+} > "$tsv_file"
+
+echo "[SUMMARY]"
+echo "  avg non-merged bam2seqz: $(ns_to_s "$avg_nonmerged_bam2seqz")s"
+echo "  avg non-merged binning:  $(ns_to_s "$avg_nonmerged_binning")s"
+echo "  avg non-merged total:    $(ns_to_s "$avg_nonmerged_total")s"
+echo "  avg merged total:        $(ns_to_s "$avg_merged_total")s"
+echo "  avg speedup:             ${avg_speedup}x (non-merged / merged)"
+echo "  per-run metrics:         $tsv_file"

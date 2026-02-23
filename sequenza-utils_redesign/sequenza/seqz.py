@@ -194,16 +194,19 @@ def binned_seqz(seqz_file, window):
                     window_i[5] += float(gc)
                     window_i[6] += 1
                 else:
-                    yield format_seqz_window(window_i) + replace_gc(
-                        buffer_line, int(round(window_i[5] / window_i[6], 0)))
+                    if window_i[6] > 0:
+                        yield format_seqz_window(window_i) + replace_gc(
+                            buffer_line, int(round(window_i[5] / window_i[6], 0)))
                     buffer_line = ''
                     window_i = [chromosome, position, int(depth_n),
                                 int(depth_t), float(depth_r), float(gc), 1]
             else:
-                yield format_seqz_window(window_i) + replace_gc(
-                    buffer_line, int(round(window_i[5] / window_i[6], 0)))
+                if window_i[6] > 0:
+                    yield format_seqz_window(window_i) + replace_gc(
+                        buffer_line, int(round(window_i[5] / window_i[6], 0)))
                 window_i = [chromosome, position, int(depth_n),
                             int(depth_t), float(depth_r), float(gc), 1]
                 buffer_line = ''
-    yield format_seqz_window(window_i) + replace_gc(
-        buffer_line, int(round(window_i[5] / window_i[6], 0)))
+    if window_i[6] > 0:
+        yield format_seqz_window(window_i) + replace_gc(
+            buffer_line, int(round(window_i[5] / window_i[6], 0)))
