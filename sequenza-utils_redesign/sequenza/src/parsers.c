@@ -1,8 +1,9 @@
 #include "parsers.h"
+#include <string.h>
 
 int get_index(char a)
 {
-    int i = 0;
+    int i = -1;
     if (a == 'A') {
         i = 0;
     } else if (a == 'C') {
@@ -80,23 +81,36 @@ void pileup_parse(int nucleot_list[4], int strand_list[4],
     char* pileup, char* quality, int depth, char reference,
     int qlimit, int noend, int nostart)
 {
+    (void)depth;
+
+    if (pileup == NULL || quality == NULL) {
+        return;
+    }
+
     char rev_reference;
     int n, q, last_base, offset, indel, step;
+    int pileup_len = (int)strlen(pileup);
+    int quality_len = (int)strlen(quality);
     n = 0;
     q = 0;
     last_base = -1;
 
    rev_reference = get_lower(reference);
 
-    while(pileup[n] != '\0') {
+    while (n < pileup_len) {
         char base = pileup[n];
         if (base == '^') {
             if (nostart == 0) {
+                if (n + 2 >= pileup_len) {
+                    break;
+                }
                 n += 2;
                 base = pileup[n];
             } else {
                 n += 3;
-                q += 1;
+                if (q < quality_len) {
+                    q += 1;
+                }
                 continue;
             }
         }
@@ -106,8 +120,13 @@ void pileup_parse(int nucleot_list[4], int strand_list[4],
             base = rev_reference;
         }
         int index = get_index(base);
-        int qual = quality[q];
-        if (index < 4){
+        int qual = -1;
+        if (q < quality_len) {
+            qual = (unsigned char)quality[q];
+        }
+        if (index < 0) {
+            n += 1;
+        } else if (index < 4){
             if (qual >= qlimit) {
                 last_base = index;
                 nucleot_list[index] += 1;
@@ -116,7 +135,9 @@ void pileup_parse(int nucleot_list[4], int strand_list[4],
                 last_base = -1;
             }
             n += 1;
-            q += 1;
+            if (q < quality_len) {
+                q += 1;
+            }
         } else if (index < 8) {
             if (qual >= qlimit) {
                 last_base = index;
@@ -125,7 +146,9 @@ void pileup_parse(int nucleot_list[4], int strand_list[4],
                 last_base = -1;
             }
             n += 1;
-            q += 1;
+            if (q < quality_len) {
+                q += 1;
+            }
         } else if (index == 8) {
             if (noend == 1) {
                 if (last_base > -1) {
@@ -142,11 +165,17 @@ void pileup_parse(int nucleot_list[4], int strand_list[4],
         } else if (index >= 9 && index <= 11) {
             last_base = -1;
             n += 1;
-            q += 1;
+            if (q < quality_len) {
+                q += 1;
+            }
         } else if (index > 11) {
             offset = n + 1;
             indel = 0;
+            step = 0;
             for(;;) {
+                if (offset >= pileup_len) {
+                    break;
+                }
                 if (is_number(pileup[offset])) {
                     if (indel == 0) {
                         step = pileup[offset] - '0';
@@ -159,7 +188,14 @@ void pileup_parse(int nucleot_list[4], int strand_list[4],
                     break;
                 }
             }
+            if (indel == 0) {
+                n += 1;
+                continue;
+            }
             n = step + offset;
+            if (n > pileup_len) {
+                n = pileup_len;
+            }
             indel = 0;
         }
     }

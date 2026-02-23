@@ -171,11 +171,58 @@ run_timed_ns() {
   elapsed_ns=$((end_ns - start_ns))
 
   if [[ $rc -ne 0 ]]; then
-    echo "Error: command failed for $label (exit $rc)" >&2
+    if [[ $rc -gt 128 ]]; then
+      local sig=$((rc - 128))
+      local sig_name
+      sig_name="$(kill -l "$sig" 2>/dev/null || true)"
+      echo "Error: command failed for $label (exit $rc, signal ${sig}${sig_name:+/$sig_name})" >&2
+    else
+      echo "Error: command failed for $label (exit $rc)" >&2
+    fi
     return "$rc"
   fi
 
   echo "$elapsed_ns"
+}
+
+report_stage_failures() {
+  local stage="$1"
+  local -n rc_files_ref=$2
+  local -n regions_ref=$3
+  local -n logs_ref=$4
+
+  local fail=0
+  local i rc sig sig_name
+  for i in "${!rc_files_ref[@]}"; do
+    if [[ ! -s "${rc_files_ref[$i]}" ]]; then
+      echo "Error: ${stage} produced no status file for region ${regions_ref[$i]}" >&2
+      echo "  expected status file: ${rc_files_ref[$i]}" >&2
+      fail=1
+      continue
+    fi
+    rc="$(<"${rc_files_ref[$i]}")"
+    if ! [[ "$rc" =~ ^-?[0-9]+$ ]]; then
+      echo "Error: ${stage} produced invalid status for region ${regions_ref[$i]}: $rc" >&2
+      echo "  status file: ${rc_files_ref[$i]}" >&2
+      fail=1
+      continue
+    fi
+    if [[ "$rc" -ne 0 ]]; then
+      if [[ "$rc" -gt 128 ]]; then
+        sig=$((rc - 128))
+        sig_name="$(kill -l "$sig" 2>/dev/null || true)"
+        echo "Error: ${stage} failed for region ${regions_ref[$i]} (exit $rc, signal ${sig}${sig_name:+/$sig_name})" >&2
+      else
+        echo "Error: ${stage} failed for region ${regions_ref[$i]} (exit $rc)" >&2
+      fi
+      echo "  log: ${logs_ref[$i]}" >&2
+      if [[ -s "${logs_ref[$i]}" ]]; then
+        tail -n 25 "${logs_ref[$i]}" >&2 || true
+      fi
+      fail=1
+    fi
+  done
+  return "$fail"
 }
 
 wait_for_slot() {
@@ -241,8 +288,38 @@ merge_seqz_parts() {
 }
 
 regions=()
+regions_gc_filtered=0
+get_gc_regions() {
+  local gc_file="$1"
+  python3 - "$gc_file" <<'PY'
+import gzip
+import re
+import sys
+
+gc_file = sys.argv[1]
+open_fn = gzip.open if gc_file.endswith(".gz") else open
+chrom_re = re.compile(r"chrom=([^\s]+)")
+seen = set()
+try:
+    with open_fn(gc_file, "rt", errors="replace") as handle:
+        for line in handle:
+            if not line.startswith("variableStep"):
+                continue
+            m = chrom_re.search(line)
+            if not m:
+                continue
+            chrom = m.group(1)
+            if chrom not in seen:
+                seen.add(chrom)
+                print(chrom)
+except Exception:
+    pass
+PY
+}
+
 resolve_regions() {
   regions=()
+  regions_gc_filtered=0
   if [[ ${#chromosomes[@]} -gt 0 ]]; then
     regions=("${chromosomes[@]}")
     return
@@ -250,22 +327,36 @@ resolve_regions() {
 
   local -a normal_regions=()
   local -a tumor_regions=()
+  local -a gc_regions=()
   mapfile -t normal_regions < <("$tabix_bin" -l "$normal_pileup")
   mapfile -t tumor_regions < <("$tabix_bin" -l "$tumor_pileup")
+  mapfile -t gc_regions < <(get_gc_regions "$gc_wig")
 
   declare -A tumor_set=()
+  declare -A gc_set=()
   local r
   for r in "${tumor_regions[@]}"; do
     tumor_set["$r"]=1
   done
+  for r in "${gc_regions[@]}"; do
+    gc_set["$r"]=1
+  done
   for r in "${normal_regions[@]}"; do
-    if [[ -n "$r" && -n "${tumor_set[$r]:-}" ]]; then
+    if [[ -z "$r" || -z "${tumor_set[$r]:-}" ]]; then
+      continue
+    fi
+    if [[ ${#gc_regions[@]} -gt 0 ]]; then
+      if [[ -n "${gc_set[$r]:-}" ]]; then
+        regions+=("$r")
+        regions_gc_filtered=1
+      fi
+    else
       regions+=("$r")
     fi
   done
 
   if [[ ${#regions[@]} -lt 1 ]]; then
-    echo "Error: no overlapping chromosomes/regions between normal and tumor pileups" >&2
+    echo "Error: no overlapping chromosomes/regions across normal/tumor pileups and GC wiggle" >&2
     exit 1
   fi
 }
@@ -312,6 +403,31 @@ disable_c_ext_temporarily() {
   fi
 }
 
+probe_c_ext() {
+  local rc sig sig_name
+  set +e
+  (
+    cd "$sequtils_dir"
+    python3 - <<'PY'
+from sequenza.c_pileup import acgt
+acgt(".,", "AA", 2, "A", 53, 0, 0)
+PY
+  ) >/dev/null 2>&1
+  rc=$?
+  set -e
+  if [[ "$rc" -ne 0 ]]; then
+    if [[ "$rc" -gt 128 ]]; then
+      sig=$((rc - 128))
+      sig_name="$(kill -l "$sig" 2>/dev/null || true)"
+      echo "Error: sequenza.c_pileup probe failed (exit $rc, signal ${sig}${sig_name:+/$sig_name})." >&2
+    else
+      echo "Error: sequenza.c_pileup probe failed (exit $rc)." >&2
+    fi
+    echo "Error: run with --disable-c-ext or rebuild the extension in $sequtils_dir" >&2
+    return 1
+  fi
+}
+
 restore_c_ext() {
   if [[ -n "$c_ext_backup" && -f "$c_ext_backup" ]]; then
     mv "$c_ext_backup" "$c_ext_file"
@@ -323,29 +439,47 @@ trap restore_c_ext EXIT
 run_nonmerged_raw_parallel() {
   local run_dir="$1"
   local -a pids=()
+  local -a rc_files=()
+  local -a rc_regions=()
+  local -a rc_logs=()
+  local log_dir="${run_dir}/logs/nonmerged_raw"
   local region san out_part
+  local rc_file log_file
+
+  mkdir -p "$log_dir"
 
   for region in "${regions[@]}"; do
     san="$(sanitize_region "$region")"
     out_part="${run_dir}/nonmerged.raw.${san}.seqz.gz"
+    rc_file="${log_dir}/${san}.rc"
+    log_file="${log_dir}/${san}.log"
     rm -f "$out_part" "$out_part.tbi" "$out_part.csi"
+    rm -f "$rc_file" "$log_file"
 
     (
-      set -euo pipefail
-      cd "$sequtils_dir"
-      python3 -m sequenza.commands bam2seqz \
-        -n "$normal_pileup" \
-        -t "$tumor_pileup" \
-        -gc "$gc_wig" \
-        -N "$depth_sum" \
-        -q "$qlimit" \
-        -f "$qformat" \
-        --parallel 1 \
-        -T "$tabix_bin" \
-        -C "$region" \
-        -o "$out_part"
+      set +e
+      (
+        set -euo pipefail
+        cd "$sequtils_dir"
+        python3 -m sequenza.commands bam2seqz \
+          -n "$normal_pileup" \
+          -t "$tumor_pileup" \
+          -gc "$gc_wig" \
+          -N "$depth_sum" \
+          -q "$qlimit" \
+          -f "$qformat" \
+          --parallel 1 \
+          -T "$tabix_bin" \
+          -C "$region" \
+          -o "$out_part"
+      ) >"$log_file" 2>&1
+      echo "$?" >"$rc_file"
+      exit 0
     ) &
     pids+=("$!")
+    rc_files+=("$rc_file")
+    rc_regions+=("$region")
+    rc_logs+=("$log_file")
 
     if ! wait_for_slot pids "$workers"; then
       wait_all_jobs pids || true
@@ -353,7 +487,11 @@ run_nonmerged_raw_parallel() {
     fi
   done
 
-  wait_all_jobs pids
+  if ! wait_all_jobs pids; then
+    echo "Error: worker wrapper failed during non-merged bam2seqz stage" >&2
+    return 1
+  fi
+  report_stage_failures "non-merged bam2seqz" rc_files rc_regions rc_logs
 }
 
 run_nonmerged_raw_serial() {
@@ -385,25 +523,43 @@ run_nonmerged_binning_stage_parallel() {
   local out_small="$2"
   local -a pids=()
   local -a bin_parts=()
+  local -a rc_files=()
+  local -a rc_regions=()
+  local -a rc_logs=()
+  local log_dir="${run_dir}/logs/nonmerged_binning"
   local region san raw_part bin_part
+  local rc_file log_file
+
+  mkdir -p "$log_dir"
 
   for region in "${regions[@]}"; do
     san="$(sanitize_region "$region")"
     raw_part="${run_dir}/nonmerged.raw.${san}.seqz.gz"
     bin_part="${run_dir}/nonmerged.small.${san}.seqz.gz"
+    rc_file="${log_dir}/${san}.rc"
+    log_file="${log_dir}/${san}.log"
     bin_parts+=("$bin_part")
     rm -f "$bin_part" "$bin_part.tbi" "$bin_part.csi"
+    rm -f "$rc_file" "$log_file"
 
     (
-      set -euo pipefail
-      cd "$sequtils_dir"
-      python3 -m sequenza.commands seqz_binning \
-        -s "$raw_part" \
-        -w "$window" \
-        -T "$tabix_bin" \
-        -o "$bin_part"
+      set +e
+      (
+        set -euo pipefail
+        cd "$sequtils_dir"
+        python3 -m sequenza.commands seqz_binning \
+          -s "$raw_part" \
+          -w "$window" \
+          -T "$tabix_bin" \
+          -o "$bin_part"
+      ) >"$log_file" 2>&1
+      echo "$?" >"$rc_file"
+      exit 0
     ) &
     pids+=("$!")
+    rc_files+=("$rc_file")
+    rc_regions+=("$region")
+    rc_logs+=("$log_file")
 
     if ! wait_for_slot pids "$workers"; then
       wait_all_jobs pids || true
@@ -412,6 +568,10 @@ run_nonmerged_binning_stage_parallel() {
   done
 
   if ! wait_all_jobs pids; then
+    echo "Error: worker wrapper failed during non-merged seqz_binning stage" >&2
+    return 1
+  fi
+  if ! report_stage_failures "non-merged seqz_binning" rc_files rc_regions rc_logs; then
     return 1
   fi
 
@@ -436,30 +596,48 @@ run_merged_stage_parallel() {
   local out_small="$2"
   local -a pids=()
   local -a merged_parts=()
+  local -a rc_files=()
+  local -a rc_regions=()
+  local -a rc_logs=()
+  local log_dir="${run_dir}/logs/merged_bam2seqz_binning"
   local region san part
+  local rc_file log_file
+
+  mkdir -p "$log_dir"
 
   for region in "${regions[@]}"; do
     san="$(sanitize_region "$region")"
     part="${run_dir}/merged.small.${san}.seqz.gz"
+    rc_file="${log_dir}/${san}.rc"
+    log_file="${log_dir}/${san}.log"
     merged_parts+=("$part")
     rm -f "$part" "$part.tbi" "$part.csi"
+    rm -f "$rc_file" "$log_file"
 
     (
-      set -euo pipefail
-      cd "$sequtils_dir"
-      python3 -m sequenza.commands bam2seqz_binning \
-        -n "$normal_pileup" \
-        -t "$tumor_pileup" \
-        -gc "$gc_wig" \
-        -N "$depth_sum" \
-        -q "$qlimit" \
-        -f "$qformat" \
-        -w "$window" \
-        -T "$tabix_bin" \
-        -C "$region" \
-        -o "$part"
+      set +e
+      (
+        set -euo pipefail
+        cd "$sequtils_dir"
+        python3 -m sequenza.commands bam2seqz_binning \
+          -n "$normal_pileup" \
+          -t "$tumor_pileup" \
+          -gc "$gc_wig" \
+          -N "$depth_sum" \
+          -q "$qlimit" \
+          -f "$qformat" \
+          -w "$window" \
+          -T "$tabix_bin" \
+          -C "$region" \
+          -o "$part"
+      ) >"$log_file" 2>&1
+      echo "$?" >"$rc_file"
+      exit 0
     ) &
     pids+=("$!")
+    rc_files+=("$rc_file")
+    rc_regions+=("$region")
+    rc_logs+=("$log_file")
 
     if ! wait_for_slot pids "$workers"; then
       wait_all_jobs pids || true
@@ -468,6 +646,10 @@ run_merged_stage_parallel() {
   done
 
   if ! wait_all_jobs pids; then
+    echo "Error: worker wrapper failed during merged bam2seqz_binning stage" >&2
+    return 1
+  fi
+  if ! report_stage_failures "merged bam2seqz_binning" rc_files rc_regions rc_logs; then
     return 1
   fi
 
@@ -539,6 +721,7 @@ if [[ "$disable_c_ext" -eq 1 ]]; then
   disable_c_ext_temporarily
 else
   ensure_c_ext_enabled
+  probe_c_ext
 fi
 
 resolve_regions
@@ -568,6 +751,11 @@ echo "  runs:          $runs"
 echo "  workers:       $workers"
 echo "  mode:          $([[ "$use_parallel" -eq 1 ]] && echo parallel || echo serial)"
 echo "  region-count:  ${#regions[@]}"
+if [[ "$regions_gc_filtered" -eq 1 ]]; then
+  echo "  region-source: normal/tumor intersection filtered by GC wig chromosomes"
+else
+  echo "  region-source: user-specified or normal/tumor intersection"
+fi
 echo "  window:        $window"
 echo "  depth-sum:     $depth_sum"
 echo "  qlimit/qformat:$qlimit/$qformat"

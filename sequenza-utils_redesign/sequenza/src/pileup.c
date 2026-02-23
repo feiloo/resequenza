@@ -17,39 +17,59 @@ static PyObject *main_parser(PyObject *module, PyObject *args,
         "qlimit",
         "noend",
         "nostart",
+        NULL
     };
 
     int nucleot_list[4] = {0, 0, 0, 0};
     int strand_list[4]  = {0, 0, 0, 0};
 
-    PyObject *ret = PyDict_New(); // new reference
-    assert(PyDict_Check(ret));
-
-    PyObject *z_list = PyList_New(4);
-    assert(PyList_Check(z_list));
+    PyObject *ret = NULL;
+    PyObject *z_list = NULL;
 
     char* quality;
     char* pileup;
 
 
     char reference;
-    int depth, qlimit, noend, nostart, i;
+    int reference_i, depth, qlimit, noend, nostart, i;
+    depth     = 0;
+    reference = 'N';
+    reference_i = (int)'N';
     qlimit    = 53;
     nostart   = 0;
     noend     = 0;
     #if PY_MAJOR_VERSION >= 3
-        if (! PyArg_ParseTupleAndKeywords(args, kwargs, "zziC|iii", kwlist,
-            &pileup, &quality, &depth, &reference, &qlimit,
+        if (! PyArg_ParseTupleAndKeywords(args, kwargs, "ssiC|iii", kwlist,
+            &pileup, &quality, &depth, &reference_i, &qlimit,
             &noend, &nostart)) {
             goto except;
         }
     #else
-        if (! PyArg_ParseTupleAndKeywords(args, kwargs, "zzic|iii", kwlist,
+        if (! PyArg_ParseTupleAndKeywords(args, kwargs, "ssic|iii", kwlist,
             &pileup, &quality, &depth, &reference, &qlimit,
             &noend, &nostart)) {
             goto except;
         }
     #endif
+
+    #if PY_MAJOR_VERSION >= 3
+        if (reference_i < 0 || reference_i > 255) {
+            PyErr_SetString(PyExc_ValueError,
+                "reference must be a single-byte nucleotide character");
+            goto except;
+        }
+        reference = (char)reference_i;
+    #endif
+
+    ret = PyDict_New(); // new reference
+    if (!ret || !PyDict_Check(ret)) {
+        goto except;
+    }
+
+    z_list = PyList_New(4);
+    if (!z_list || !PyList_Check(z_list)) {
+        goto except;
+    }
 
 
     pileup_parse(nucleot_list, strand_list, pileup, quality, depth,
@@ -76,6 +96,7 @@ static PyObject *main_parser(PyObject *module, PyObject *args,
     assert(! PyErr_Occurred());
     goto finally;
 except:
+    Py_XDECREF(z_list);
     Py_XDECREF(ret);
     ret = NULL;
 finally:
