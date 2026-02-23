@@ -15,6 +15,7 @@ class TestCommands(unittest.TestCase):
         self.seqz_raw = 'test/data/tmp/test_mpi.seqz.gz'
         self.seqz_ref_bin200 = 'test/data/tmp/test_ref_bin200.seqz.gz'
         self.seqz_pipe_bin200 = 'test/data/tmp/test_pipe_bin200.seqz.gz'
+        self.seqz_pipe_bin200_parallel = 'test/data/tmp/test_pipe_bin200_parallel.seqz.gz'
         self.seqz_pipe_bin50 = 'test/data/tmp/test_pipe_bin50.seqz.gz'
         self.seqz_pipe_bin_part12 = 'test/data/tmp/test_pipe_bin50_part_12.seqz.gz'
         self.argv = sys.argv
@@ -72,6 +73,29 @@ class TestCommands(unittest.TestCase):
 
         with gzip.open(self.seqz_ref_bin200, 'rt') as left, \
                 gzip.open(self.seqz_pipe_bin200, 'rt') as right:
+            self.assertEqual(left.read(), right.read())
+
+    def test_bam2seqz_binning_parallel(self):
+        # Serial and parallel merged-mode outputs must be identical.
+        regions = ['7', '12', '17']
+        sys.argv = ['commands', 'bam2seqz_binning',
+                    '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
+                    '-w', '200', '-C'] + regions + ['--parallel', '1',
+                    '-o', self.seqz_pipe_bin200]
+        sequenza.commands.main()
+
+        sys.argv = ['commands', 'bam2seqz_binning',
+                    '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
+                    '-w', '200', '-C'] + regions + ['--parallel', '2',
+                    '-o', self.seqz_pipe_bin200_parallel]
+        sequenza.commands.main()
+
+        self.assertEqual(os.path.isfile(self.seqz_pipe_bin200_parallel), True)
+        self.assertEqual(
+            os.path.isfile('%s.tbi' % self.seqz_pipe_bin200_parallel), True)
+
+        with gzip.open(self.seqz_pipe_bin200, 'rt') as left, \
+                gzip.open(self.seqz_pipe_bin200_parallel, 'rt') as right:
             self.assertEqual(left.read(), right.read())
 
     def tearDown(self):

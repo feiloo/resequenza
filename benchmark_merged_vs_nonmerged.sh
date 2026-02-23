@@ -29,8 +29,9 @@ Options:
   --qlimit N              -q threshold for bam2seqz steps (default: 20)
   --qformat FMT           Quality format: sanger|illumina (default: sanger)
   --tabix PATH            tabix binary path (default: tabix)
-  --workers N|max         Region-level parallel workers (default: max CPU cores)
+  --workers N|max         Internal command workers (default: max CPU cores)
   --chromosome REGION     Restrict benchmark to region/chromosome (repeatable)
+  --merged-only           Benchmark only merged command (default: off)
   --check-equal           Verify merged vs non-merged binned outputs match
   --keep-artifacts        Keep per-run seqz outputs (default: remove)
   --disable-c-ext         Temporarily disable sequenza.c_pileup during benchmark
@@ -58,6 +59,7 @@ tabix_bin="tabix"
 check_equal=0
 keep_artifacts=0
 disable_c_ext=0
+merged_only=0
 chromosomes=()
 
 workers_default="$(getconf _NPROCESSORS_ONLN 2>/dev/null || true)"
@@ -98,6 +100,8 @@ while [[ $# -gt 0 ]]; do
       workers="$2"; shift 2 ;;
     --chromosome)
       chromosomes+=("$2"); shift 2 ;;
+    --merged-only)
+      merged_only=1; shift ;;
     --check-equal)
       check_equal=1; shift ;;
     --keep-artifacts)
@@ -496,7 +500,21 @@ run_nonmerged_raw_parallel() {
 
 run_nonmerged_raw_serial() {
   local out_raw="$1"
+  local run_rc=0
+  local nonmerged_log="${out_raw}.bam2seqz.log"
   local -a cmd=(
+    python3 -m sequenza.commands bam2seqz
+    -n "$normal_pileup"
+    -t "$tumor_pileup"
+    -gc "$gc_wig"
+    -N "$depth_sum"
+    -q "$qlimit"
+    -f "$qformat"
+    --parallel "$workers"
+    -T "$tabix_bin"
+    -o "$out_raw"
+  )
+  local -a cmd_fallback=(
     python3 -m sequenza.commands bam2seqz
     -n "$normal_pileup"
     -t "$tumor_pileup"
@@ -510,12 +528,39 @@ run_nonmerged_raw_serial() {
   )
   if [[ ${#regions[@]} -gt 0 ]]; then
     cmd+=( -C "${regions[@]}" )
+    cmd_fallback+=( -C "${regions[@]}" )
   fi
 
+  set +e
   (
     cd "$sequtils_dir"
     "${cmd[@]}"
-  )
+  ) >"$nonmerged_log" 2>&1
+  run_rc=$?
+  set -e
+  if [[ "$run_rc" -eq 0 ]]; then
+    rm -f "$nonmerged_log"
+    return 0
+  fi
+
+  if [[ "$workers" -gt 1 ]] && rg -q "PermissionError: \[Errno 13\] Permission denied|_multiprocessing\\.SemLock" "$nonmerged_log"; then
+    echo "[WARN] bam2seqz internal --parallel=${workers} unavailable in this environment; retrying with --parallel 1" >&2
+    set +e
+    (
+      cd "$sequtils_dir"
+      "${cmd_fallback[@]}"
+    ) >>"$nonmerged_log" 2>&1
+    run_rc=$?
+    set -e
+    if [[ "$run_rc" -eq 0 ]]; then
+      rm -f "$nonmerged_log"
+      return 0
+    fi
+  fi
+
+  echo "Error: bam2seqz failed (see log: $nonmerged_log)" >&2
+  tail -n 40 "$nonmerged_log" >&2 || true
+  return "$run_rc"
 }
 
 run_nonmerged_binning_stage_parallel() {
@@ -666,6 +711,7 @@ run_merged_stage_serial() {
     -N "$depth_sum"
     -q "$qlimit"
     -f "$qformat"
+    --parallel "$workers"
     -w "$window"
     -T "$tabix_bin"
     -o "$out_small"
@@ -715,6 +761,11 @@ if [[ "$qformat" != "sanger" && "$qformat" != "illumina" ]]; then
   exit 1
 fi
 
+if [[ "$merged_only" -eq 1 && "$check_equal" -eq 1 ]]; then
+  echo "Error: --check-equal requires running both pipelines; remove --merged-only." >&2
+  exit 1
+fi
+
 mkdir -p "$outdir"
 
 if [[ "$disable_c_ext" -eq 1 ]]; then
@@ -731,9 +782,9 @@ if [[ ${#regions[@]} -lt 1 ]]; then
   exit 1
 fi
 
-use_parallel=0
+internal_parallel_enabled=0
 if [[ "$workers" -gt 1 && ${#regions[@]} -gt 1 ]]; then
-  use_parallel=1
+  internal_parallel_enabled=1
 fi
 
 declare -a nonmerged_total_ns=()
@@ -749,7 +800,8 @@ echo "  gc-wig:        $gc_wig"
 echo "  outdir:        $outdir"
 echo "  runs:          $runs"
 echo "  workers:       $workers"
-echo "  mode:          $([[ "$use_parallel" -eq 1 ]] && echo parallel || echo serial)"
+echo "  mode:          $([[ "$internal_parallel_enabled" -eq 1 ]] && echo internal-parallel || echo serial)"
+echo "  benchmark:     $([[ "$merged_only" -eq 1 ]] && echo merged-only || echo merged-vs-nonmerged)"
 echo "  region-count:  ${#regions[@]}"
 if [[ "$regions_gc_filtered" -eq 1 ]]; then
   echo "  region-source: normal/tumor intersection filtered by GC wig chromosomes"
@@ -775,37 +827,38 @@ for ((i=1; i<=runs; i++)); do
   rm -f "$run_dir"/nonmerged.small.*.seqz.gz "$run_dir"/nonmerged.small.*.seqz.gz.tbi "$run_dir"/nonmerged.small.*.seqz.gz.csi
   rm -f "$run_dir"/merged.small.*.seqz.gz "$run_dir"/merged.small.*.seqz.gz.tbi "$run_dir"/merged.small.*.seqz.gz.csi
 
-  echo "[INFO] Run $i/$runs: non-merged"
-  if [[ "$use_parallel" -eq 1 ]]; then
-    bam2seqz_ns="$(run_timed_ns "run${i}:bam2seqz_parallel" run_nonmerged_raw_parallel "$run_dir")"
-    binning_ns="$(run_timed_ns "run${i}:seqz_binning_parallel" run_nonmerged_binning_stage_parallel "$run_dir" "$nonmerged_small")"
+  if [[ "$merged_only" -eq 1 ]]; then
+    echo "[INFO] Run $i/$runs: merged"
+    total_merged_ns="$(run_timed_ns "run${i}:bam2seqz_binning" run_merged_stage_serial "$merged_small")"
+    merged_total_ns+=("$total_merged_ns")
+    nonmerged_bam2seqz_ns+=("-1")
+    nonmerged_binning_ns+=("-1")
+    nonmerged_total_ns+=("-1")
+    echo "[RUN $i] merged total=$(ns_to_s "$total_merged_ns")s"
   else
+    echo "[INFO] Run $i/$runs: non-merged"
     bam2seqz_ns="$(run_timed_ns "run${i}:bam2seqz" run_nonmerged_raw_serial "$nonmerged_raw")"
     binning_ns="$(run_timed_ns "run${i}:seqz_binning" run_nonmerged_binning_stage_serial "$nonmerged_raw" "$nonmerged_small")"
-  fi
-  total_nonmerged_ns=$((bam2seqz_ns + binning_ns))
+    total_nonmerged_ns=$((bam2seqz_ns + binning_ns))
 
-  echo "[INFO] Run $i/$runs: merged"
-  if [[ "$use_parallel" -eq 1 ]]; then
-    total_merged_ns="$(run_timed_ns "run${i}:bam2seqz_binning_parallel" run_merged_stage_parallel "$run_dir" "$merged_small")"
-  else
+    echo "[INFO] Run $i/$runs: merged"
     total_merged_ns="$(run_timed_ns "run${i}:bam2seqz_binning" run_merged_stage_serial "$merged_small")"
-  fi
 
-  if [[ "$check_equal" -eq 1 ]]; then
-    if ! cmp -s <(gzip -cd "$nonmerged_small") <(gzip -cd "$merged_small"); then
-      echo "Error: run $i merged/non-merged binned outputs differ" >&2
-      exit 1
+    if [[ "$check_equal" -eq 1 ]]; then
+      if ! cmp -s <(gzip -cd "$nonmerged_small") <(gzip -cd "$merged_small"); then
+        echo "Error: run $i merged/non-merged binned outputs differ" >&2
+        exit 1
+      fi
     fi
+
+    nonmerged_bam2seqz_ns+=("$bam2seqz_ns")
+    nonmerged_binning_ns+=("$binning_ns")
+    nonmerged_total_ns+=("$total_nonmerged_ns")
+    merged_total_ns+=("$total_merged_ns")
+
+    run_speedup="$(ratio_fmt "$total_nonmerged_ns" "$total_merged_ns")"
+    echo "[RUN $i] non-merged bam2seqz=$(ns_to_s "$bam2seqz_ns")s binning=$(ns_to_s "$binning_ns")s total=$(ns_to_s "$total_nonmerged_ns")s | merged total=$(ns_to_s "$total_merged_ns")s | speedup=${run_speedup}x"
   fi
-
-  nonmerged_bam2seqz_ns+=("$bam2seqz_ns")
-  nonmerged_binning_ns+=("$binning_ns")
-  nonmerged_total_ns+=("$total_nonmerged_ns")
-  merged_total_ns+=("$total_merged_ns")
-
-  run_speedup="$(ratio_fmt "$total_nonmerged_ns" "$total_merged_ns")"
-  echo "[RUN $i] non-merged bam2seqz=$(ns_to_s "$bam2seqz_ns")s binning=$(ns_to_s "$binning_ns")s total=$(ns_to_s "$total_nonmerged_ns")s | merged total=$(ns_to_s "$total_merged_ns")s | speedup=${run_speedup}x"
 
   if [[ "$keep_artifacts" -eq 0 ]]; then
     rm -f "$nonmerged_raw" "$nonmerged_raw.tbi" "$nonmerged_raw.csi"
@@ -821,33 +874,66 @@ sum_nonmerged_bam2seqz=0
 sum_nonmerged_binning=0
 sum_nonmerged_total=0
 sum_merged_total=0
-for ((i=0; i<runs; i++)); do
-  sum_nonmerged_bam2seqz=$((sum_nonmerged_bam2seqz + nonmerged_bam2seqz_ns[i]))
-  sum_nonmerged_binning=$((sum_nonmerged_binning + nonmerged_binning_ns[i]))
-  sum_nonmerged_total=$((sum_nonmerged_total + nonmerged_total_ns[i]))
-  sum_merged_total=$((sum_merged_total + merged_total_ns[i]))
-done
+if [[ "$merged_only" -eq 1 ]]; then
+  for ((i=0; i<runs; i++)); do
+    sum_merged_total=$((sum_merged_total + merged_total_ns[i]))
+  done
+  avg_nonmerged_bam2seqz=-1
+  avg_nonmerged_binning=-1
+  avg_nonmerged_total=-1
+  avg_merged_total=$((sum_merged_total / runs))
+  avg_speedup="NA"
+else
+  for ((i=0; i<runs; i++)); do
+    sum_nonmerged_bam2seqz=$((sum_nonmerged_bam2seqz + nonmerged_bam2seqz_ns[i]))
+    sum_nonmerged_binning=$((sum_nonmerged_binning + nonmerged_binning_ns[i]))
+    sum_nonmerged_total=$((sum_nonmerged_total + nonmerged_total_ns[i]))
+    sum_merged_total=$((sum_merged_total + merged_total_ns[i]))
+  done
+  avg_nonmerged_bam2seqz=$((sum_nonmerged_bam2seqz / runs))
+  avg_nonmerged_binning=$((sum_nonmerged_binning / runs))
+  avg_nonmerged_total=$((sum_nonmerged_total / runs))
+  avg_merged_total=$((sum_merged_total / runs))
+  avg_speedup="$(ratio_fmt "$avg_nonmerged_total" "$avg_merged_total")"
+fi
 
-avg_nonmerged_bam2seqz=$((sum_nonmerged_bam2seqz / runs))
-avg_nonmerged_binning=$((sum_nonmerged_binning / runs))
-avg_nonmerged_total=$((sum_nonmerged_total / runs))
-avg_merged_total=$((sum_merged_total / runs))
-avg_speedup="$(ratio_fmt "$avg_nonmerged_total" "$avg_merged_total")"
+fmt_ns_or_na() {
+  local v="$1"
+  if [[ "$v" -lt 0 ]]; then
+    echo "NA"
+  else
+    ns_to_s "$v"
+  fi
+}
 
 tsv_file="$outdir/benchmark_merged_vs_nonmerged.tsv"
 {
   echo -e "run\tnonmerged_bam2seqz_s\tnonmerged_binning_s\tnonmerged_total_s\tmerged_total_s\tspeedup_nonmerged_over_merged"
   for ((i=0; i<runs; i++)); do
-    speedup_i="$(ratio_fmt "${nonmerged_total_ns[i]}" "${merged_total_ns[i]}")"
-    echo -e "$((i+1))\t$(ns_to_s "${nonmerged_bam2seqz_ns[i]}")\t$(ns_to_s "${nonmerged_binning_ns[i]}")\t$(ns_to_s "${nonmerged_total_ns[i]}")\t$(ns_to_s "${merged_total_ns[i]}")\t${speedup_i}"
+    if [[ "$merged_only" -eq 1 ]]; then
+      speedup_i="NA"
+    else
+      speedup_i="$(ratio_fmt "${nonmerged_total_ns[i]}" "${merged_total_ns[i]}")"
+    fi
+    echo -e "$((i+1))\t$(fmt_ns_or_na "${nonmerged_bam2seqz_ns[i]}")\t$(fmt_ns_or_na "${nonmerged_binning_ns[i]}")\t$(fmt_ns_or_na "${nonmerged_total_ns[i]}")\t$(ns_to_s "${merged_total_ns[i]}")\t${speedup_i}"
   done
-  echo -e "avg\t$(ns_to_s "$avg_nonmerged_bam2seqz")\t$(ns_to_s "$avg_nonmerged_binning")\t$(ns_to_s "$avg_nonmerged_total")\t$(ns_to_s "$avg_merged_total")\t${avg_speedup}"
+  echo -e "avg\t$(fmt_ns_or_na "$avg_nonmerged_bam2seqz")\t$(fmt_ns_or_na "$avg_nonmerged_binning")\t$(fmt_ns_or_na "$avg_nonmerged_total")\t$(ns_to_s "$avg_merged_total")\t${avg_speedup}"
 } > "$tsv_file"
 
 echo "[SUMMARY]"
-echo "  avg non-merged bam2seqz: $(ns_to_s "$avg_nonmerged_bam2seqz")s"
-echo "  avg non-merged binning:  $(ns_to_s "$avg_nonmerged_binning")s"
-echo "  avg non-merged total:    $(ns_to_s "$avg_nonmerged_total")s"
+if [[ "$merged_only" -eq 1 ]]; then
+  echo "  avg non-merged bam2seqz: NA"
+  echo "  avg non-merged binning:  NA"
+  echo "  avg non-merged total:    NA"
+else
+  echo "  avg non-merged bam2seqz: $(ns_to_s "$avg_nonmerged_bam2seqz")s"
+  echo "  avg non-merged binning:  $(ns_to_s "$avg_nonmerged_binning")s"
+  echo "  avg non-merged total:    $(ns_to_s "$avg_nonmerged_total")s"
+fi
 echo "  avg merged total:        $(ns_to_s "$avg_merged_total")s"
-echo "  avg speedup:             ${avg_speedup}x (non-merged / merged)"
+if [[ "$merged_only" -eq 1 ]]; then
+  echo "  avg speedup:             NA (merged-only mode)"
+else
+  echo "  avg speedup:             ${avg_speedup}x (non-merged / merged)"
+fi
 echo "  per-run metrics:         $tsv_file"
