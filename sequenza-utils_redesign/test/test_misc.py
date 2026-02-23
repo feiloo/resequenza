@@ -27,8 +27,8 @@ class TestMiscs(unittest.TestCase):
         mods = misc.package_modules(programs)
         self.assertEqual(len(mods), 4)
         self.assertEqual(type(mods), set)
-        self.assertTrue('sequenza.programs.bam2seqz' in mods)
-        self.assertTrue('sequenza.programs.bam2seqz_binning' in mods)
+        self.assertTrue('sequenza.programs.mpile2seqz' in mods)
+        self.assertTrue('sequenza.programs.mpile2seqz_binning' in mods)
         self.assertTrue('sequenza.programs.gc_wiggle' in mods)
         self.assertTrue('sequenza.programs.seqz_binning' in mods)
         self.assertFalse('sequenza.programs.pileup2acgt' in mods)
@@ -37,8 +37,8 @@ class TestMiscs(unittest.TestCase):
 
     def test_get_modules(self):
         mods = misc.get_modules(programs, self.subparsers, {})
-        self.assertEqual(hasattr(mods['bam2seqz'], '__call__'), True)
-        self.assertEqual(hasattr(mods['bam2seqz_binning'], '__call__'), True)
+        self.assertEqual(hasattr(mods['mpile2seqz'], '__call__'), True)
+        self.assertEqual(hasattr(mods['mpile2seqz_binning'], '__call__'), True)
         self.assertEqual(hasattr(mods['gc_wiggle'], '__call__'), True)
         self.assertEqual(hasattr(mods['seqz_binning'], '__call__'), True)
         self.assertFalse('pileup2acgt' in mods)

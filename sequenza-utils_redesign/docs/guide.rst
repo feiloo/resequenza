@@ -1,11 +1,11 @@
 User cookbook
 =============
 
-In order to process BAM files and generate file index, the software `samtools`_ and `tabix`_
-need to be installed in the system.
+In order to process pileup inputs and indexed seqz files, the software `tabix`_
+must be installed in the system.
 
-The package *sequenza-utils* includes several programs and it should support the generation
-of *seqz* files using commonly available input files, such as fasta, BAM and vcf files.
+The package *sequenza-utils* includes several programs to generate and transform
+*seqz* files from pileup, fasta and VCF inputs.
 
 To write your own program using the *sequenza-utils* library, lease refer to the
 :doc:`API library interface <api>`
@@ -23,34 +23,22 @@ program.
     sequenza-utils gc_wiggle --fasta genome.fa.gz -w 50 -o genome_gc50.wig.gz
 
 
-From BAM files
---------------
-
-Normal and tumor BAM files
-~~~~~~~~~~~~~~~~~~~~~~~~~~
+From pileup files
+-----------------
 
 .. code:: bash
 
-    sequenza-utils bam2seqz --normal normal_sample.bam --tumor tumor_sample.bam \
-        --fasta genome.fa.gz -gc genome_gc50.wig.gz --output sample.seqz.gz
-
-
-Normal and tumor pileup files
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. code:: bash
-
-    sequenza-utils bam2seqz --normal normal_sample.pielup.gz \
-        --tumor tumor_sample.pielup.gz --fasta genome.fa.gz \
-        -gc genome_gc50.wig.gz --output sample.seqz.gz --pileup
+    sequenza-utils mpile2seqz --normal normal_sample.pileup.gz \
+        --tumor tumor_sample.pileup.gz -gc genome_gc50.wig.gz \
+        --output sample.seqz.gz
 
 Without normal, workaround
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code:: bash
 
-    sequenza-utils bam2seqz --normal tumor_sample.bam --tumor tumor_sample.bam \
-        --normal2 non_matching_normal_sample.bam --fasta genome.fa.gz \
+    sequenza-utils mpile2seqz --normal tumor_sample.pileup.gz --tumor tumor_sample.pileup.gz \
+        --normal2 non_matching_normal_sample.pileup.gz \
         -gc genome_gc50.wig.gz --output sample.seqz.gz
 
 

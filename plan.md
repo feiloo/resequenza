@@ -10,8 +10,8 @@ Get Sequenza running reliably on a demo/test case, then progressively simplify a
 - This decision is fixed unless a later formal design review reopens it.
 
 ## Pileup-Only Scope Cuts (sequenza-utils_redesign)
-- Remove BAM-only CLI surfaces in `bam2seqz`: `--fasta`, `--samtools`, and the mode switch behavior around `--pileup`.
-- Delete BAM execution branches in `sequenza/programs/bam2seqz.py` and keep one direct pileup path.
+- Remove BAM-only CLI surfaces in `mpile2seqz`: `--fasta`, `--samtools`, and the mode switch behavior around `--pileup`.
+- Delete BAM execution branches in `sequenza/programs/mpile2seqz.py` and keep one direct pileup path.
 - Remove `sequenza/samtools.py` BAM mpileup subprocess path (`bam_mpileup` and related process cleanup code).
 - Simplify pileup opening logic to file/indexed pileup readers only; drop BAM conversion plumbing.
 - Remove BAM/FASTQ synthesis test helpers that exist only to exercise BAM->mpileup conversion.

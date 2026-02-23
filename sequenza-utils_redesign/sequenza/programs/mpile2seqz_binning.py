@@ -21,7 +21,7 @@ def add_parser(subparsers, module_name):
               'without writing intermediate raw seqz files.'))
 
 
-def bam2seqz_binning_args(parser, argv):
+def mpile2seqz_binning_args(parser, argv):
     parser_input = parser.add_argument_group(
         title='Input/Output',
         description='Input and output files.')
@@ -98,9 +98,9 @@ def bam2seqz_binning_args(parser, argv):
     return parser.parse_args(argv)
 
 
-def bam2seqz_binning(subparsers, module_name, argv, log):
+def mpile2seqz_binning(subparsers, module_name, argv, log):
     log.log.info('Start %s', module_name)
-    args = bam2seqz_binning_args(add_parser(subparsers, module_name), argv)
+    args = mpile2seqz_binning_args(add_parser(subparsers, module_name), argv)
 
     if args.nproc > 1:
         regions = resolve_regions_for_parallel(args)
@@ -152,14 +152,14 @@ def write_parallel_binned_seqz(args, regions):
     with xopen(args.out, 'wt', bgzip=True) as out:
         with ThreadPoolExecutor(max_workers=args.nproc) as pool:
             for idx, chunk in enumerate(pool.map(
-                    _bam2seqz_binning_region_worker, tasks)):
+                    _mpile2seqz_binning_region_worker, tasks)):
                 if idx == 0:
                     out.write(chunk)
                 else:
                     out.write(drop_header(chunk))
 
 
-def _bam2seqz_binning_region_worker(task):
+def _mpile2seqz_binning_region_worker(task):
     (normal, tumor, gc, normal2, tabix, depth_n, qlimit, qformat, hom,
      het, het_f, window, region) = task
     args = SimpleNamespace(

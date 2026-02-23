@@ -21,6 +21,6 @@ export R_LIBS_USER=/root/sequenza1/.Rlib
 ## Notes
 
 - The script now caches preprocessing outputs in `out_wes/seqz/`. Re-running will skip completed preprocessing files.
-- `--threads 20` enables parallel chromosome-level `bam2seqz` preprocessing and then merges outputs automatically.
+- `--threads 20` enables parallel chromosome-level `mpile2seqz` preprocessing and then merges outputs automatically.
 - If you want memory limits enabled via `systemd-run`, remove `--no-systemd-limit`.
 - Required system tools for preprocessing: `samtools`, `tabix`, `bgzip` (from `htslib-tools`).

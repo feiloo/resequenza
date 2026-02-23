@@ -43,7 +43,7 @@ For the redesign of this repository tooling, we will require **indexed pileup in
   - `tumor.pileup.gz` + `tumor.pileup.gz.tbi`
   - GC wiggle file (e.g., `ref.gc50.wig.gz`)
 - Core conversion command:
-  - `sequenza-utils bam2seqz --pileup -n <normal.pileup.gz> -t <tumor.pileup.gz> -gc <gc.wig.gz> -o <sample.seqz.gz>`
+  - `sequenza-utils mpile2seqz --pileup -n <normal.pileup.gz> -t <tumor.pileup.gz> -gc <gc.wig.gz> -o <sample.seqz.gz>`
 
 ### Rationale
 - Performance priority is higher than UX for this project.

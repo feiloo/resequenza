@@ -18,10 +18,10 @@ CG wiggle
   :returncode: 2
 
 
-BAM/mpileup to seqz
-------------------
+Pileup to seqz
+--------------
 
-.. command-output:: sequenza-utils bam2seqz
+.. command-output:: sequenza-utils mpile2seqz
   :returncode: 2
 
 Binning seqz

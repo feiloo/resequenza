@@ -27,7 +27,7 @@ class TestCommands(unittest.TestCase):
 
     def test_pileup_seqz(self):
         # Primary redesign workflow: combined in-memory conversion + binning.
-        sys.argv = ['commands', 'bam2seqz_binning',
+        sys.argv = ['commands', 'mpile2seqz_binning',
                     '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '-o', self.seqz_pipe_bin200]
         sequenza.commands.main()
@@ -36,7 +36,7 @@ class TestCommands(unittest.TestCase):
 
     def test_pileup_seqz_region(self):
         # Primary redesign workflow: combined in-memory conversion + binning.
-        sys.argv = ['commands', 'bam2seqz_binning',
+        sys.argv = ['commands', 'mpile2seqz_binning',
                     '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
                     '-w', '50', '-C', '12', '-o', self.seqz_pipe_bin_part12]
         sequenza.commands.main()
@@ -45,16 +45,16 @@ class TestCommands(unittest.TestCase):
 
     def test_seqz_binning(self):
         # Use the combined command instead of two-step preprocessing.
-        sys.argv = ['commands', 'bam2seqz_binning',
+        sys.argv = ['commands', 'mpile2seqz_binning',
                     '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
                     '-w', '50', '-o', self.seqz_pipe_bin50]
         sequenza.commands.main()
         self.assertEqual(os.path.isfile(self.seqz_pipe_bin50), True)
         self.assertEqual(os.path.isfile('%s.tbi' % self.seqz_pipe_bin50), True)
 
-    def test_bam2seqz_binning(self):
+    def test_mpile2seqz_binning(self):
         # Reference two-step pipeline output.
-        sys.argv = ['commands', 'bam2seqz',
+        sys.argv = ['commands', 'mpile2seqz',
                     '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
                     '-o', self.seqz_raw]
         sequenza.commands.main()
@@ -63,7 +63,7 @@ class TestCommands(unittest.TestCase):
         sequenza.commands.main()
 
         # New in-memory pipeline output.
-        sys.argv = ['commands', 'bam2seqz_binning',
+        sys.argv = ['commands', 'mpile2seqz_binning',
                     '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '-o', self.seqz_pipe_bin200]
         sequenza.commands.main()
@@ -75,16 +75,16 @@ class TestCommands(unittest.TestCase):
                 gzip.open(self.seqz_pipe_bin200, 'rt') as right:
             self.assertEqual(left.read(), right.read())
 
-    def test_bam2seqz_binning_parallel(self):
+    def test_mpile2seqz_binning_parallel(self):
         # Serial and parallel merged-mode outputs must be identical.
         regions = ['7', '12', '17']
-        sys.argv = ['commands', 'bam2seqz_binning',
+        sys.argv = ['commands', 'mpile2seqz_binning',
                     '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '-C'] + regions + ['--parallel', '1',
                     '-o', self.seqz_pipe_bin200]
         sequenza.commands.main()
 
-        sys.argv = ['commands', 'bam2seqz_binning',
+        sys.argv = ['commands', 'mpile2seqz_binning',
                     '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '-C'] + regions + ['--parallel', '2',
                     '-o', self.seqz_pipe_bin200_parallel]

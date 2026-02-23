@@ -20,7 +20,7 @@ def add_parser(subparsers, module_name):
               'A and B alleles frequencies'))
 
 
-def bam2seqz_args(parser, argv):
+def mpile2seqz_args(parser, argv):
     parser_input = parser.add_argument_group(
         title='Input/Output',
         description='Input and output files.')
@@ -102,13 +102,13 @@ def bam2seqz_args(parser, argv):
     return parser.parse_args(argv)
 
 
-def bam2seqz(subparsers, module_name, argv, log):
+def mpile2seqz(subparsers, module_name, argv, log):
     log.log.info('Start %s' % module_name)
-    args = bam2seqz_args(add_parser(subparsers, module_name), argv)
+    args = mpile2seqz_args(add_parser(subparsers, module_name), argv)
     if args.nproc > 1 and len(args.chr) >= 2:
-        partial_bam2seqz = partial(bam2seqz_main, args)
+        partial_mpile2seqz = partial(mpile2seqz_main, args)
         pool = Pool(processes=args.nproc)
-        pool.map_async(partial_bam2seqz, args.chr).get(9999999)
+        pool.map_async(partial_mpile2seqz, args.chr).get(9999999)
         pool.close()
         pool.join()
     else:
@@ -117,10 +117,10 @@ def bam2seqz(subparsers, module_name, argv, log):
                 'Parallel worker count set to %s but <2 chromosomes were '
                 'provided; running in serial mode.', args.nproc)
             args.nproc = 1
-        bam2seqz_main(args, args.chr)
+        mpile2seqz_main(args, args.chr)
 
 
-def bam2seqz_main(args, regions):
+def mpile2seqz_main(args, regions):
     if args.nproc > 1:
         if args.out == "-":
             raise Exception(
