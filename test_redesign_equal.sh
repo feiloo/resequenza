@@ -931,7 +931,7 @@ run_baseline_if_needed() {
 run_redesign_if_needed() {
   local normal_pileup="$1"
   local tumor_pileup="$2"
-  local gc_wig="$3"
+  local reference_fasta="$3"
   local new_segments="${new_outdir}/results/${sample_id}_segments.txt"
 
   if [[ "$force" -eq 0 && -s "$new_segments" ]]; then
@@ -944,7 +944,7 @@ run_redesign_if_needed() {
     "$new_script" \
       --normal-pileup "$normal_pileup" \
       --tumor-pileup "$tumor_pileup" \
-      --gc-wig "$gc_wig" \
+      --reference "$reference_fasta" \
       --sequenza-src "$new_sequenza_src" \
       --sequenza-utils-src "$new_sequenza_utils_src" \
       --sample-id "$sample_id" \
@@ -991,11 +991,15 @@ normal_pileup="${pileup_dir}/${sample_id}.normal.pileup.gz"
 tumor_pileup="${pileup_dir}/${sample_id}.tumor.pileup.gz"
 
 build_pair_pileups "$normal_bam" "$normal_pileup" "$tumor_bam" "$tumor_pileup"
-run_redesign_if_needed "$normal_pileup" "$tumor_pileup" "$gc_wig"
+run_redesign_if_needed "$normal_pileup" "$tumor_pileup" "$reference"
 
 assert_seqz_scope_ok "${old_outdir}/seqz/${sample_id}.seqz.gz" "old raw seqz"
 assert_seqz_scope_ok "${old_outdir}/seqz/${sample_id}.small.seqz.gz" "old binned seqz"
-assert_seqz_scope_ok "${new_outdir}/seqz/${sample_id}.seqz.gz" "redesign raw seqz"
+if [[ -s "${new_outdir}/seqz/${sample_id}.seqz.gz" ]]; then
+  assert_seqz_scope_ok "${new_outdir}/seqz/${sample_id}.seqz.gz" "redesign raw seqz"
+else
+  echo "[INFO] Redesign raw seqz not present (merged preprocessing default); skipping raw seqz scope check"
+fi
 assert_seqz_scope_ok "${new_outdir}/seqz/${sample_id}.small.seqz.gz" "redesign binned seqz"
 
 old_results="${old_outdir}/results"
