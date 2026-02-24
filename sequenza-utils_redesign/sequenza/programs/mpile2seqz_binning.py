@@ -1,5 +1,10 @@
 from contextlib import closing
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import (
+    ThreadPoolExecutor,
+    FIRST_COMPLETED,
+    ProcessPoolExecutor,
+    wait,
+)
 from types import SimpleNamespace
 import os
 import shutil
@@ -103,6 +108,7 @@ def mpile2seqz_binning(subparsers, module_name, argv, log):
     args = mpile2seqz_binning_args(add_parser(subparsers, module_name), argv)
 
     if args.nproc > 1:
+        ensure_pileup_indexes_parallel(args)
         regions = resolve_regions_for_parallel(args)
     else:
         regions = []
@@ -128,35 +134,52 @@ def resolve_regions_for_parallel(args):
     if args.chr:
         return list(args.chr)
 
-    tabix_bin = shutil.which(args.tabix)
-    if tabix_bin is None:
-        return []
-    try:
-        proc = subprocess.run(
-            [tabix_bin, '-l', args.normal],
-            check=False, capture_output=True, text=True)
-    except OSError:
-        return []
-    if proc.returncode != 0:
-        return []
-    return [x for x in proc.stdout.splitlines() if x.strip()]
+    tabix_bin = resolved_tabix_path(args.tabix)
+    normal_chroms = tabix_list_chromosomes(tabix_bin, args.normal)
+    tumor_chroms = set(tabix_list_chromosomes(tabix_bin, args.tumor))
+    if args.normal2:
+        normal2_chroms = set(tabix_list_chromosomes(tabix_bin, args.normal2))
+        return [chrom for chrom in normal_chroms
+                if chrom in tumor_chroms and chrom in normal2_chroms]
+    return [chrom for chrom in normal_chroms if chrom in tumor_chroms]
 
 
 def write_parallel_binned_seqz(args, regions):
+    region_idx = 0
+    next_write = 0
+    wrote_header = False
+    pending_chunks = {}
+    futures = {}
+    worker_count = max(1, min(args.nproc, len(regions)))
     tasks = [(
         args.normal, args.tumor, args.gc, args.normal2, args.tabix,
         args.n, args.qlimit, args.qformat, args.hom,
         args.het, args.het_f, args.window, region)
         for region in regions]
-
     with xopen(args.out, 'wt', bgzip=True) as out:
-        with ThreadPoolExecutor(max_workers=args.nproc) as pool:
-            for idx, chunk in enumerate(pool.map(
-                    _mpile2seqz_binning_region_worker, tasks)):
-                if idx == 0:
-                    out.write(chunk)
-                else:
-                    out.write(drop_header(chunk))
+        # Cap process workers to requested parallelism / available regions.
+        with ProcessPoolExecutor(max_workers=worker_count) as pool:
+            while region_idx < len(tasks) or futures:
+                while region_idx < len(tasks) and len(futures) < worker_count:
+                    future = pool.submit(
+                        _mpile2seqz_binning_region_worker, tasks[region_idx])
+                    futures[future] = region_idx
+                    region_idx += 1
+
+                done, _ = wait(
+                    list(futures.keys()), return_when=FIRST_COMPLETED)
+                for finished in done:
+                    idx = futures.pop(finished)
+                    pending_chunks[idx] = finished.result()
+
+                while next_write in pending_chunks:
+                    chunk = pending_chunks.pop(next_write)
+                    if not wrote_header:
+                        out.write(chunk)
+                        wrote_header = True
+                    else:
+                        out.write(drop_header(chunk))
+                    next_write += 1
 
 
 def _mpile2seqz_binning_region_worker(task):
@@ -252,3 +275,51 @@ def open_pileup(file_name, tabix_bin, regions):
         return xopen(file_name, 'rt')
     return closing(indexed_pileup(
         pileup=file_name, tabix_bin=tabix_bin, regions=regions))
+
+
+def resolved_tabix_path(tabix_bin):
+    tabix_path = shutil.which(tabix_bin)
+    if tabix_path is None:
+        raise Exception(
+            'Please install tabix or provide tabix path in the '
+            'appropriate argument')
+    return tabix_path
+
+
+def ensure_pileup_indexes_parallel(args):
+    tabix_bin = resolved_tabix_path(args.tabix)
+    files = []
+    for file_name in [args.normal, args.tumor, args.normal2]:
+        if file_name and file_name not in files:
+            files.append(file_name)
+
+    with ThreadPoolExecutor(max_workers=len(files)) as pool:
+        futures = [pool.submit(tabix_index_pileup, tabix_bin, file_name)
+                   for file_name in files]
+        for future in futures:
+            future.result()
+
+
+def tabix_index_pileup(tabix_bin, file_name):
+    proc = subprocess.run(
+        [tabix_bin, '-f', '-s', '1', '-b', '2', '-e', '2', file_name],
+        check=False, capture_output=True, text=True)
+    if proc.returncode != 0:
+        stderr = proc.stderr.strip()
+        if stderr == '':
+            stderr = 'unknown error'
+        raise Exception(
+            'tabix indexing failed for %s: %s' % (file_name, stderr))
+
+
+def tabix_list_chromosomes(tabix_bin, file_name):
+    proc = subprocess.run(
+        [tabix_bin, '-l', file_name], check=False,
+        capture_output=True, text=True)
+    if proc.returncode != 0:
+        stderr = proc.stderr.strip()
+        if stderr == '':
+            stderr = 'unknown error'
+        raise Exception(
+            'tabix list failed for %s: %s' % (file_name, stderr))
+    return [x for x in proc.stdout.splitlines() if x.strip()]
