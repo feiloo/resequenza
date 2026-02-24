@@ -18,7 +18,10 @@ Options:
                           (default: ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.normal.pileup.gz)
   --tumor-pileup FILE     Tumor/indexed pileup.gz
                           (default: ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz)
+  --reference FILE        Reference FASTA for merged mpile2seqz_binning
+                          (default: reference/Homo_sapiens_assembly38.fasta)
   --gc-wig FILE           GC wiggle gz file
+                          (used by non-merged mpile2seqz only)
                           (default: ephemeral_build_testdata/out_wes_old300/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz)
   --sequtils-dir DIR      sequenza-utils redesign repo (default: sequenza-utils_redesign)
   --outdir DIR            Benchmark workspace/output dir
@@ -47,6 +50,7 @@ USAGE
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 normal_pileup="${script_dir}/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.normal.pileup.gz"
 tumor_pileup="${script_dir}/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz"
+reference_fasta="${script_dir}/reference/Homo_sapiens_assembly38.fasta"
 gc_wig="${script_dir}/ephemeral_build_testdata/out_wes_old300/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz"
 sequtils_dir="${script_dir}/sequenza-utils_redesign"
 outdir="${script_dir}/ephemeral_build_testdata/bench_merge_vs_nonmerged"
@@ -78,6 +82,8 @@ while [[ $# -gt 0 ]]; do
       normal_pileup="$2"; shift 2 ;;
     --tumor-pileup)
       tumor_pileup="$2"; shift 2 ;;
+    --reference)
+      reference_fasta="$2"; shift 2 ;;
     --gc-wig)
       gc_wig="$2"; shift 2 ;;
     --sequtils-dir)
@@ -667,7 +673,7 @@ run_merged_stage_parallel() {
         python3 -m sequenza.commands mpile2seqz_binning \
           -n "$normal_pileup" \
           -t "$tumor_pileup" \
-          -gc "$gc_wig" \
+          --reference "$reference_fasta" \
           -N "$depth_sum" \
           -q "$qlimit" \
           -f "$qformat" \
@@ -707,7 +713,7 @@ run_merged_stage_serial() {
     python3 -m sequenza.commands mpile2seqz_binning
     -n "$normal_pileup"
     -t "$tumor_pileup"
-    -gc "$gc_wig"
+    --reference "$reference_fasta"
     -N "$depth_sum"
     -q "$qlimit"
     -f "$qformat"
@@ -734,13 +740,17 @@ check_cmd awk
 
 normal_pileup="$(abspath "$normal_pileup")"
 tumor_pileup="$(abspath "$tumor_pileup")"
+reference_fasta="$(abspath "$reference_fasta")"
 gc_wig="$(abspath "$gc_wig")"
 sequtils_dir="$(abspath "$sequtils_dir")"
 outdir="$(abspath "$outdir")"
 
 check_file "$normal_pileup"
 check_file "$tumor_pileup"
-check_file "$gc_wig"
+check_file "$reference_fasta"
+if [[ "$merged_only" -eq 0 ]]; then
+  check_file "$gc_wig"
+fi
 check_file "$sequtils_dir/sequenza/commands.py"
 
 if ! [[ "$runs" =~ ^[0-9]+$ ]] || [[ "$runs" -lt 1 ]]; then
@@ -796,6 +806,7 @@ echo "[INFO] Benchmark setup"
 echo "  sequtils-dir: $sequtils_dir"
 echo "  normal-pileup: $normal_pileup"
 echo "  tumor-pileup:  $tumor_pileup"
+echo "  reference:     $reference_fasta"
 echo "  gc-wig:        $gc_wig"
 echo "  outdir:        $outdir"
 echo "  runs:          $runs"

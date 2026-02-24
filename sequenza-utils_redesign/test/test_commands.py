@@ -10,6 +10,7 @@ class TestCommands(unittest.TestCase):
     def setUp(self):
         self.mpn = 'test/data/mpileup/testnorm.pileup.gz'
         self.mpt = 'test/data/mpileup/testtum.pileup.gz'
+        self.ref_fasta = 'test/data/fasta/subset.fa.gz'
         self.pregc50 = 'test/data/fasta/subset.gc50.gz'
 
         self.seqz_raw = 'test/data/tmp/test_mpi.seqz.gz'
@@ -20,7 +21,7 @@ class TestCommands(unittest.TestCase):
         self.seqz_pipe_bin_part12 = 'test/data/tmp/test_pipe_bin50_part_12.seqz.gz'
         self.argv = sys.argv
 
-        required = [self.mpn, self.mpt, self.pregc50]
+        required = [self.mpn, self.mpt, self.ref_fasta, self.pregc50]
         missing = [p for p in required if not os.path.isfile(p)]
         if missing:
             self.skipTest('missing test fixtures: %s' % ', '.join(missing))
@@ -28,8 +29,8 @@ class TestCommands(unittest.TestCase):
     def test_pileup_seqz(self):
         # Primary redesign workflow: combined in-memory conversion + binning.
         sys.argv = ['commands', 'mpile2seqz_binning',
-                    '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
-                    '-w', '200', '-o', self.seqz_pipe_bin200]
+                    '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
+                    '-w', '200', '--parallel', '1', '-o', self.seqz_pipe_bin200]
         sequenza.commands.main()
         self.assertEqual(os.path.isfile(self.seqz_pipe_bin200), True)
         self.assertEqual(os.path.isfile('%s.tbi' % self.seqz_pipe_bin200), True)
@@ -37,8 +38,8 @@ class TestCommands(unittest.TestCase):
     def test_pileup_seqz_region(self):
         # Primary redesign workflow: combined in-memory conversion + binning.
         sys.argv = ['commands', 'mpile2seqz_binning',
-                    '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
-                    '-w', '50', '-C', '12', '-o', self.seqz_pipe_bin_part12]
+                    '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
+                    '-w', '50', '--parallel', '1', '-C', '12', '-o', self.seqz_pipe_bin_part12]
         sequenza.commands.main()
         self.assertEqual(os.path.isfile(self.seqz_pipe_bin_part12), True)
         self.assertEqual(os.path.isfile('%s.tbi' % self.seqz_pipe_bin_part12), True)
@@ -46,8 +47,8 @@ class TestCommands(unittest.TestCase):
     def test_seqz_binning(self):
         # Use the combined command instead of two-step preprocessing.
         sys.argv = ['commands', 'mpile2seqz_binning',
-                    '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
-                    '-w', '50', '-o', self.seqz_pipe_bin50]
+                    '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
+                    '-w', '50', '--parallel', '1', '-o', self.seqz_pipe_bin50]
         sequenza.commands.main()
         self.assertEqual(os.path.isfile(self.seqz_pipe_bin50), True)
         self.assertEqual(os.path.isfile('%s.tbi' % self.seqz_pipe_bin50), True)
@@ -64,8 +65,8 @@ class TestCommands(unittest.TestCase):
 
         # New in-memory pipeline output.
         sys.argv = ['commands', 'mpile2seqz_binning',
-                    '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
-                    '-w', '200', '-o', self.seqz_pipe_bin200]
+                    '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
+                    '-w', '200', '--parallel', '1', '-o', self.seqz_pipe_bin200]
         sequenza.commands.main()
 
         self.assertEqual(os.path.isfile(self.seqz_pipe_bin200), True)
@@ -79,16 +80,21 @@ class TestCommands(unittest.TestCase):
         # Serial and parallel merged-mode outputs must be identical.
         regions = ['7', '12', '17']
         sys.argv = ['commands', 'mpile2seqz_binning',
-                    '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
+                    '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '-C'] + regions + ['--parallel', '1',
                     '-o', self.seqz_pipe_bin200]
         sequenza.commands.main()
 
         sys.argv = ['commands', 'mpile2seqz_binning',
-                    '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
+                    '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '-C'] + regions + ['--parallel', '2',
                     '-o', self.seqz_pipe_bin200_parallel]
-        sequenza.commands.main()
+        try:
+            sequenza.commands.main()
+        except PermissionError as exc:
+            if getattr(exc, 'errno', None) == 13:
+                self.skipTest('multiprocessing semaphores unavailable in environment')
+            raise
 
         self.assertEqual(os.path.isfile(self.seqz_pipe_bin200_parallel), True)
         self.assertEqual(

@@ -10,7 +10,8 @@ import os
 import shutil
 import subprocess
 
-from sequenza.misc import split_coordinates, xopen
+from sequenza.misc import countN, split_coordinates, xopen
+from sequenza.fasta import Fasta
 from sequenza.izip import zip_coordinates
 from sequenza.wig import Wiggle
 from sequenza.seqz import binned_seqz, do_seqz, seqz_header
@@ -50,8 +51,9 @@ def mpile2seqz_binning_args(parser, argv):
         '-t', '--tumor', dest='tumor', required=True,
         help='Name of the indexed pileup file from the tumor sample')
     parser_input.add_argument(
-        '-gc', dest='gc', required=True,
-        help='The GC-content wiggle file')
+        '--reference', '--fasta', dest='reference', required=True,
+        help=('Reference FASTA used to generate/reuse a GC wiggle '
+              'track internally.'))
     parser_input.add_argument(
         '-o', '--output', dest='out', default='-',
         help=('Name of the output file. To use gzip compression name the '
@@ -99,6 +101,10 @@ def mpile2seqz_binning_args(parser, argv):
     parser_binning.add_argument(
         '-w', '--window', dest='window', type=int, default=50,
         help='Window size used for binning the seqz output. Default 50.')
+    parser_binning.add_argument(
+        '--gc-window', dest='gc_window', type=int, default=50,
+        help=('Window size used for GC wiggle generation from reference '
+              'FASTA. Default 50.'))
 
     return parser.parse_args(argv)
 
@@ -108,9 +114,10 @@ def mpile2seqz_binning(subparsers, module_name, argv, log):
     args = mpile2seqz_binning_args(add_parser(subparsers, module_name), argv)
 
     if args.nproc > 1:
-        ensure_pileup_indexes_parallel(args)
+        args.gc = prepare_parallel_prerequisites(args)
         regions = resolve_regions_for_parallel(args)
     else:
+        args.gc = ensure_gc_wiggle(args)
         regions = []
 
     if args.nproc > 1 and len(regions) >= 2:
@@ -286,18 +293,52 @@ def resolved_tabix_path(tabix_bin):
     return tabix_path
 
 
-def ensure_pileup_indexes_parallel(args):
+def prepare_parallel_prerequisites(args):
     tabix_bin = resolved_tabix_path(args.tabix)
     files = []
     for file_name in [args.normal, args.tumor, args.normal2]:
         if file_name and file_name not in files:
             files.append(file_name)
 
-    with ThreadPoolExecutor(max_workers=len(files)) as pool:
+    gc_wig = gc_wiggle_path(args)
+    workers = max(1, len(files) + 1)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [pool.submit(tabix_index_pileup, tabix_bin, file_name)
                    for file_name in files]
+        futures.append(pool.submit(
+            ensure_gc_wiggle_file, args.reference, gc_wig, args.gc_window))
         for future in futures:
             future.result()
+    return gc_wig
+
+
+def gc_wiggle_path(args):
+    return '%s.gc%i.wig.gz' % (args.reference, args.gc_window)
+
+
+def ensure_gc_wiggle(args):
+    gc_wig = gc_wiggle_path(args)
+    ensure_gc_wiggle_file(args.reference, gc_wig, args.gc_window)
+    return gc_wig
+
+
+def ensure_gc_wiggle_file(reference, gc_wig, window):
+    if os.path.isfile(gc_wig) and os.path.getsize(gc_wig) > 0:
+        return gc_wig
+
+    with xopen(reference, 'rt') as fa_file, xopen(gc_wig, 'wt') as wg:
+        stream_fasta = Fasta(fa_file, window)
+        wiggle = Wiggle(wg)
+        for seq in stream_fasta:
+            if seq:
+                nucleotides = seq[3]
+                Ns = countN(nucleotides, 'N')
+                if Ns < 50:
+                    if (seq[2] - seq[1] + 1) == window:
+                        gc = int(round(countN(nucleotides, 'G'), 0) +
+                                 round(countN(nucleotides, 'C'), 0))
+                        wiggle.write((seq[0], seq[1], (seq[2] + 1), gc))
+    return gc_wig
 
 
 def tabix_index_pileup(tabix_bin, file_name):
