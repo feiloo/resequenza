@@ -48,10 +48,16 @@ USAGE
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-normal_pileup="${script_dir}/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.normal.pileup.gz"
-tumor_pileup="${script_dir}/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz"
-reference_fasta="${script_dir}/reference/Homo_sapiens_assembly38.fasta"
-gc_wig="${script_dir}/ephemeral_build_testdata/out_wes_old300/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz"
+default_normal_pileup="${script_dir}/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.normal.pileup.gz"
+default_tumor_pileup="${script_dir}/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz"
+default_reference_fasta="${script_dir}/reference/Homo_sapiens_assembly38.fasta"
+default_gc_wig="${script_dir}/ephemeral_build_testdata/out_wes_old300/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz"
+default_normal_bam="${script_dir}/WES_EA_N_1.bwa.dedup.bam"
+default_tumor_bam="${script_dir}/WES_EA_T_1.bwa.dedup.bam"
+normal_pileup="$default_normal_pileup"
+tumor_pileup="$default_tumor_pileup"
+reference_fasta="$default_reference_fasta"
+gc_wig="$default_gc_wig"
 sequtils_dir="${script_dir}/sequenza-utils_redesign"
 outdir="${script_dir}/ephemeral_build_testdata/bench_merge_vs_nonmerged"
 runs=3
@@ -709,6 +715,8 @@ run_merged_stage_parallel() {
 
 run_merged_stage_serial() {
   local out_small="$1"
+  local run_rc=0
+  local merged_log="${out_small}.mpile2seqz_binning.log"
   local -a cmd=(
     python3 -m sequenza.commands mpile2seqz_binning
     -n "$normal_pileup"
@@ -722,14 +730,54 @@ run_merged_stage_serial() {
     -T "$tabix_bin"
     -o "$out_small"
   )
+  local -a cmd_fallback=(
+    python3 -m sequenza.commands mpile2seqz_binning
+    -n "$normal_pileup"
+    -t "$tumor_pileup"
+    --reference "$reference_fasta"
+    -N "$depth_sum"
+    -q "$qlimit"
+    -f "$qformat"
+    --parallel 1
+    -w "$window"
+    -T "$tabix_bin"
+    -o "$out_small"
+  )
   if [[ ${#regions[@]} -gt 0 ]]; then
     cmd+=( -C "${regions[@]}" )
+    cmd_fallback+=( -C "${regions[@]}" )
   fi
 
+  set +e
   (
     cd "$sequtils_dir"
     "${cmd[@]}"
-  )
+  ) >"$merged_log" 2>&1
+  run_rc=$?
+  set -e
+  if [[ "$run_rc" -eq 0 ]]; then
+    rm -f "$merged_log"
+    return 0
+  fi
+
+  if [[ "$workers" -gt 1 ]] && grep -Eq "PermissionError: \[Errno 13\] Permission denied|_multiprocessing\\.SemLock" "$merged_log"; then
+    echo "[WARN] mpile2seqz_binning internal --parallel=${workers} unavailable in this environment; retrying with --parallel 1" >&2
+    set +e
+    (
+      cd "$sequtils_dir"
+      "${cmd_fallback[@]}"
+    ) >>"$merged_log" 2>&1
+    run_rc=$?
+    set -e
+    if [[ "$run_rc" -eq 0 ]]; then
+      rm -f "$merged_log"
+      return 0
+    fi
+  fi
+
+  echo "Error: mpile2seqz_binning failed (see log: $merged_log)" >&2
+  tail -n 40 "$merged_log" >&2 || true
+  return "$run_rc"
 }
 
 check_cmd python3
@@ -745,13 +793,63 @@ gc_wig="$(abspath "$gc_wig")"
 sequtils_dir="$(abspath "$sequtils_dir")"
 outdir="$(abspath "$outdir")"
 
+check_file "$reference_fasta"
+check_file "$sequtils_dir/sequenza/commands.py"
+
+normal_default_abs="$(abspath "$default_normal_pileup")"
+tumor_default_abs="$(abspath "$default_tumor_pileup")"
+gc_default_abs="$(abspath "$default_gc_wig")"
+normal_bam_default_abs="$(abspath "$default_normal_bam")"
+tumor_bam_default_abs="$(abspath "$default_tumor_bam")"
+
+maybe_generate_default_pileup() {
+  local pileup_path="$1"
+  local bam_path="$2"
+  local label="$3"
+  if [[ -s "$pileup_path" ]]; then
+    if [[ ! -f "${pileup_path}.tbi" && ! -f "${pileup_path}.csi" ]]; then
+      echo "[INFO] Reindexing cached ${label} pileup: $pileup_path"
+      "$tabix_bin" -f -s 1 -b 2 -e 2 "$pileup_path"
+    fi
+    return 0
+  fi
+  if [[ ! -s "$bam_path" ]]; then
+    return 1
+  fi
+  echo "[INFO] Generating missing cached ${label} pileup: $pileup_path"
+  mkdir -p "$(dirname "$pileup_path")"
+  samtools mpileup -f "$reference_fasta" -q "$qlimit" -Q "$qlimit" "$bam_path" \
+    | bgzip -c > "$pileup_path"
+  "$tabix_bin" -f -s 1 -b 2 -e 2 "$pileup_path"
+}
+
+if [[ "$normal_pileup" == "$normal_default_abs" ]]; then
+  if [[ ! -s "$normal_pileup" ]]; then
+    check_cmd samtools
+  fi
+  maybe_generate_default_pileup "$normal_pileup" "$normal_bam_default_abs" "normal" || true
+fi
+if [[ "$tumor_pileup" == "$tumor_default_abs" ]]; then
+  if [[ ! -s "$tumor_pileup" ]]; then
+    check_cmd samtools
+  fi
+  maybe_generate_default_pileup "$tumor_pileup" "$tumor_bam_default_abs" "tumor" || true
+fi
+
+if [[ "$merged_only" -eq 0 && "$gc_wig" == "$gc_default_abs" && ! -s "$gc_wig" ]]; then
+  echo "[INFO] Generating missing cached GC wiggle: $gc_wig"
+  mkdir -p "$(dirname "$gc_wig")"
+  (
+    cd "$sequtils_dir"
+    python3 -m sequenza.commands gc_wiggle -w "$window" --fasta "$reference_fasta" -o "$gc_wig"
+  )
+fi
+
 check_file "$normal_pileup"
 check_file "$tumor_pileup"
-check_file "$reference_fasta"
 if [[ "$merged_only" -eq 0 ]]; then
   check_file "$gc_wig"
 fi
-check_file "$sequtils_dir/sequenza/commands.py"
 
 if ! [[ "$runs" =~ ^[0-9]+$ ]] || [[ "$runs" -lt 1 ]]; then
   echo "Error: --runs must be an integer >= 1" >&2
@@ -848,8 +946,13 @@ for ((i=1; i<=runs; i++)); do
     echo "[RUN $i] merged total=$(ns_to_s "$total_merged_ns")s"
   else
     echo "[INFO] Run $i/$runs: non-merged"
-    mpile2seqz_ns="$(run_timed_ns "run${i}:mpile2seqz" run_nonmerged_raw_serial "$nonmerged_raw")"
-    binning_ns="$(run_timed_ns "run${i}:seqz_binning" run_nonmerged_binning_stage_serial "$nonmerged_raw" "$nonmerged_small")"
+    if [[ "$internal_parallel_enabled" -eq 1 ]]; then
+      mpile2seqz_ns="$(run_timed_ns "run${i}:mpile2seqz_parallel" run_nonmerged_raw_parallel "$run_dir")"
+      binning_ns="$(run_timed_ns "run${i}:seqz_binning_parallel" run_nonmerged_binning_stage_parallel "$run_dir" "$nonmerged_small")"
+    else
+      mpile2seqz_ns="$(run_timed_ns "run${i}:mpile2seqz" run_nonmerged_raw_serial "$nonmerged_raw")"
+      binning_ns="$(run_timed_ns "run${i}:seqz_binning" run_nonmerged_binning_stage_serial "$nonmerged_raw" "$nonmerged_small")"
+    fi
     total_nonmerged_ns=$((mpile2seqz_ns + binning_ns))
 
     echo "[INFO] Run $i/$runs: merged"

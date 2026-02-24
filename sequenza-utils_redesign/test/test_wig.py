@@ -1,5 +1,7 @@
 import unittest
+import os
 from sequenza import wig, misc
+from test import ensure_test_data_cache, file_required_for_tests
 try:
     from cStringIO import StringIO
 except:
@@ -12,7 +14,11 @@ except:
 class TestWig(unittest.TestCase):
 
     def test_wiggle_out(self):
-        with misc.xopen('test/data/gc/summary_gc50.wig.gz', 'rt') as gc:
+        ensure_test_data_cache()
+        gc_path = file_required_for_tests('gc', 'summary_gc50.wig.gz')
+        if not os.path.isfile(gc_path):
+            self.skipTest('missing test fixture: %s' % gc_path)
+        with misc.xopen(gc_path, 'rt') as gc:
             wiggle = wig.Wiggle(gc)
             for line in wiggle:
                 last = line

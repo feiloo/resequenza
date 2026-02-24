@@ -1,15 +1,25 @@
 import unittest
+import os
 from sequenza import wig, misc, izip
+from test import ensure_test_data_cache, file_required_for_tests
 
 
 class TestIzip(unittest.TestCase):
 
     def test_coordinate_zip(self):
-        with misc.xopen('test/data/mpileup/testnorm.pileup.gz', 'rt') \
+        ensure_test_data_cache()
+        normal_path = file_required_for_tests('mpileup', 'testnorm.pileup.gz')
+        tumor_path = file_required_for_tests('mpileup', 'testtum.pileup.gz')
+        gc_path = file_required_for_tests('gc', 'summary_gc50.wig.gz')
+        required = [normal_path, tumor_path, gc_path]
+        missing = [p for p in required if not os.path.isfile(p)]
+        if missing:
+            self.skipTest('missing test fixtures: %s' % ', '.join(missing))
+        with misc.xopen(normal_path, 'rt') \
                 as normal, \
-                misc.xopen('test/data/mpileup/testtum.pileup.gz', 'rt') \
+                misc.xopen(tumor_path, 'rt') \
                 as tumor, \
-                misc.xopen('test/data/gc/summary_gc50.wig.gz', 'rt') \
+                misc.xopen(gc_path, 'rt') \
                 as gc:
             nor_tum = izip.zip_coordinates(misc.split_coordinates(
                 normal), misc.split_coordinates(tumor))

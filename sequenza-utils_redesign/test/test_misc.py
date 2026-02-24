@@ -1,13 +1,18 @@
 import unittest
 import argparse
+import os
 from sequenza import misc
 from sequenza import programs
+from test import ensure_test_data_cache, file_required_for_tests
 
 
 class TestMiscs(unittest.TestCase):
 
     def test_xopen(self):
-        file = "test/data/gc/summary_gc50.wig.gz"
+        ensure_test_data_cache()
+        file = file_required_for_tests('gc', 'summary_gc50.wig.gz')
+        if not os.path.isfile(file):
+            self.skipTest('missing test fixture: %s' % file)
         with misc.xopen(file, "rb") as gc:
             head = next(gc).strip()
         self.assertEqual(head, b'variableStep chrom=7 span=50')

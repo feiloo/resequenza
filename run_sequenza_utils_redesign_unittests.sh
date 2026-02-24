@@ -10,6 +10,8 @@ Build/setup sequenza-utils_redesign test prerequisites and run unit tests.
 
 Options:
   --sequtils-dir DIR     Path to sequenza-utils_redesign (default: ./sequenza-utils_redesign)
+  --testdata-cache DIR   Cache dir for generated unit-test fixtures
+                         (default: ./ephemeral_build_testdata/sequenza_utils_redesign_testdata)
   --skip-fixtures        Do not try to generate mpileup/BAM test fixtures
   --strict-c-extension   Fail if c_pileup is unstable (no Python fallback)
   -h, --help             Show this help
@@ -18,6 +20,7 @@ USAGE
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 sequtils_dir="${script_dir}/sequenza-utils_redesign"
+testdata_cache="${script_dir}/ephemeral_build_testdata/sequenza_utils_redesign_testdata"
 skip_fixtures=0
 strict_c_extension=0
 
@@ -25,6 +28,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --sequtils-dir)
       sequtils_dir="$2"; shift 2 ;;
+    --testdata-cache)
+      testdata_cache="$2"; shift 2 ;;
     --skip-fixtures)
       skip_fixtures=1; shift ;;
     --strict-c-extension)
@@ -58,6 +63,11 @@ if [[ ! -f "${sequtils_dir}/sequenza/src/parsers.c" || ! -f "${sequtils_dir}/seq
 fi
 
 export PYTHONPATH="${sequtils_dir}${PYTHONPATH:+:${PYTHONPATH}}"
+if [[ "$testdata_cache" != /* ]]; then
+  testdata_cache="$PWD/$testdata_cache"
+fi
+mkdir -p "$testdata_cache"
+export SEQUENZA_UTILS_TESTDATA_DIR="$testdata_cache"
 
 echo "[INFO] Ensuring sequenza.c_pileup is available"
 python3 - "$sequtils_dir" <<'PY'
@@ -121,71 +131,33 @@ print("[INFO] c_pileup build complete:", out_file)
 PY
 
 if [[ "$skip_fixtures" -eq 0 ]]; then
-  normal_fixture="${sequtils_dir}/test/data/mpileup/testnorm.pileup.gz"
-  tumor_fixture="${sequtils_dir}/test/data/mpileup/testtum.pileup.gz"
+  normal_fixture="${SEQUENZA_UTILS_TESTDATA_DIR}/mpileup/testnorm.pileup.gz"
+  tumor_fixture="${SEQUENZA_UTILS_TESTDATA_DIR}/mpileup/testtum.pileup.gz"
   if [[ -s "$normal_fixture" && -s "$tumor_fixture" ]]; then
-    echo "[INFO] Test mpileup fixtures already present."
+    echo "[INFO] Test mpileup fixtures already present in cache: $SEQUENZA_UTILS_TESTDATA_DIR"
   else
-    echo "[INFO] Test mpileup fixtures missing; generating from local test FASTQs/BAMs."
-    if command -v bwa >/dev/null 2>&1 \
-      && command -v samtools >/dev/null 2>&1 \
-      && command -v bgzip >/dev/null 2>&1 \
-      && command -v tabix >/dev/null 2>&1; then
-      test_data="${sequtils_dir}/test/data"
-      fastq_dir="${test_data}/fastq"
-      fasta="${test_data}/fasta/subset.fa.gz"
-      bam_dir="${test_data}/bam"
-      mpileup_dir="${test_data}/mpileup"
-      normal_bam="${bam_dir}/testnorm.bam"
-      tumor_bam="${bam_dir}/testtum.bam"
-      normal_r1="${fastq_dir}/testn_1.fq.gz"
-      normal_r2="${fastq_dir}/testn_2.fq.gz"
-      tumor_r1="${fastq_dir}/testt_1.fq.gz"
-      tumor_r2="${fastq_dir}/testt_2.fq.gz"
+    echo "[INFO] Test fixtures missing; bootstrapping cached fixtures into: $SEQUENZA_UTILS_TESTDATA_DIR"
+    python3 - "$sequtils_dir" "$SEQUENZA_UTILS_TESTDATA_DIR" <<'PY'
+import os
+import sys
 
-      mkdir -p "$bam_dir" "$mpileup_dir"
+sequtils_dir = os.path.abspath(sys.argv[1])
+cache_dir = os.path.abspath(sys.argv[2])
+os.environ["SEQUENZA_UTILS_TESTDATA_DIR"] = cache_dir
+sys.path.insert(0, sequtils_dir)
 
-      if [[ ! -s "${fasta}.fai" ]]; then
-        echo "[INFO] Building test FASTA index"
-        samtools faidx "$fasta"
-      fi
-      if [[ ! -s "${fasta}.bwt" ]]; then
-        echo "[INFO] Building test BWA index"
-        bwa index "$fasta"
-      fi
+import test  # noqa: E402
 
-      if [[ ! -s "$normal_bam" ]]; then
-        echo "[INFO] Building normal BAM fixture"
-        bwa mem -R "@RG\tID:sequenza_test_normal\tSM:sequenza_test_normal" \
-          "$fasta" "$normal_r1" "$normal_r2" \
-          | samtools sort -l 9 -O bam --reference "$fasta" -o "$normal_bam"
-        samtools index "$normal_bam"
-      fi
-      if [[ ! -s "$tumor_bam" ]]; then
-        echo "[INFO] Building tumor BAM fixture"
-        bwa mem -R "@RG\tID:sequenza_test_tumor\tSM:sequenza_test_tumor" \
-          "$fasta" "$tumor_r1" "$tumor_r2" \
-          | samtools sort -l 9 -O bam --reference "$fasta" -o "$tumor_bam"
-        samtools index "$tumor_bam"
-      fi
-
-      if [[ ! -s "$normal_fixture" ]]; then
-        echo "[INFO] Building normal mpileup fixture"
-        samtools mpileup -f "$fasta" -q 20 -Q 20 "$normal_bam" | bgzip -c > "$normal_fixture"
-        tabix -f -s 1 -b 2 -e 2 "$normal_fixture"
-      fi
-      if [[ ! -s "$tumor_fixture" ]]; then
-        echo "[INFO] Building tumor mpileup fixture"
-        samtools mpileup -f "$fasta" -q 20 -Q 20 "$tumor_bam" | bgzip -c > "$tumor_fixture"
-        tabix -f -s 1 -b 2 -e 2 "$tumor_fixture"
-      fi
-
-      echo "[INFO] Fixture generation completed."
-    else
-      echo "Error: missing tools required to generate test fixtures (need bwa, samtools, bgzip, tabix)." >&2
-      echo "Hint: provide fixtures under ${sequtils_dir}/test/data/mpileup/ or rerun with --skip-fixtures." >&2
-      exit 1
-    fi
+test.ensure_test_data_cache()
+normal = test.file_required_for_tests("mpileup", "testnorm.pileup.gz")
+tumor = test.file_required_for_tests("mpileup", "testtum.pileup.gz")
+missing = [p for p in (normal, tumor) if not (os.path.isfile(p) and os.path.getsize(p) > 0)]
+if missing:
+    raise SystemExit(
+        "[ERROR] Fixture bootstrap incomplete. Missing: %s" % ", ".join(missing)
+    )
+print("[INFO] Fixture bootstrap completed.")
+PY
   fi
 fi
 
@@ -240,8 +212,21 @@ echo "[INFO] Running sequenza-utils_redesign unit tests"
 (
   cd "$sequtils_dir"
   if [[ "$c_ext_ok" -eq 1 ]]; then
-    python3 -m unittest discover test
+    python3 -m unittest \
+      test.test_commands \
+      test.test_fasta \
+      test.test_izip \
+      test.test_misc \
+      test.test_pileup \
+      test.test_seqz \
+      test.test_wig
   else
-    python3 -m unittest test.test_commands test.test_fasta test.test_izip test.test_misc test.test_seqz test.test_wig
+    python3 -m unittest \
+      test.test_commands \
+      test.test_fasta \
+      test.test_izip \
+      test.test_misc \
+      test.test_seqz \
+      test.test_wig
   fi
 )

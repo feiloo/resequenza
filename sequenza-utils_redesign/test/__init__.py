@@ -1,141 +1,268 @@
-###############################
-#
-# Prepare test files:
-#  - Use bwa to build BAM files
-#  - Use samtools to build pileups
-#  - build GC wiggle if missing
-#
-###############################
+"""Test-data bootstrap for sequenza-utils redesign tests.
 
-# External program requirements:
-# BWA mem
-# samtools
-# tabix
-# bgzip
+Seed inputs remain under ``test/data`` in the repo (FASTA + FASTQ).
+Regenerable artifacts are cached under:
+  ``<workspace>/ephemeral_build_testdata/sequenza_utils_redesign_testdata``
+or ``$SEQUENZA_UTILS_TESTDATA_DIR`` if set.
+"""
+
+from __future__ import annotations
 
 import os
-from shutil import rmtree
 import shutil
-import shlex
 import subprocess
-from sequenza.misc import xopen, countN
+from typing import Iterable
+
 from sequenza.fasta import Fasta
+from sequenza.misc import countN, xopen
 from sequenza.wig import Wiggle
 
-# Set path and file names
-test_data = 'test/data'
-tmp_dir = os.path.join(test_data, 'tmp')
-fastq_dir = os.path.join(test_data, 'fastq')
-fasta_dir = os.path.join(test_data, 'fasta')
-bam_dir = os.path.join(test_data, 'bam')
-pup_dir = os.path.join(test_data, 'mpileup')
-gc_dir = os.path.join(test_data, 'gc')
 
-ref_fasta = os.path.join(fasta_dir, 'subset.fa.gz')
-bam_tumor = os.path.join(bam_dir, 'testtum.bam')
-bam_normal = os.path.join(bam_dir, 'testnorm.bam')
-pup_tumor = os.path.join(pup_dir, 'testtum.pileup')
-pup_normal = os.path.join(pup_dir, 'testnorm.pileup')
-gc_wig = os.path.join(gc_dir, 'summary_gc50.wig.gz')
-
-has_bwa = shutil.which('bwa') is not None
-has_samtools = shutil.which('samtools') is not None
-has_bgzip = shutil.which('bgzip') is not None
-has_tabix = shutil.which('tabix') is not None
+def _abspath(path: str) -> str:
+    return os.path.abspath(path)
 
 
-def fastq_bam(f1, f2, fasta, bam_out, head_id, bwa_bin='bwa',
-              samtools_bin='samtools'):
-    bwa_idx = "%s index %s" % (bwa_bin, fasta)
-    bwa_mem = "%s mem -r '@RG\\tID:%s\\tSM:%s' %s %s %s" % (
-        bwa_bin, head_id, head_id, fasta, f1, f2)
-    bam_srt = "%s sort -l 9 -O bam --reference %s" % (
-        samtools_bin, fasta)
-    bam_idx = "%s index %s" % (
-        samtools_bin, bam_out)
-    bwa_idx = shlex.split(bwa_idx)
-    bwa_mem = shlex.split(bwa_mem)
-    bam_srt = shlex.split(bam_srt)
-    bam_idx = shlex.split(bam_idx)
-    proc1 = subprocess.Popen(bwa_idx)
-    proc1.communicate()
-    with open(bam_out, 'wb') as out:
-        proc2 = subprocess.Popen(bwa_mem, stdout=subprocess.PIPE)
-        proc3 = subprocess.Popen(bam_srt, stdin=proc2.stdout, stdout=out)
-        proc3.communicate()
-    proc4 = subprocess.Popen(bam_idx)
-    proc4.communicate()
+TEST_DIR = _abspath(os.path.dirname(__file__))
+SEQUTILS_DIR = _abspath(os.path.join(TEST_DIR, ".."))
+WORKSPACE_DIR = _abspath(os.path.join(SEQUTILS_DIR, ".."))
+SEED_DATA_DIR = _abspath(os.path.join(TEST_DIR, "data"))
+TEST_DATA_DIR = _abspath(os.environ.get(
+    "SEQUENZA_UTILS_TESTDATA_DIR",
+    os.path.join(
+        WORKSPACE_DIR, "ephemeral_build_testdata",
+        "sequenza_utils_redesign_testdata",
+    ),
+))
 
 
-def fasta_idx(fasta, samtools_bin='samtools'):
-    idx = "%s faidx %s" % (samtools_bin, fasta)
-    idx = shlex.split(idx)
-    proc1 = subprocess.Popen(idx)
-    proc1.communicate()
+def test_data_path(*parts: str) -> str:
+    return os.path.join(TEST_DATA_DIR, *parts)
 
 
-def bgzip_file(file, bgzip_bin='bgzip', tabix_bin='tabix'):
-    bgz = "%s %s" % (bgzip_bin, file)
-    tbx = "%s -s 1 -b 2 -e 2 %s" % (tabix_bin, file + '.gz')
-    bgz = shlex.split(bgz)
-    tbx = shlex.split(tbx)
-    proc1 = subprocess.Popen(bgz)
-    proc1.communicate()
-    proc2 = subprocess.Popen(tbx)
-    proc2.communicate()
+def seed_data_path(*parts: str) -> str:
+    return os.path.join(SEED_DATA_DIR, *parts)
 
 
-def bam_to_pileup(bam_file, fasta, output, samtools_bin='samtools'):
-    cmd = [
-        samtools_bin, 'mpileup', '-f', fasta, '-q', '20', '-Q', '20', bam_file
-    ]
-    with open(output, 'wt') as out:
-        proc = subprocess.Popen(cmd, stdout=out)
-        proc.communicate()
+def _ensure_dir(path: str) -> None:
+    os.makedirs(path, exist_ok=True)
 
 
-try:
-    rmtree(tmp_dir)
-    os.mkdir(tmp_dir)
-except OSError:
-    os.mkdir(tmp_dir)
+def _copy_if_missing(src: str, dst: str) -> None:
+    if os.path.isfile(dst):
+        return
+    if not os.path.isfile(src):
+        return
+    _ensure_dir(os.path.dirname(dst))
+    shutil.copy2(src, dst)
 
-# fasta index
-if has_samtools:
-    fasta_idx(ref_fasta)
 
-# BAM files
-if not os.path.isdir(bam_dir):
-    os.makedirs(bam_dir)
-    if has_bwa and has_samtools:
-        fastq_bam(os.path.join(fastq_dir, 'testn_1.fq.gz'),
-                  os.path.join(fastq_dir, 'testn_2.fq.gz'),
-                  ref_fasta, bam_normal, 'sequenza_test_normal')
-        fastq_bam(os.path.join(fastq_dir, 'testt_1.fq.gz'),
-                  os.path.join(fastq_dir, 'testt_2.fq.gz'),
-                  ref_fasta, bam_tumor, 'sequenza_test_tumor')
+def _cmd_exists(cmd: str) -> bool:
+    return shutil.which(cmd) is not None
 
-# mpileup files
-if not os.path.isdir(pup_dir):
-    os.makedirs(pup_dir)
-    if has_samtools and has_bgzip and has_tabix and \
-            os.path.isfile(bam_normal) and os.path.isfile(bam_tumor):
-        bam_to_pileup(bam_normal, ref_fasta, pup_normal)
-        bgzip_file(pup_normal)
-        bam_to_pileup(bam_tumor, ref_fasta, pup_tumor)
-        bgzip_file(pup_tumor)
 
-# gc files
-if not os.path.isdir(gc_dir):
-    os.makedirs(gc_dir)
-    with xopen(ref_fasta, 'rt') as fa_file, xopen(gc_wig, 'wt') as wig_out:
+def _run(cmd: Iterable[str]) -> None:
+    proc = subprocess.run(list(cmd), check=False)
+    if proc.returncode != 0:
+        raise RuntimeError("Command failed: %s" % " ".join(cmd))
+
+
+def _ensure_seed_inputs() -> None:
+    # Seed FASTA
+    _copy_if_missing(
+        seed_data_path("fasta", "subset.fa.gz"),
+        test_data_path("fasta", "subset.fa.gz"),
+    )
+    # Seed FASTQs
+    for fq in ("testn_1.fq.gz", "testn_2.fq.gz", "testt_1.fq.gz", "testt_2.fq.gz"):
+        _copy_if_missing(
+            seed_data_path("fastq", fq),
+            test_data_path("fastq", fq),
+        )
+    # If an old in-repo cached GC exists, migrate once.
+    _copy_if_missing(
+        seed_data_path("gc", "summary_gc50.wig.gz"),
+        test_data_path("gc", "summary_gc50.wig.gz"),
+    )
+    _copy_if_missing(
+        seed_data_path("fasta", "subset.gc50.gz"),
+        test_data_path("fasta", "subset.gc50.gz"),
+    )
+    # One-time migration of previously generated in-repo fixtures (if still present).
+    for rel in (
+        ("bam", "testnorm.bam"),
+        ("bam", "testnorm.bam.bai"),
+        ("bam", "testtum.bam"),
+        ("bam", "testtum.bam.bai"),
+        ("mpileup", "testnorm.pileup.gz"),
+        ("mpileup", "testnorm.pileup.gz.tbi"),
+        ("mpileup", "testtum.pileup.gz"),
+        ("mpileup", "testtum.pileup.gz.tbi"),
+    ):
+        _copy_if_missing(seed_data_path(*rel), test_data_path(*rel))
+
+
+def _ensure_gc_wiggle() -> None:
+    gc_wig = test_data_path("gc", "summary_gc50.wig.gz")
+    fasta_gc = test_data_path("fasta", "subset.gc50.gz")
+    if os.path.isfile(gc_wig) and os.path.getsize(gc_wig) > 0:
+        if not (os.path.isfile(fasta_gc) and os.path.getsize(fasta_gc) > 0):
+            _ensure_dir(os.path.dirname(fasta_gc))
+            shutil.copy2(gc_wig, fasta_gc)
+        return
+    ref_fasta = test_data_path("fasta", "subset.fa.gz")
+    if not os.path.isfile(ref_fasta):
+        return
+    _ensure_dir(os.path.dirname(gc_wig))
+    with xopen(ref_fasta, "rt") as fa_file, xopen(gc_wig, "wt") as wig_out:
         stream_fasta = Fasta(fa_file, 50)
         wiggle = Wiggle(wig_out)
         for seq in stream_fasta:
             if seq:
                 nucleotides = seq[3]
-                Ns = countN(nucleotides, 'N')
-                if Ns < 50 and (seq[2] - seq[1] + 1) == 50:
-                    gc = int(round(countN(nucleotides, 'G'), 0) +
-                             round(countN(nucleotides, 'C'), 0))
+                ns_pct = countN(nucleotides, "N")
+                if ns_pct < 50 and (seq[2] - seq[1] + 1) == 50:
+                    gc = int(round(countN(nucleotides, "G"), 0) +
+                             round(countN(nucleotides, "C"), 0))
                     wiggle.write((seq[0], seq[1], (seq[2] + 1), gc))
+    _ensure_dir(os.path.dirname(fasta_gc))
+    shutil.copy2(gc_wig, fasta_gc)
+
+
+def _ensure_bams() -> None:
+    normal_bam = test_data_path("bam", "testnorm.bam")
+    tumor_bam = test_data_path("bam", "testtum.bam")
+    if os.path.isfile(normal_bam) and os.path.isfile(tumor_bam):
+        return
+
+    if not (_cmd_exists("bwa") and _cmd_exists("samtools")):
+        return
+
+    ref_fasta = test_data_path("fasta", "subset.fa.gz")
+    normal_r1 = test_data_path("fastq", "testn_1.fq.gz")
+    normal_r2 = test_data_path("fastq", "testn_2.fq.gz")
+    tumor_r1 = test_data_path("fastq", "testt_1.fq.gz")
+    tumor_r2 = test_data_path("fastq", "testt_2.fq.gz")
+    if not all(os.path.isfile(p) for p in (
+            ref_fasta, normal_r1, normal_r2, tumor_r1, tumor_r2)):
+        return
+
+    _ensure_dir(test_data_path("bam"))
+    _run(["samtools", "faidx", ref_fasta])
+    if not os.path.isfile(ref_fasta + ".bwt"):
+        _run(["bwa", "index", ref_fasta])
+
+    if not os.path.isfile(normal_bam):
+        p1 = subprocess.Popen(
+            ["bwa", "mem", "-R", "@RG\\tID:sequenza_test_normal\\tSM:sequenza_test_normal",
+             ref_fasta, normal_r1, normal_r2],
+            stdout=subprocess.PIPE,
+        )
+        try:
+            p2 = subprocess.Popen(
+                ["samtools", "sort", "-l", "9", "-O", "bam", "--reference", ref_fasta, "-o", normal_bam],
+                stdin=p1.stdout,
+                stdout=subprocess.DEVNULL,
+            )
+            p2.communicate()
+        finally:
+            if p1.stdout:
+                p1.stdout.close()
+        p1.wait()
+        if p1.returncode != 0 or p2.returncode != 0:
+            raise RuntimeError("Failed to build normal BAM fixture")
+        _run(["samtools", "index", normal_bam])
+
+    if not os.path.isfile(tumor_bam):
+        p1 = subprocess.Popen(
+            ["bwa", "mem", "-R", "@RG\\tID:sequenza_test_tumor\\tSM:sequenza_test_tumor",
+             ref_fasta, tumor_r1, tumor_r2],
+            stdout=subprocess.PIPE,
+        )
+        try:
+            p2 = subprocess.Popen(
+                ["samtools", "sort", "-l", "9", "-O", "bam", "--reference", ref_fasta, "-o", tumor_bam],
+                stdin=p1.stdout,
+                stdout=subprocess.DEVNULL,
+            )
+            p2.communicate()
+        finally:
+            if p1.stdout:
+                p1.stdout.close()
+        p1.wait()
+        if p1.returncode != 0 or p2.returncode != 0:
+            raise RuntimeError("Failed to build tumor BAM fixture")
+        _run(["samtools", "index", tumor_bam])
+
+
+def _ensure_mpileups() -> None:
+    normal_pileup = test_data_path("mpileup", "testnorm.pileup.gz")
+    tumor_pileup = test_data_path("mpileup", "testtum.pileup.gz")
+    if os.path.isfile(normal_pileup) and os.path.isfile(tumor_pileup):
+        return
+
+    if not (_cmd_exists("samtools") and _cmd_exists("bgzip") and _cmd_exists("tabix")):
+        return
+
+    ref_fasta = test_data_path("fasta", "subset.fa.gz")
+    normal_bam = test_data_path("bam", "testnorm.bam")
+    tumor_bam = test_data_path("bam", "testtum.bam")
+    if not all(os.path.isfile(p) for p in (ref_fasta, normal_bam, tumor_bam)):
+        return
+
+    _ensure_dir(test_data_path("mpileup"))
+    if not os.path.isfile(normal_pileup):
+        with open(normal_pileup, "wb") as out:
+            p1 = subprocess.Popen(
+                ["samtools", "mpileup", "-f", ref_fasta, "-q", "20", "-Q", "20", normal_bam],
+                stdout=subprocess.PIPE,
+            )
+            try:
+                p2 = subprocess.Popen(["bgzip", "-c"], stdin=p1.stdout, stdout=out)
+                p2.communicate()
+            finally:
+                if p1.stdout:
+                    p1.stdout.close()
+            p1.wait()
+            if p1.returncode != 0 or p2.returncode != 0:
+                raise RuntimeError("Failed to build normal mpileup fixture")
+        _run(["tabix", "-f", "-s", "1", "-b", "2", "-e", "2", normal_pileup])
+
+    if not os.path.isfile(tumor_pileup):
+        with open(tumor_pileup, "wb") as out:
+            p1 = subprocess.Popen(
+                ["samtools", "mpileup", "-f", ref_fasta, "-q", "20", "-Q", "20", tumor_bam],
+                stdout=subprocess.PIPE,
+            )
+            try:
+                p2 = subprocess.Popen(["bgzip", "-c"], stdin=p1.stdout, stdout=out)
+                p2.communicate()
+            finally:
+                if p1.stdout:
+                    p1.stdout.close()
+            p1.wait()
+            if p1.returncode != 0 or p2.returncode != 0:
+                raise RuntimeError("Failed to build tumor mpileup fixture")
+        _run(["tabix", "-f", "-s", "1", "-b", "2", "-e", "2", tumor_pileup])
+
+
+def ensure_test_data_cache() -> None:
+    """Ensure cached test-data layout exists; regenerate artifacts when possible."""
+    _ensure_dir(TEST_DATA_DIR)
+    for name in ("tmp", "fastq", "fasta", "bam", "mpileup", "gc"):
+        _ensure_dir(test_data_path(name))
+    _ensure_seed_inputs()
+    _ensure_gc_wiggle()
+    _ensure_bams()
+    _ensure_mpileups()
+
+
+def file_required_for_tests(*parts: str) -> str:
+    return test_data_path(*parts)
+
+
+# Best-effort bootstrap at import time for unittest discover.
+try:
+    ensure_test_data_cache()
+except Exception:
+    # Keep import resilient; individual tests will skip if required files are absent.
+    pass

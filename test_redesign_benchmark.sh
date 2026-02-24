@@ -35,9 +35,12 @@ USAGE
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-old_segments="${script_dir}/ephemeral_build_testdata/out_wes_old300/results/tumor_vs_normal_segments.txt"
-new_segments="${script_dir}/ephemeral_build_testdata/out_wes_redesign300/results/tumor_vs_normal_segments.txt"
-target_zip="${script_dir}/benchmark_target/seqc2/cnv_target/SEQC_CNV_raw_data.zip"
+default_old_segments="${script_dir}/ephemeral_build_testdata/out_wes_old300/results/tumor_vs_normal_segments.txt"
+default_new_segments="${script_dir}/ephemeral_build_testdata/out_wes_redesign300/results/tumor_vs_normal_segments.txt"
+default_target_zip="${script_dir}/benchmark_target/seqc2/cnv_target/SEQC_CNV_raw_data.zip"
+old_segments="$default_old_segments"
+new_segments="$default_new_segments"
+target_zip="$default_target_zip"
 out_tsv="${script_dir}/benchmark_target/seqc2/cnv_target/benchmark_old_redesign_vs_targets.tsv"
 compare_events="ALL"
 max_precision_drop="0.05"
@@ -89,6 +92,34 @@ check_file() {
 }
 
 check_cmd python3
+
+abspath() {
+  local p="$1"
+  if [[ "$p" == /* ]]; then
+    printf '%s\n' "$p"
+  else
+    printf '%s\n' "$PWD/$p"
+  fi
+}
+
+old_segments_abs="$(abspath "$old_segments")"
+new_segments_abs="$(abspath "$new_segments")"
+target_zip_abs="$(abspath "$target_zip")"
+default_old_abs="$(abspath "$default_old_segments")"
+default_new_abs="$(abspath "$default_new_segments")"
+default_target_abs="$(abspath "$default_target_zip")"
+
+if { [[ "$old_segments_abs" == "$default_old_abs" ]] && [[ ! -s "$old_segments_abs" ]]; } \
+  || { [[ "$new_segments_abs" == "$default_new_abs" ]] && [[ ! -s "$new_segments_abs" ]]; }; then
+  echo "[INFO] Missing default old/new segment cache; generating via test_redesign_equal.sh"
+  bash "${script_dir}/test_redesign_equal.sh"
+fi
+
+if [[ "$target_zip_abs" == "$default_target_abs" && ! -s "$target_zip_abs" ]]; then
+  echo "[INFO] Missing default SEQC target zip; downloading via download_seqc_truth_target.sh"
+  bash "${script_dir}/download_seqc_truth_target.sh" --cnv-only
+fi
+
 check_file "$old_segments"
 check_file "$new_segments"
 check_file "$target_zip"
