@@ -1,6 +1,3 @@
-from heapq import merge
-
-
 class zip_coordinates:
     '''
     Merge two object that have coordinate chromosome/position.
@@ -58,54 +55,3 @@ class zip_coordinates:
 
     def __iter__(self):
         return (iter(self.next, self._sentinel))
-
-
-def chrompos_keyfunc(line, i):
-    chrom = line[0]
-    chrom = chrom.replace('chr', '')
-    try:
-        chrom = int(chrom)
-    except ValueError:
-        chrom = int(chrom, 36)
-
-    return (chrom, line[1], i)
-
-
-def decorated_item(f, i):
-    for line in f:
-        yield (chrompos_keyfunc(line[0], i), line)
-
-
-def merge_items(item1, item2):
-    files = [item1, item2]
-
-    for line in merge(*[decorated_item(files[i], i + 1) for i in [0, 1]]):
-        yield line[1]
-
-
-def zip_fast(item1, item2):
-    '''
-    Use the native implementation of the heapq algorithm to sort
-    and merge files chromosome-coordinate ordered.
-    It assumes that the two files are position ordered and both
-    files have the same chromosome order.
-    It differs from zip_coordinates by the fact that this return
-    all the position present in both files, group together the lines
-    present in both
-    '''
-
-    merged = merge_items(item1, item2)
-
-    store_line = next(merged)
-    for line in merged:
-        if store_line[0][0] == line[0][0] and \
-                store_line[0][2] > line[0][1]:
-            yield (store_line[0], (store_line[1][0], line[1][0]))
-            if store_line[0][2] == line[0][2] and \
-                    store_line[0][1] == line[0][1]:
-                store_line = next(merged)
-        else:
-            yield (store_line[0], (store_line[1][0], None))
-            store_line = line
-    if store_line == line:
-        yield (store_line[0], (store_line[1][0], None))
