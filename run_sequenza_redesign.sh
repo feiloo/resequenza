@@ -9,7 +9,7 @@ Usage:
 Run the redesigned pileup-first Sequenza pipeline:
 1) consume indexed tumor/normal pileups
 2) build chromosome-partitioned binned seqz via sequenza-utils
-   mpile2seqz_binning (default; outputs <prefix>_chrXX)
+   mpile2seqz_binning (outputs <prefix>_chrXX)
 3) run sequenza (R)
 
 Required:
@@ -18,16 +18,12 @@ Required:
   --reference FILE       Reference FASTA (used by merged preprocessing)
 
 Optional:
-  --preprocess-mode M    merged|two-step (default: merged)
-                         merged: use mpile2seqz_binning
-                         two-step: mpile2seqz + seqz_binning (requires --gc-wig)
-  --gc-wig FILE          GC wiggle file (only for --preprocess-mode two-step)
   --outdir DIR           Output directory (default: ./sequenza_redesign_run)
   --sample-id ID         Sample prefix (default: tumor_vs_normal)
   --threads N            Parallel workers for preprocessing (default: all CPUs)
   --chromosome-selection MODE
-                         Chromosome selection in merged mode when auto-selecting
-                         regions: intersection|canonical24 (default: intersection)
+                         Chromosome selection for auto-selected regions:
+                         intersection|canonical24 (default: intersection)
   --bin-width N          seqz binning window (default: 50)
   --sequenza-src DIR     Redesign sequenza R source (default: ./sequenza_redesign)
   --sequenza-utils-src DIR
@@ -71,8 +67,6 @@ bin_width=50
 normal_pileup=""
 tumor_pileup=""
 reference=""
-preprocess_mode="merged"
-gc_wig=""
 sequenza_src="${script_dir}/sequenza_redesign"
 sequenza_utils_src="${script_dir}/sequenza-utils_redesign"
 r_lib="${script_dir}/ephemeral_build_testdata/r_libs/run_sequenza_redesign"
@@ -89,10 +83,6 @@ while [[ $# -gt 0 ]]; do
       tumor_pileup="$2"; shift 2 ;;
     --reference)
       reference="$2"; shift 2 ;;
-    --preprocess-mode)
-      preprocess_mode="$2"; shift 2 ;;
-    --gc-wig)
-      gc_wig="$2"; shift 2 ;;
     --outdir)
       outdir="$2"; shift 2 ;;
     --sample-id)
@@ -131,11 +121,6 @@ fi
 
 if [[ "$chromosome_selection" != "intersection" && "$chromosome_selection" != "canonical24" ]]; then
   echo "Error: --chromosome-selection must be 'intersection' or 'canonical24' (got: $chromosome_selection)" >&2
-  exit 1
-fi
-
-if [[ "$preprocess_mode" != "merged" && "$preprocess_mode" != "two-step" ]]; then
-  echo "Error: --preprocess-mode must be 'merged' or 'two-step' (got: $preprocess_mode)" >&2
   exit 1
 fi
 
@@ -205,105 +190,6 @@ assert_all_seqz_partitions() {
   exit 1
 }
 
-detect_pileup_chromosomes() {
-  local pileup="$1"
-  local -a all=()
-  local -a selected=()
-  local prefix=""
-  local chr
-  local entry
-
-  mapfile -t all < <(tabix -l "$pileup" 2>/dev/null || true)
-  if [[ "${#all[@]}" -eq 0 ]]; then
-    return 1
-  fi
-
-  for entry in "${all[@]}"; do
-    if [[ "$entry" == "chr1" ]]; then
-      prefix="chr"
-      break
-    fi
-  done
-
-  for chr in {1..22} X Y; do
-    local name="${prefix}${chr}"
-    for entry in "${all[@]}"; do
-      if [[ "$entry" == "$name" ]]; then
-        selected+=("$name")
-        break
-      fi
-    done
-  done
-
-  if [[ "${#selected[@]}" -ge 2 ]]; then
-    printf '%s\n' "${selected[@]}"
-    return 0
-  fi
-
-  # Fallback for non-canonical references.
-  printf '%s\n' "${all[@]:0:25}"
-}
-
-merge_seqz_parts() {
-  local out_seqz="$1"
-  shift
-  local -a parts=("$@")
-  local part
-
-  if [[ "${#parts[@]}" -eq 0 ]]; then
-    echo "Error: merge_seqz_parts called without input parts" >&2
-    exit 1
-  fi
-
-  for part in "${parts[@]}"; do
-    check_file "$part"
-  done
-
-  {
-    gzip -dc "${parts[0]}"
-    for part in "${parts[@]:1}"; do
-      gzip -dc "$part" | tail -n +2
-    done
-  } | bgzip -c > "$out_seqz"
-
-  tabix -f -s 1 -b 2 -e 2 -S 1 "$out_seqz"
-}
-
-list_gc_wig_canonical_chroms() {
-  local gc_file="$1"
-  gzip -dc "$gc_file" \
-    | awk '/^variableStep /{for (i=1; i<=NF; i++) if ($i ~ /^chrom=/) {sub(/^chrom=/, "", $i); print $i; break}}' \
-    | awk '/^chr([1-9]|1[0-9]|2[0-2]|X|Y)$/' \
-    | sort -u
-}
-
-count_gc_wig_canonical_chroms() {
-  local gc_file="$1"
-  list_gc_wig_canonical_chroms "$gc_file" | wc -l | awk '{print $1}'
-}
-
-assert_gc_wig_scope_ok() {
-  local gc_file="$1"
-  local label="$2"
-  local min_canonical="${3:-22}"
-  local count
-  local present
-
-  check_file "$gc_file"
-  check_cmd gzip
-  count="$(count_gc_wig_canonical_chroms "$gc_file")"
-  present="$(list_gc_wig_canonical_chroms "$gc_file" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
-  echo "[INFO] ${label} canonical chromosome count: ${count} (${present})"
-  if [[ "$count" -lt "$min_canonical" ]]; then
-    echo "Error: suspicious GC wig scope in ${label}: ${count} canonical chromosomes" >&2
-    echo "Error: this usually indicates a stale/partial GC wig cache." >&2
-    echo "Error: provide a complete GC wig (or rebuild baseline GC wig):" >&2
-    echo "  ./run_sequenza_cnv.sh ... --outdir <out>  # rebuilds gc_wig" >&2
-    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
-    exit 1
-  fi
-}
-
 # Re-run the full script under systemd with memory limits.
 # Use an env flag to prevent recursive systemd-run calls.
 if [[ "$enable_systemd_limit" -eq 1 && "${SEQUENZA_IN_SYSTEMD:-0}" != "1" ]]; then
@@ -330,13 +216,8 @@ if [[ -z "$normal_pileup" || -z "$tumor_pileup" ]]; then
   usage >&2
   exit 1
 fi
-if [[ "$preprocess_mode" == "merged" && -z "$reference" ]]; then
-  echo "Error: --reference is required for --preprocess-mode merged" >&2
-  usage >&2
-  exit 1
-fi
-if [[ "$preprocess_mode" == "two-step" && -z "$gc_wig" ]]; then
-  echo "Error: --gc-wig is required for --preprocess-mode two-step" >&2
+if [[ -z "$reference" ]]; then
+  echo "Error: --reference is required" >&2
   usage >&2
   exit 1
 fi
@@ -346,10 +227,6 @@ check_file "$tumor_pileup"
 if [[ -n "$reference" ]]; then
   check_file "$reference"
 fi
-if [[ -n "$gc_wig" ]]; then
-  check_file "$gc_wig"
-fi
-
 if ! has_index "$normal_pileup"; then
   echo "Error: missing index for normal pileup ($normal_pileup). Expected .tbi or .csi" >&2
   exit 1
@@ -572,174 +449,55 @@ else
 fi
 
 check_cmd tabix
-check_cmd bgzip
-check_cmd gzip
-if [[ "$preprocess_mode" == "two-step" ]]; then
-  assert_gc_wig_scope_ok "$gc_wig" "GC wiggle"
-elif [[ -n "$gc_wig" ]]; then
-  echo "[INFO] Ignoring --gc-wig in merged mode; GC is generated from --reference."
-fi
 
-# sequenza-utils preprocessing
-raw_seqz="$outdir/seqz/${sample_id}.seqz.gz"
-binned_seqz_gz="$outdir/seqz/${sample_id}.small.seqz.gz"
+# sequenza-utils preprocessing (merged-only redesign workflow)
 binned_seqz_prefix="$outdir/seqz/${sample_id}.small.seqz"
-binned_created=0
-r_seqz_input=""
+r_seqz_input="$binned_seqz_prefix"
 
-if [[ "$preprocess_mode" == "merged" ]]; then
-  if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
-    echo "[INFO] Running sequenza-utils mpile2seqz_binning (merged mode)"
-    merged_log="${binned_seqz_prefix}.mpile2seqz_binning.log"
-    run_rc=0
+if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
+  echo "[INFO] Running sequenza-utils mpile2seqz_binning"
+  merged_log="${binned_seqz_prefix}.mpile2seqz_binning.log"
+  run_rc=0
 
+  set +e
+  run_sequtils mpile2seqz_binning \
+    -n "$normal_pileup" \
+    -t "$tumor_pileup" \
+    --reference "$reference" \
+    --parallel "$threads" \
+    --chromosome-selection "$chromosome_selection" \
+    -w "$bin_width" \
+    --gc-window "$bin_width" \
+    -o "$binned_seqz_prefix" >"$merged_log" 2>&1
+  run_rc=$?
+  set -e
+
+  if [[ "$run_rc" -ne 0 && "$threads" -gt 1 ]] && \
+    grep -Eq "PermissionError: \[Errno 13\] Permission denied|_multiprocessing\\.SemLock" "$merged_log"; then
+    echo "[WARN] mpile2seqz_binning --parallel=${threads} unavailable; retrying with --parallel 1"
     set +e
     run_sequtils mpile2seqz_binning \
       -n "$normal_pileup" \
       -t "$tumor_pileup" \
       --reference "$reference" \
-      --parallel "$threads" \
+      --parallel 1 \
       --chromosome-selection "$chromosome_selection" \
       -w "$bin_width" \
       --gc-window "$bin_width" \
-      -o "$binned_seqz_prefix" >"$merged_log" 2>&1
+      -o "$binned_seqz_prefix" >>"$merged_log" 2>&1
     run_rc=$?
     set -e
-
-    if [[ "$run_rc" -ne 0 && "$threads" -gt 1 ]] && \
-      grep -Eq "PermissionError: \[Errno 13\] Permission denied|_multiprocessing\\.SemLock" "$merged_log"; then
-      echo "[WARN] mpile2seqz_binning --parallel=${threads} unavailable; retrying with --parallel 1"
-      set +e
-      run_sequtils mpile2seqz_binning \
-        -n "$normal_pileup" \
-        -t "$tumor_pileup" \
-        --reference "$reference" \
-        --parallel 1 \
-        --chromosome-selection "$chromosome_selection" \
-        -w "$bin_width" \
-        --gc-window "$bin_width" \
-        -o "$binned_seqz_prefix" >>"$merged_log" 2>&1
-      run_rc=$?
-      set -e
-    fi
-
-    if [[ "$run_rc" -ne 0 ]]; then
-      echo "Error: mpile2seqz_binning failed (see log: $merged_log)" >&2
-      tail -n 40 "$merged_log" >&2 || true
-      exit "$run_rc"
-    fi
-    assert_all_seqz_partitions "$binned_seqz_prefix" "binned seqz"
-    rm -f "$merged_log"
-    binned_created=1
-  else
-    echo "[INFO] Reusing cached binned seqz partitions: ${binned_seqz_prefix}_chrXX"
   fi
-  r_seqz_input="$binned_seqz_prefix"
+
+  if [[ "$run_rc" -ne 0 ]]; then
+    echo "Error: mpile2seqz_binning failed (see log: $merged_log)" >&2
+    tail -n 40 "$merged_log" >&2 || true
+    exit "$run_rc"
+  fi
+  assert_all_seqz_partitions "$binned_seqz_prefix" "binned seqz"
+  rm -f "$merged_log"
 else
-  if [[ ! -s "$raw_seqz" ]]; then
-    if [[ "$threads" -gt 1 ]]; then
-      mapfile -t mpile2seqz_chromosomes < <(detect_pileup_chromosomes "$normal_pileup")
-      if [[ "${#mpile2seqz_chromosomes[@]}" -ge 2 ]]; then
-        parallel_prefix="$outdir/seqz/${sample_id}.parallel.seqz.gz"
-        part_prefix="${parallel_prefix%.seqz.gz}"
-        part_files=()
-        parts_missing=0
-
-        for chr in "${mpile2seqz_chromosomes[@]}"; do
-          safe_chr="${chr//:/_}"
-          safe_chr="${safe_chr//-/_}"
-          part_files+=("${part_prefix}_${safe_chr}.seqz.gz")
-        done
-
-        for part in "${part_files[@]}"; do
-          if [[ ! -s "$part" ]]; then
-            parts_missing=1
-            break
-          fi
-        done
-
-        if [[ "$parts_missing" -eq 1 ]]; then
-          echo "[INFO] Running sequenza-utils mpile2seqz in parallel (${threads} workers)"
-          if run_sequtils mpile2seqz \
-            -n "$normal_pileup" \
-            -t "$tumor_pileup" \
-            -gc "$gc_wig" \
-            --parallel "$threads" \
-            -C "${mpile2seqz_chromosomes[@]}" \
-            -o "$parallel_prefix"; then
-            echo "[INFO] Merging chromosome-level seqz outputs -> $raw_seqz"
-            merge_seqz_parts "$raw_seqz" "${part_files[@]}"
-          else
-            echo "[WARN] Parallel mpile2seqz failed; falling back to serial mode"
-            echo "[INFO] Running sequenza-utils mpile2seqz"
-            run_sequtils mpile2seqz \
-              -n "$normal_pileup" \
-              -t "$tumor_pileup" \
-              -gc "$gc_wig" \
-              -o "$raw_seqz"
-          fi
-        else
-          echo "[INFO] Reusing cached chromosome-level mpile2seqz outputs"
-          echo "[INFO] Merging chromosome-level seqz outputs -> $raw_seqz"
-          merge_seqz_parts "$raw_seqz" "${part_files[@]}"
-        fi
-      else
-        echo "[WARN] Could not detect >=2 chromosomes for parallel mpile2seqz; falling back to serial mode"
-        echo "[INFO] Running sequenza-utils mpile2seqz"
-        run_sequtils mpile2seqz \
-          -n "$normal_pileup" \
-          -t "$tumor_pileup" \
-          -gc "$gc_wig" \
-          -o "$raw_seqz"
-      fi
-    else
-      echo "[INFO] Running sequenza-utils mpile2seqz"
-      run_sequtils mpile2seqz \
-        -n "$normal_pileup" \
-        -t "$tumor_pileup" \
-        -gc "$gc_wig" \
-        -o "$raw_seqz"
-    fi
-  else
-    echo "[INFO] Reusing cached raw seqz: $raw_seqz"
-  fi
-
-  if [[ ! -s "$binned_seqz_gz" ]]; then
-    echo "[INFO] Running sequenza-utils seqz_binning"
-    run_sequtils seqz_binning --seqz "$raw_seqz" -w "$bin_width" -o "$binned_seqz_gz"
-    binned_created=1
-  else
-    echo "[INFO] Reusing cached binned seqz: $binned_seqz_gz"
-  fi
-
-  # seqz_binning creates tabix index for .gz outputs, but sequenza 3.0.0 can
-  # crash via seqminer when binned seqz has an index. Remove only if generated
-  # in this run; otherwise fail fast on stale cached indexes.
-  if [[ "$binned_created" -eq 1 ]]; then
-    rm -f "${binned_seqz_gz}.tbi" "${binned_seqz_gz}.csi"
-  elif [[ -f "${binned_seqz_gz}.tbi" || -f "${binned_seqz_gz}.csi" ]]; then
-    echo "Error: found cached binned seqz index: ${binned_seqz_gz}.tbi/.csi" >&2
-    echo "Error: remove binned seqz indexes or wipe caches before running:" >&2
-    echo "  rm -f '${binned_seqz_gz}.tbi' '${binned_seqz_gz}.csi'" >&2
-    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
-    exit 1
-  fi
-
-  # sequenza 3.0.0 can fail on readr/vroom when reading gzipped binned seqz
-  # with large skip offsets. Use a plain-text binned seqz for the R stage.
-  r_seqz_input="$binned_seqz_gz"
-  if [[ "$binned_seqz_gz" == *.gz ]]; then
-    plain_binned_seqz="${binned_seqz_gz%.gz}"
-    if [[ ! -s "$plain_binned_seqz" || "$binned_seqz_gz" -nt "$plain_binned_seqz" ]]; then
-      echo "[INFO] Preparing plain-text binned seqz for R: $plain_binned_seqz"
-      gzip -dc "$binned_seqz_gz" > "$plain_binned_seqz"
-    else
-      echo "[INFO] Reusing plain-text binned seqz for R: $plain_binned_seqz"
-    fi
-    r_seqz_input="$plain_binned_seqz"
-  else
-    r_seqz_input="$binned_seqz_gz"
-  fi
+  echo "[INFO] Reusing cached binned seqz partitions: ${binned_seqz_prefix}_chrXX"
 fi
 
 # sequenza analysis in R

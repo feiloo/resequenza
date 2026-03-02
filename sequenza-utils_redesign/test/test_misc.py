@@ -31,17 +31,17 @@ class TestMiscs(unittest.TestCase):
     def test_package_modules(self):
         mods = misc.package_modules(sequenza)
         self.assertEqual(type(mods), set)
-        self.assertTrue('sequenza.mpile2seqz' in mods)
         self.assertTrue('sequenza.mpile2seqz_binning' in mods)
         self.assertTrue('sequenza.gc_wiggle' in mods)
-        self.assertTrue('sequenza.seqz_binning' in mods)
+        self.assertFalse('sequenza.mpile2seqz' in mods)
+        self.assertFalse('sequenza.seqz_binning' in mods)
 
     def test_get_modules(self):
         mods = misc.get_modules(sequenza, self.subparsers, {})
-        self.assertEqual(hasattr(mods['mpile2seqz'], '__call__'), True)
         self.assertEqual(hasattr(mods['mpile2seqz_binning'], '__call__'), True)
         self.assertEqual(hasattr(mods['gc_wiggle'], '__call__'), True)
-        self.assertEqual(hasattr(mods['seqz_binning'], '__call__'), True)
+        self.assertFalse('mpile2seqz' in mods)
+        self.assertFalse('seqz_binning' in mods)
 
 if __name__ == '__main__':
     unittest.main()

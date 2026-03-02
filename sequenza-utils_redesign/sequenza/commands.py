@@ -17,8 +17,8 @@ def main():
         prog='sequenza-utils', formatter_class=lambda prog:
         SubcommandHelpFormatter(prog, max_help_position=20, width=75),
         description=('Sequenza Utils is a collection of tools primarily '
-                     'designed to convert paired indexed pileups to seqz '
-                     'files and to bin seqz for the sequenza R package'),
+                     'designed to convert paired indexed pileups directly '
+                     'to chromosome-binned seqz for the sequenza R package'),
         add_help=True,
         epilog='This is version %s - %s - %s' %
         (__version__.VERSION, __version__.AUTHOR, __version__.DATE))
