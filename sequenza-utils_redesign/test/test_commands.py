@@ -57,7 +57,8 @@ class TestCommands(unittest.TestCase):
         # Primary redesign workflow: combined in-memory conversion + binning.
         sys.argv = ['commands', 'mpile2seqz_binning',
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
-                    '-w', '200', '--parallel', '1', '-o', self.seqz_pipe_bin200]
+                    '-w', '200', '--parallel', '1', '-C', '12',
+                    '-o', self.seqz_pipe_bin200]
         sequenza.commands.main()
         self.assertEqual(os.path.isfile(
             self._seqz_part(self.seqz_pipe_bin200, '12')), True)
@@ -75,10 +76,21 @@ class TestCommands(unittest.TestCase):
         # Use the combined command instead of two-step preprocessing.
         sys.argv = ['commands', 'mpile2seqz_binning',
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
-                    '-w', '50', '--parallel', '1', '-o', self.seqz_pipe_bin50]
+                    '-w', '50', '--parallel', '1', '-C', '12',
+                    '-o', self.seqz_pipe_bin50]
         sequenza.commands.main()
         self.assertEqual(os.path.isfile(
             self._seqz_part(self.seqz_pipe_bin50, '12')), True)
+
+    def test_mpile2seqz_binning_auto_requires_chr_prefix(self):
+        # Test fixtures use numeric chromosome names (7/12/17). Automatic
+        # region selection now requires chr-prefixed naming.
+        sys.argv = ['commands', 'mpile2seqz_binning',
+                    '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
+                    '-w', '200', '--parallel', '1', '-o', self.seqz_pipe_bin200]
+        with self.assertRaises(Exception) as ctx:
+            sequenza.commands.main()
+        self.assertIn('requires chr-prefixed canonical chromosomes', str(ctx.exception))
 
     def test_mpile2seqz_binning(self):
         # Reference two-step pipeline output.

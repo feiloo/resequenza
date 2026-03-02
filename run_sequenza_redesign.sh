@@ -25,6 +25,9 @@ Optional:
   --outdir DIR           Output directory (default: ./sequenza_redesign_run)
   --sample-id ID         Sample prefix (default: tumor_vs_normal)
   --threads N            Parallel workers for preprocessing (default: all CPUs)
+  --chromosome-selection MODE
+                         Chromosome selection in merged mode when auto-selecting
+                         regions: intersection|canonical24 (default: intersection)
   --bin-width N          seqz binning window (default: 50)
   --sequenza-src DIR     Redesign sequenza R source (default: ./sequenza_redesign)
   --sequenza-utils-src DIR
@@ -63,6 +66,7 @@ detect_default_threads() {
   echo 1
 }
 threads="$(detect_default_threads)"
+chromosome_selection="intersection"
 bin_width=50
 normal_pileup=""
 tumor_pileup=""
@@ -95,6 +99,8 @@ while [[ $# -gt 0 ]]; do
       sample_id="$2"; shift 2 ;;
     --threads)
       threads="$2"; shift 2 ;;
+    --chromosome-selection)
+      chromosome_selection="$2"; shift 2 ;;
     --bin-width)
       bin_width="$2"; shift 2 ;;
     --sequenza-src)
@@ -120,6 +126,11 @@ done
 
 if ! [[ "$threads" =~ ^[0-9]+$ ]] || [[ "$threads" -lt 1 ]]; then
   echo "Error: --threads must be an integer >= 1 (got: $threads)" >&2
+  exit 1
+fi
+
+if [[ "$chromosome_selection" != "intersection" && "$chromosome_selection" != "canonical24" ]]; then
+  echo "Error: --chromosome-selection must be 'intersection' or 'canonical24' (got: $chromosome_selection)" >&2
   exit 1
 fi
 
@@ -588,6 +599,7 @@ if [[ "$preprocess_mode" == "merged" ]]; then
       -t "$tumor_pileup" \
       --reference "$reference" \
       --parallel "$threads" \
+      --chromosome-selection "$chromosome_selection" \
       -w "$bin_width" \
       --gc-window "$bin_width" \
       -o "$binned_seqz_prefix" >"$merged_log" 2>&1
@@ -603,6 +615,7 @@ if [[ "$preprocess_mode" == "merged" ]]; then
         -t "$tumor_pileup" \
         --reference "$reference" \
         --parallel 1 \
+        --chromosome-selection "$chromosome_selection" \
         -w "$bin_width" \
         --gc-window "$bin_width" \
         -o "$binned_seqz_prefix" >>"$merged_log" 2>&1

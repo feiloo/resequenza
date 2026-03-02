@@ -17,6 +17,26 @@ from sequenza.seqz import binned_seqz, do_seqz, seqz_header
 from sequenza.samtools import indexed_pileup
 
 
+def canonical_chr_list():
+    return ['chr%s' % x for x in list(range(1, 23)) + ['X', 'Y']]
+
+
+def canonical_nochr_list():
+    return [str(x) for x in list(range(1, 23)) + ['X', 'Y']]
+
+
+def enforce_chr_naming_convention(chroms, label):
+    nochr = [c for c in canonical_nochr_list() if c in set(chroms)]
+    if not nochr:
+        return
+    raise Exception(
+        'Detected non-chr chromosome naming in %s: %s. '
+        'This workflow requires chr-prefixed canonical chromosomes '
+        '(chr1..chr22, chrX, chrY). '
+        'Please regenerate/reheader inputs to chr naming.'
+        % (label, ', '.join(nochr)))
+
+
 def add_parser(subparsers, module_name):
     if module_name in subparsers.choices:
         return subparsers.choices[module_name]
@@ -74,6 +94,13 @@ def mpile2seqz_binning_args(parser, argv):
               'parallelized across chromosomes/regions. '
               'Default is all available CPU cores.'))
     parser_subset.add_argument(
+        '--chromosome-selection', dest='chromosome_selection',
+        choices=['intersection', 'canonical24'], default='intersection',
+        help=('Chromosome selection mode when --chromosome is not set. '
+              '"intersection" (default): use canonical chr-prefixed '
+              'intersection across inputs; "canonical24": use fixed '
+              'chr1..chr22,chrX,chrY and require all to exist in inputs.'))
+    parser_subset.add_argument(
         "-T", '--tabix', dest='tabix', type=str, default="tabix",
         help='Path of the tabix binary. Default "tabix"')
 
@@ -117,10 +144,7 @@ def mpile2seqz_binning(subparsers, module_name, argv, log):
             'mpile2seqz_binning requires --output prefix; STDOUT is not '
             'supported when emitting per-chromosome files.')
 
-    if args.nproc > 1:
-        args.gc = prepare_parallel_prerequisites(args)
-    else:
-        args.gc = ensure_gc_wiggle(args)
+    args.gc = prepare_parallel_prerequisites(args)
     regions = resolve_regions_for_parallel(args)
     if not regions:
         raise Exception('No overlapping chromosomes found in input pileups.')
@@ -142,12 +166,52 @@ def resolve_regions_for_parallel(args):
 
     tabix_bin = resolved_tabix_path(args.tabix)
     normal_chroms = tabix_list_chromosomes(tabix_bin, args.normal)
-    tumor_chroms = set(tabix_list_chromosomes(tabix_bin, args.tumor))
+    tumor_chroms = tabix_list_chromosomes(tabix_bin, args.tumor)
+    enforce_chr_naming_convention(normal_chroms, args.normal)
+    enforce_chr_naming_convention(tumor_chroms, args.tumor)
+    normal_set = set(normal_chroms)
+    tumor_set = set(tumor_chroms)
+    canonical = canonical_chr_list()
     if args.normal2:
-        normal2_chroms = set(tabix_list_chromosomes(tabix_bin, args.normal2))
-        return [chrom for chrom in normal_chroms
-                if chrom in tumor_chroms and chrom in normal2_chroms]
-    return [chrom for chrom in normal_chroms if chrom in tumor_chroms]
+        normal2_chroms = tabix_list_chromosomes(tabix_bin, args.normal2)
+        enforce_chr_naming_convention(normal2_chroms, args.normal2)
+        normal2_set = set(normal2_chroms)
+    else:
+        normal2_set = None
+
+    if args.chromosome_selection == 'canonical24':
+        missing = []
+        miss_normal = [c for c in canonical if c not in normal_set]
+        miss_tumor = [c for c in canonical if c not in tumor_set]
+        if miss_normal:
+            missing.append('%s missing: %s' % (args.normal, ', '.join(miss_normal)))
+        if miss_tumor:
+            missing.append('%s missing: %s' % (args.tumor, ', '.join(miss_tumor)))
+        if normal2_set is not None:
+            miss_normal2 = [c for c in canonical if c not in normal2_set]
+            if miss_normal2:
+                missing.append('%s missing: %s' % (
+                    args.normal2, ', '.join(miss_normal2)))
+        if missing:
+            raise Exception(
+                'chromosome-selection=canonical24 requires all canonical '
+                'chr-prefixed chromosomes in every input. %s' %
+                ' | '.join(missing))
+        return canonical
+
+    if normal2_set is None:
+        regions = [chrom for chrom in canonical
+                   if chrom in normal_set and chrom in tumor_set]
+    else:
+        regions = [chrom for chrom in canonical
+                   if chrom in normal_set and chrom in tumor_set and chrom in normal2_set]
+    if len(regions) == 0:
+        raise Exception(
+            'No canonical chr-prefixed chromosome intersection found across '
+            'inputs. normal=%s tumor=%s%s' % (
+                args.normal, args.tumor,
+                (' normal2=%s' % args.normal2) if args.normal2 else ''))
+    return regions
 
 
 def write_parallel_binned_seqz(args, regions):
