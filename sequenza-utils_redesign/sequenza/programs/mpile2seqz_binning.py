@@ -146,8 +146,6 @@ def mpile2seqz_binning(subparsers, module_name, argv, log):
 
     args.gc = prepare_parallel_prerequisites(args)
     regions = resolve_regions_for_parallel(args)
-    if not regions:
-        raise Exception('No overlapping chromosomes found in input pileups.')
     cleanup_partition_outputs(args.out)
 
     if args.nproc > 1 and len(regions) >= 2:
@@ -383,12 +381,6 @@ def prepare_parallel_prerequisites(args):
 
 def gc_wiggle_path(args):
     return '%s.gc%i.wig.gz' % (args.reference, args.gc_window)
-
-
-def ensure_gc_wiggle(args):
-    gc_wig = gc_wiggle_path(args)
-    ensure_gc_wiggle_file(args.reference, gc_wig, args.gc_window)
-    return gc_wig
 
 
 def ensure_gc_wiggle_file(reference, gc_wig, window):
