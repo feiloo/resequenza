@@ -4,11 +4,10 @@ import os
 import sys
 import gzip
 import argparse
-from sequenza.bgzf import BgzfWriter
 import logging
 
 
-def xopen(filename, mode='r', bgzip=False):
+def xopen(filename, mode='r'):
     '''
     Replacement for the "open" function that can also open
     files that have been compressed with gzip. If the filename ends with .gz,
@@ -20,10 +19,7 @@ def xopen(filename, mode='r', bgzip=False):
     if filename == '-':
         return sys.stdin if 'r' in mode else sys.stdout
     if filename.endswith('.gz'):
-        if bgzip and mode.startswith('w'):
-            return BgzfWriter(filename, mode)
-        else:
-            return gzip.open(filename, mode)
+        return gzip.open(filename, mode)
     else:
         return open(filename, mode)
 
