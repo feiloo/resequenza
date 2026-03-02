@@ -53,7 +53,7 @@ Expected output includes:
 Observed runtime:
 
 ```bash
-time python3 -m sequenza.commands gc_wiggle \
+time python3 -m sequenza.main gc_wiggle \
   -w 50 \
   --fasta reference/Homo_sapiens_assembly38.fasta \
   -o out_wes/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz

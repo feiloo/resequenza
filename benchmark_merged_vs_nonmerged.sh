@@ -477,7 +477,7 @@ run_nonmerged_raw_parallel() {
       (
         set -euo pipefail
         cd "$sequtils_dir"
-        python3 -m sequenza.commands mpile2seqz \
+        python3 -m sequenza.main mpile2seqz \
           -n "$normal_pileup" \
           -t "$tumor_pileup" \
           -gc "$gc_wig" \
@@ -515,7 +515,7 @@ run_nonmerged_raw_serial() {
   local run_rc=0
   local nonmerged_log="${out_raw}.mpile2seqz.log"
   local -a cmd=(
-    python3 -m sequenza.commands mpile2seqz
+    python3 -m sequenza.main mpile2seqz
     -n "$normal_pileup"
     -t "$tumor_pileup"
     -gc "$gc_wig"
@@ -527,7 +527,7 @@ run_nonmerged_raw_serial() {
     -o "$out_raw"
   )
   local -a cmd_fallback=(
-    python3 -m sequenza.commands mpile2seqz
+    python3 -m sequenza.main mpile2seqz
     -n "$normal_pileup"
     -t "$tumor_pileup"
     -gc "$gc_wig"
@@ -604,7 +604,7 @@ run_nonmerged_binning_stage_parallel() {
       (
         set -euo pipefail
         cd "$sequtils_dir"
-        python3 -m sequenza.commands seqz_binning \
+        python3 -m sequenza.main seqz_binning \
           -s "$raw_part" \
           -w "$window" \
           -T "$tabix_bin" \
@@ -640,7 +640,7 @@ run_nonmerged_binning_stage_serial() {
   local out_small="$2"
   (
     cd "$sequtils_dir"
-    python3 -m sequenza.commands seqz_binning \
+    python3 -m sequenza.main seqz_binning \
       -s "$in_raw" \
       -w "$window" \
       -T "$tabix_bin" \
@@ -676,7 +676,7 @@ run_merged_stage_parallel() {
       (
         set -euo pipefail
         cd "$sequtils_dir"
-        python3 -m sequenza.commands mpile2seqz_binning \
+        python3 -m sequenza.main mpile2seqz_binning \
           -n "$normal_pileup" \
           -t "$tumor_pileup" \
           --reference "$reference_fasta" \
@@ -718,7 +718,7 @@ run_merged_stage_serial() {
   local run_rc=0
   local merged_log="${out_small}.mpile2seqz_binning.log"
   local -a cmd=(
-    python3 -m sequenza.commands mpile2seqz_binning
+    python3 -m sequenza.main mpile2seqz_binning
     -n "$normal_pileup"
     -t "$tumor_pileup"
     --reference "$reference_fasta"
@@ -731,7 +731,7 @@ run_merged_stage_serial() {
     -o "$out_small"
   )
   local -a cmd_fallback=(
-    python3 -m sequenza.commands mpile2seqz_binning
+    python3 -m sequenza.main mpile2seqz_binning
     -n "$normal_pileup"
     -t "$tumor_pileup"
     --reference "$reference_fasta"
@@ -794,7 +794,7 @@ sequtils_dir="$(abspath "$sequtils_dir")"
 outdir="$(abspath "$outdir")"
 
 check_file "$reference_fasta"
-check_file "$sequtils_dir/sequenza/commands.py"
+check_file "$sequtils_dir/sequenza/main.py"
 
 normal_default_abs="$(abspath "$default_normal_pileup")"
 tumor_default_abs="$(abspath "$default_tumor_pileup")"
@@ -841,7 +841,7 @@ if [[ "$merged_only" -eq 0 && "$gc_wig" == "$gc_default_abs" && ! -s "$gc_wig" ]
   mkdir -p "$(dirname "$gc_wig")"
   (
     cd "$sequtils_dir"
-    python3 -m sequenza.commands gc_wiggle -w "$window" --fasta "$reference_fasta" -o "$gc_wig"
+    python3 -m sequenza.main gc_wiggle -w "$window" --fasta "$reference_fasta" -o "$gc_wig"
   )
 fi
 
