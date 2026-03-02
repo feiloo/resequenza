@@ -50,7 +50,7 @@ setup(
     author_email=__version__.EMAIL,
     url=__version__.WEBSITE,
     license='GPLv3',
-    packages=['sequenza', 'sequenza.programs'],
+    packages=['sequenza'],
     ext_modules=[Extension('sequenza.c_pileup',
                            sources=['sequenza/src/parsers.c',
                                     'sequenza/src/pileup.c'])

@@ -6,7 +6,7 @@ from sequenza.misc import get_modules, DefaultHelpParser, \
     SubcommandHelpFormatter
 from sequenza import __version__
 from sequenza.misc import SeqzLogger
-import sequenza.programs
+import sequenza
 
 
 def main():
@@ -27,7 +27,7 @@ def main():
                         action='store_true')
     subparsers = parser.add_subparsers(dest='module')
 
-    modules = get_modules(sequenza.programs, subparsers, {})
+    modules = get_modules(sequenza, subparsers, {})
     try:
         args, extra = parser.parse_known_args()
         if args.verbose is True:
