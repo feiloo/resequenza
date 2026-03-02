@@ -2,7 +2,7 @@ import unittest
 import sys
 import os
 import glob
-import sequenza.commands
+import sequenza.main
 from test import ensure_test_data_cache, file_required_for_tests
 
 
@@ -50,49 +50,49 @@ class TestCommands(unittest.TestCase):
 
     def test_pileup_seqz(self):
         # Primary redesign workflow: combined in-memory conversion + binning.
-        sys.argv = ['commands', 'mpile2seqz_binning',
+        sys.argv = ['main',
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '--parallel', '1', '-C', '12',
                     '-o', self.seqz_pipe_bin200]
-        sequenza.commands.main()
+        sequenza.main.main()
         self.assertEqual(os.path.isfile(
             self._seqz_part(self.seqz_pipe_bin200, '12')), True)
 
     def test_pileup_seqz_region(self):
         # Primary redesign workflow: combined in-memory conversion + binning.
-        sys.argv = ['commands', 'mpile2seqz_binning',
+        sys.argv = ['main',
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '50', '--parallel', '1', '-C', '12', '-o', self.seqz_pipe_bin_part12]
-        sequenza.commands.main()
+        sequenza.main.main()
         self.assertEqual(os.path.isfile(
             self._seqz_part(self.seqz_pipe_bin_part12, '12')), True)
 
     def test_seqz_binning(self):
         # Use the combined command instead of two-step preprocessing.
-        sys.argv = ['commands', 'mpile2seqz_binning',
+        sys.argv = ['main',
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '50', '--parallel', '1', '-C', '12',
                     '-o', self.seqz_pipe_bin50]
-        sequenza.commands.main()
+        sequenza.main.main()
         self.assertEqual(os.path.isfile(
             self._seqz_part(self.seqz_pipe_bin50, '12')), True)
 
     def test_mpile2seqz_binning_auto_requires_chr_prefix(self):
         # Test fixtures use numeric chromosome names (7/12/17). Automatic
         # region selection now requires chr-prefixed naming.
-        sys.argv = ['commands', 'mpile2seqz_binning',
+        sys.argv = ['main',
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '--parallel', '1', '-o', self.seqz_pipe_bin200]
         with self.assertRaises(Exception) as ctx:
-            sequenza.commands.main()
+            sequenza.main.main()
         self.assertIn('requires chr-prefixed canonical chromosomes', str(ctx.exception))
 
     def test_mpile2seqz_binning(self):
-        sys.argv = ['commands', 'mpile2seqz_binning',
+        sys.argv = ['main',
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '--parallel', '1', '-C', '12',
                     '-o', self.seqz_pipe_bin200]
-        sequenza.commands.main()
+        sequenza.main.main()
 
         part_file = self._seqz_part(self.seqz_pipe_bin200, '12')
         self.assertEqual(os.path.isfile(part_file), True)
@@ -103,18 +103,18 @@ class TestCommands(unittest.TestCase):
     def test_mpile2seqz_binning_parallel(self):
         # Serial and parallel merged-mode outputs must be identical.
         regions = ['7', '12', '17']
-        sys.argv = ['commands', 'mpile2seqz_binning',
+        sys.argv = ['main',
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '-C'] + regions + ['--parallel', '1',
                     '-o', self.seqz_pipe_bin200]
-        sequenza.commands.main()
+        sequenza.main.main()
 
-        sys.argv = ['commands', 'mpile2seqz_binning',
+        sys.argv = ['main',
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '-C'] + regions + ['--parallel', '2',
                     '-o', self.seqz_pipe_bin200_parallel]
         try:
-            sequenza.commands.main()
+            sequenza.main.main()
         except PermissionError as exc:
             if getattr(exc, 'errno', None) == 13:
                 self.skipTest('multiprocessing semaphores unavailable in environment')

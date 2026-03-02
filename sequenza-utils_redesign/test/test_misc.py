@@ -1,5 +1,4 @@
 import unittest
-import argparse
 import os
 from sequenza import misc
 import sequenza
@@ -24,24 +23,14 @@ class TestMiscs(unittest.TestCase):
         self.assertEqual(
             int(misc.countN(seq, 'C') + misc.countN(seq, 'G')), 66)
 
-    def setUp(self):
-        self.parser = argparse.ArgumentParser(prog='sqz', description='Test')
-        self.subparsers = self.parser.add_subparsers(dest='modules')
-
     def test_package_modules(self):
         mods = misc.package_modules(sequenza)
         self.assertEqual(type(mods), set)
         self.assertTrue('sequenza.mpile2seqz_binning' in mods)
-        self.assertTrue('sequenza.gc_wiggle' in mods)
+        self.assertTrue('sequenza.main' in mods)
+        self.assertFalse('sequenza.gc_wiggle' in mods)
         self.assertFalse('sequenza.mpile2seqz' in mods)
         self.assertFalse('sequenza.seqz_binning' in mods)
-
-    def test_get_modules(self):
-        mods = misc.get_modules(sequenza, self.subparsers, {})
-        self.assertEqual(hasattr(mods['mpile2seqz_binning'], '__call__'), True)
-        self.assertEqual(hasattr(mods['gc_wiggle'], '__call__'), True)
-        self.assertFalse('mpile2seqz' in mods)
-        self.assertFalse('seqz_binning' in mods)
 
 if __name__ == '__main__':
     unittest.main()

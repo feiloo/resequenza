@@ -57,7 +57,7 @@ setup(
                  ],
     test_suite='test',
     entry_points={
-        'console_scripts': ['sequenza-utils = sequenza.commands:main']
+        'console_scripts': ['sequenza-utils = sequenza.main:main']
     },
     install_requires=install_requires,
     classifiers=list(list_lines(classifier_text)),

@@ -37,17 +37,7 @@ def enforce_chr_naming_convention(chroms, label):
         % (label, ', '.join(nochr)))
 
 
-def add_parser(subparsers, module_name):
-    if module_name in subparsers.choices:
-        return subparsers.choices[module_name]
-    return subparsers.add_parser(
-        module_name, add_help=False,
-        help=('Process paired indexed pileups and emit one binned seqz file '
-              'per chromosome directly, without writing intermediate raw '
-              'seqz files.'))
-
-
-def mpile2seqz_binning_args(parser, argv):
+def add_mpile2seqz_binning_args(parser):
     parser_input = parser.add_argument_group(
         title='Input/Output',
         description='Input and output files.')
@@ -133,12 +123,17 @@ def mpile2seqz_binning_args(parser, argv):
         help=('Window size used for GC wiggle generation from reference '
               'FASTA. Default 50.'))
 
+    return parser
+
+
+def mpile2seqz_binning_args(parser, argv):
+    add_mpile2seqz_binning_args(parser)
     return parser.parse_args(argv)
 
 
-def mpile2seqz_binning(subparsers, module_name, argv, log):
-    log.log.info('Start %s', module_name)
-    args = mpile2seqz_binning_args(add_parser(subparsers, module_name), argv)
+def run_mpile2seqz_binning(args, log=None):
+    if log is not None:
+        log.log.info('Start mpile2seqz_binning')
     if args.out == '-':
         raise Exception(
             'mpile2seqz_binning requires --output prefix; STDOUT is not '
@@ -152,9 +147,10 @@ def mpile2seqz_binning(subparsers, module_name, argv, log):
         write_parallel_binned_seqz(args, regions)
     else:
         if args.nproc > 1 and len(regions) < 2:
-            log.log.info(
-                'Parallel worker count set to %s but <2 regions were '
-                'available; running in serial mode.', args.nproc)
+            if log is not None:
+                log.log.info(
+                    'Parallel worker count set to %s but <2 regions were '
+                    'available; running in serial mode.', args.nproc)
         write_serial_binned_seqz(args, regions)
 
 

@@ -249,7 +249,7 @@ mkdir -p "$outdir" "$outdir/seqz" "$outdir/results"
 
 # redesign sources
 check_file "${sequenza_src}/DESCRIPTION"
-if [[ ! -f "${sequenza_utils_src}/sequenza/commands.py" ]]; then
+if [[ ! -f "${sequenza_utils_src}/sequenza/main.py" ]]; then
   echo "Error: redesign sequenza-utils source not found at ${sequenza_utils_src}" >&2
   exit 1
 fi
@@ -257,7 +257,7 @@ check_cmd python3
 
 run_sequtils() {
   PYTHONPATH="${sequenza_utils_src}${PYTHONPATH:+:${PYTHONPATH}}" \
-    python3 -m sequenza.commands "$@"
+    python3 -m sequenza.main "$@"
 }
 
 ensure_sequtils_c_extension() {
@@ -460,7 +460,7 @@ if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
   run_rc=0
 
   set +e
-  run_sequtils mpile2seqz_binning \
+  run_sequtils \
     -n "$normal_pileup" \
     -t "$tumor_pileup" \
     --reference "$reference" \
@@ -476,7 +476,7 @@ if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
     grep -Eq "PermissionError: \[Errno 13\] Permission denied|_multiprocessing\\.SemLock" "$merged_log"; then
     echo "[WARN] mpile2seqz_binning --parallel=${threads} unavailable; retrying with --parallel 1"
     set +e
-    run_sequtils mpile2seqz_binning \
+    run_sequtils \
       -n "$normal_pileup" \
       -t "$tumor_pileup" \
       --reference "$reference" \
