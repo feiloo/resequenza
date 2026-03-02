@@ -1,11 +1,19 @@
 import unittest
 import sys
 import os
+import glob
 import sequenza.commands
 from test import ensure_test_data_cache, file_required_for_tests
 
 
 class TestCommands(unittest.TestCase):
+
+    @staticmethod
+    def _seqz_part(prefix, chromosome):
+        chr_name = str(chromosome)
+        if not chr_name.startswith('chr'):
+            chr_name = 'chr%s' % chr_name
+        return '%s_%s' % (prefix, chr_name)
 
     def setUp(self):
         ensure_test_data_cache()
@@ -34,6 +42,11 @@ class TestCommands(unittest.TestCase):
                     os.remove(out_file + suffix)
                 except FileNotFoundError:
                     pass
+            for part_file in glob.glob(out_file + '_chr*'):
+                try:
+                    os.remove(part_file)
+                except FileNotFoundError:
+                    pass
 
         required = [self.mpn, self.mpt, self.ref_fasta, self.pregc50]
         missing = [p for p in required if not os.path.isfile(p)]
@@ -46,7 +59,8 @@ class TestCommands(unittest.TestCase):
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '--parallel', '1', '-o', self.seqz_pipe_bin200]
         sequenza.commands.main()
-        self.assertEqual(os.path.isfile(self.seqz_pipe_bin200), True)
+        self.assertEqual(os.path.isfile(
+            self._seqz_part(self.seqz_pipe_bin200, '12')), True)
 
     def test_pileup_seqz_region(self):
         # Primary redesign workflow: combined in-memory conversion + binning.
@@ -54,7 +68,8 @@ class TestCommands(unittest.TestCase):
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '50', '--parallel', '1', '-C', '12', '-o', self.seqz_pipe_bin_part12]
         sequenza.commands.main()
-        self.assertEqual(os.path.isfile(self.seqz_pipe_bin_part12), True)
+        self.assertEqual(os.path.isfile(
+            self._seqz_part(self.seqz_pipe_bin_part12, '12')), True)
 
     def test_seqz_binning(self):
         # Use the combined command instead of two-step preprocessing.
@@ -62,13 +77,14 @@ class TestCommands(unittest.TestCase):
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '50', '--parallel', '1', '-o', self.seqz_pipe_bin50]
         sequenza.commands.main()
-        self.assertEqual(os.path.isfile(self.seqz_pipe_bin50), True)
+        self.assertEqual(os.path.isfile(
+            self._seqz_part(self.seqz_pipe_bin50, '12')), True)
 
     def test_mpile2seqz_binning(self):
         # Reference two-step pipeline output.
         sys.argv = ['commands', 'mpile2seqz',
                     '-gc', self.pregc50, '-t', self.mpt, '-n', self.mpn,
-                    '-o', self.seqz_raw]
+                    '-C', '12', '-o', self.seqz_raw]
         sequenza.commands.main()
         sys.argv = ['commands', 'seqz_binning', '-w', '200',
                     '-s', self.seqz_raw, '-o', self.seqz_ref_bin200]
@@ -77,12 +93,14 @@ class TestCommands(unittest.TestCase):
         # New in-memory pipeline output.
         sys.argv = ['commands', 'mpile2seqz_binning',
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
-                    '-w', '200', '--parallel', '1', '-o', self.seqz_pipe_bin200]
+                    '-w', '200', '--parallel', '1', '-C', '12',
+                    '-o', self.seqz_pipe_bin200]
         sequenza.commands.main()
 
-        self.assertEqual(os.path.isfile(self.seqz_pipe_bin200), True)
+        part_file = self._seqz_part(self.seqz_pipe_bin200, '12')
+        self.assertEqual(os.path.isfile(part_file), True)
         with open(self.seqz_ref_bin200, 'rt') as left, \
-                open(self.seqz_pipe_bin200, 'rt') as right:
+                open(part_file, 'rt') as right:
             self.assertEqual(left.read(), right.read())
 
     def test_mpile2seqz_binning_parallel(self):
@@ -105,11 +123,13 @@ class TestCommands(unittest.TestCase):
                 self.skipTest('multiprocessing semaphores unavailable in environment')
             raise
 
-        self.assertEqual(os.path.isfile(self.seqz_pipe_bin200_parallel), True)
-
-        with open(self.seqz_pipe_bin200, 'rt') as left, \
-                open(self.seqz_pipe_bin200_parallel, 'rt') as right:
-            self.assertEqual(left.read(), right.read())
+        for region in regions:
+            left_part = self._seqz_part(self.seqz_pipe_bin200, region)
+            right_part = self._seqz_part(self.seqz_pipe_bin200_parallel, region)
+            self.assertEqual(os.path.isfile(left_part), True)
+            self.assertEqual(os.path.isfile(right_part), True)
+            with open(left_part, 'rt') as left, open(right_part, 'rt') as right:
+                self.assertEqual(left.read(), right.read())
 
     def tearDown(self):
         sys.argv = self.argv

@@ -1,5 +1,50 @@
+gc.chunk.stats <- function(x, verbose = FALSE) {
+    u_chr <- unique(x[, 1])
+    n_chr <- table(x[, 1])
+    gc1 <- lapply(split(x[, 2], x[, 4]), table)
+    gc2 <- lapply(split(x[, 3], x[, 4]), table)
+    if (verbose){
+        message(".", appendLF = FALSE)
+    }
+    list(unique = u_chr, lines = n_chr, gc_nor = gc1, gc_tum = gc2)
+}
+
+gc.sample.stats.partition <- function(file, col_types, verbose = TRUE) {
+    part_files <- seqz.partition.files(file, strict = TRUE)
+    rows <- vector(mode = "list", length = length(part_files))
+
+    if (verbose){
+        message("Collecting GC information ", appendLF = FALSE)
+    }
+    idx <- 1
+    for (chr_name in names(part_files)) {
+        x <- read_tsv(file = part_files[[chr_name]], col_types = col_types,
+            col_names = FALSE, skip = 1, n_max = Inf, progress = FALSE)
+        rows[[idx]] <- gc.chunk.stats(x, verbose = verbose)
+        idx <- idx + 1
+    }
+    if (verbose){
+        message(" done\n")
+    }
+
+    res <- do.call(rbind, lapply(rows, FUN = function(row_i) {
+        data.frame(
+            unique = I(list(row_i$unique)),
+            lines = I(list(row_i$lines)),
+            gc_nor = I(list(row_i$gc_nor)),
+            gc_tum = I(list(row_i$gc_tum)),
+            stringsAsFactors = FALSE
+        )
+    }))
+    unfold_gc(res, stats = TRUE)
+}
+
 gc.sample.stats <- function(file, col_types = "c--dd----d----",
     buffer = 33554432, parallel = 2L, verbose = TRUE) {
+    if (is.seqz.partition.prefix(file)) {
+        return(gc.sample.stats.partition(
+            file = file, col_types = col_types, verbose = verbose))
+    }
 
     con <- gzfile(file, "rb")
 
@@ -9,20 +54,19 @@ gc.sample.stats <- function(file, col_types = "c--dd----d----",
         x <- read_tsv(file = paste(mstrsplit(x), collapse = "\n"),
             col_types = col_types, col_names = FALSE,
             skip = 0, n_max = Inf, progress = FALSE)
-        u_chr <- unique(x[, 1])
-        n_chr <- table(x[, 1])
-        gc1 <- lapply(split(x[, 2], x[, 4]), table)
-        gc2 <- lapply(split(x[, 3], x[, 4]), table)
-        if (verbose){
-            message(".", appendLF = FALSE)
-        }
-        list(unique = u_chr, lines = n_chr, gc_nor = gc1, gc_tum = gc2)
+        gc.chunk.stats(x, verbose = verbose)
     }
     if (verbose){
         message("Collecting GC information ", appendLF = FALSE)
     }
-    res <- chunk.apply(input = con, FUN = parse_chunck, col_types = col_types,
-        CH.MAX.SIZE = buffer, parallel = parallel)
+    chunk_apply_args <- list(
+        input = con, FUN = parse_chunck, col_types = col_types,
+        CH.MAX.SIZE = buffer)
+    # Newer iotools versions may drop/rename `parallel`; only pass when supported.
+    if ("parallel" %in% names(formals(chunk.apply))) {
+        chunk_apply_args$parallel <- parallel
+    }
+    res <- do.call(chunk.apply, chunk_apply_args)
     close(con)
     if (verbose){
         message(" done\n")

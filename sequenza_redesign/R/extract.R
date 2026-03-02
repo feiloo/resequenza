@@ -41,6 +41,7 @@ sequenza.extract <- function(file, window = 1e6, overlap = 1,
     if (is.null(dim(breaks))) {
         breaks <- NULL
     }
+    partitioned.input <- is.seqz.partition.prefix(file)
     chr.vect <- as.character(gc.stats$file.metrics$chr)
     if (is.null(chromosome.list)) {
         chromosome.list <- chr.vect
@@ -51,13 +52,17 @@ sequenza.extract <- function(file, window = 1e6, overlap = 1,
         if (verbose) {
             message("Processing ", chr, ":", appendLF = TRUE)
         }
-        tbi <- file.exists(paste0(file, ".tbi"))
-        if (tbi) {
-            seqz.data   <- read.seqz(file, chr_name = chr)
+        if (partitioned.input) {
+            seqz.data <- read.seqz(file, chr_name = chr)
         } else {
-            file.lines <- gc.stats$file.metrics[which(chr.vect == chr), ]
-            seqz.data   <- read.seqz(file, n_lines = c(file.lines$start,
-                file.lines$end))
+            tbi <- file.exists(paste0(file, ".tbi"))
+            if (tbi) {
+                seqz.data   <- read.seqz(file, chr_name = chr)
+            } else {
+                file.lines <- gc.stats$file.metrics[which(chr.vect == chr), ]
+                seqz.data   <- read.seqz(file, n_lines = c(file.lines$start,
+                    file.lines$end))
+            }
         }
 
         norm_tumor_depth <- seqz.data$depth.tumor /

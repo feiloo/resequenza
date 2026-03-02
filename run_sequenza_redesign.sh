@@ -8,7 +8,8 @@ Usage:
 
 Run the redesigned pileup-first Sequenza pipeline:
 1) consume indexed tumor/normal pileups
-2) build binned seqz via sequenza-utils mpile2seqz_binning (default)
+2) build chromosome-partitioned binned seqz via sequenza-utils
+   mpile2seqz_binning (default; outputs <prefix>_chrXX)
 3) run sequenza (R)
 
 Required:
@@ -71,7 +72,6 @@ gc_wig=""
 sequenza_src="${script_dir}/sequenza_redesign"
 sequenza_utils_src="${script_dir}/sequenza-utils_redesign"
 r_lib="${script_dir}/ephemeral_build_testdata/r_libs/run_sequenza_redesign"
-iotools_pin="0.3-2"
 memory_max="100G"
 memory_swap_max="0"
 enable_systemd_limit=1
@@ -147,6 +147,51 @@ check_cmd() {
 has_index() {
   local f="$1"
   [[ -f "${f}.tbi" || -f "${f}.csi" ]]
+}
+
+canonical_seqz_partition_chromosomes() {
+  for chr in {1..22} X Y; do
+    printf 'chr%s\n' "$chr"
+  done
+}
+
+seqz_partition_file() {
+  local prefix="$1"
+  local chromosome="$2"
+  printf '%s_%s\n' "$prefix" "$chromosome"
+}
+
+list_missing_seqz_partitions() {
+  local prefix="$1"
+  local chr
+  local part
+  for chr in $(canonical_seqz_partition_chromosomes); do
+    part="$(seqz_partition_file "$prefix" "$chr")"
+    if [[ ! -s "$part" ]]; then
+      printf '%s\n' "$chr"
+    fi
+  done
+}
+
+have_all_seqz_partitions() {
+  local prefix="$1"
+  local missing
+  missing="$(list_missing_seqz_partitions "$prefix" | wc -l | awk '{print $1}')"
+  [[ "$missing" -eq 0 ]]
+}
+
+assert_all_seqz_partitions() {
+  local prefix="$1"
+  local label="$2"
+  local missing_list
+  if have_all_seqz_partitions "$prefix"; then
+    return 0
+  fi
+  missing_list="$(list_missing_seqz_partitions "$prefix" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+  echo "Error: missing ${label} partition files for prefix: $prefix" >&2
+  echo "Error: missing chromosomes: ${missing_list}" >&2
+  echo "Error: expected files with pattern: <prefix>_chrXX (chr1..chr22,chrX,chrY)" >&2
+  exit 1
 }
 
 detect_pileup_chromosomes() {
@@ -412,17 +457,13 @@ PY
   fi
 }
 
-ensure_sequenza_iotools_pin() {
+ensure_sequenza_iotools_latest() {
   local lib_dir="$1"
-  local pinned_version="$2"
 
   R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
-    Rscript --vanilla - "$lib_dir" "$pinned_version" <<'RS'
+    Rscript --vanilla - "$lib_dir" <<'RS'
 args <- commandArgs(trailingOnly = TRUE)
 lib_dir <- args[[1]]
-pinned_version <- ifelse(length(args) >= 2, args[[2]], "0.3-2")
-
-normalize_version <- function(v) gsub("-", ".", v, fixed = TRUE)
 
 iotools_version_in_lib <- function() {
   ip <- tryCatch(installed.packages(lib.loc = lib_dir), error = function(e) NULL)
@@ -432,51 +473,73 @@ iotools_version_in_lib <- function() {
   as.character(ip["iotools", "Version"])
 }
 
-iotools_is_pinned_ok <- function() {
-  cur <- iotools_version_in_lib()
-  if (!nzchar(cur)) {
-    return(FALSE)
+is_iotools_available_anywhere <- function() {
+  suppressWarnings(requireNamespace("iotools", quietly = TRUE))
+}
+
+iotools_version_anywhere <- function() {
+  if (!is_iotools_available_anywhere()) {
+    return("")
   }
-  identical(normalize_version(cur), normalize_version(pinned_version))
+  as.character(utils::packageVersion("iotools"))
 }
 
-if (iotools_is_pinned_ok()) {
-  cat("[INFO] redesign iotools pin already satisfied:", iotools_version_in_lib(), "\n")
-  quit(status = 0)
+current <- iotools_version_in_lib()
+if (nzchar(current)) {
+  cat("[INFO] redesign iotools currently installed:", current, "\n")
+} else {
+  cat("[INFO] redesign iotools not installed in lib; installing latest from CRAN.\n")
 }
 
-cat("[INFO] Pinning redesign dependency iotools to", pinned_version, "for sequenza 3.0.0 compatibility\n")
-urls <- c(
-  sprintf("https://cran.r-project.org/src/contrib/Archive/iotools/iotools_%s.tar.gz", pinned_version),
-  sprintf("https://cloud.r-project.org/src/contrib/Archive/iotools/iotools_%s.tar.gz", pinned_version)
+repos <- getOption("repos")
+if (is.null(repos) || !("CRAN" %in% names(repos)) ||
+    identical(repos["CRAN"], "@CRAN@") || !nzchar(repos["CRAN"])) {
+  repos["CRAN"] <- "https://cloud.r-project.org"
+}
+options(repos = repos)
+
+ok <- TRUE
+tryCatch(
+  install.packages("iotools", lib = lib_dir, dependencies = TRUE),
+  error = function(e) {
+    cat("[WARN] Failed to install/update iotools from CRAN:", conditionMessage(e), "\n")
+    ok <<- FALSE
+  }
 )
 
-ok <- FALSE
-for (u in urls) {
-  attempt_ok <- TRUE
-  tryCatch(
-    install.packages(u, repos = NULL, type = "source", lib = lib_dir),
-    error = function(e) attempt_ok <<- FALSE
-  )
-  if (attempt_ok && iotools_is_pinned_ok()) {
-    ok <- TRUE
-    break
-  }
-}
+updated <- iotools_version_in_lib()
+updated_any <- iotools_version_anywhere()
 
-if (!ok) {
-  cat("[ERROR] Failed to install pinned iotools", pinned_version, "for redesign sequenza.\n")
+if (!nzchar(updated_any)) {
+  cat("[ERROR] iotools is not available after update attempt.\n")
   quit(status = 1)
 }
 
-cat("[INFO] Installed pinned redesign iotools:", iotools_version_in_lib(), "\n")
+if (!nzchar(updated)) {
+  cat("[WARN] iotools not installed in redesign lib; using available iotools from .libPaths().\n")
+}
+
+if (ok && nzchar(current) && nzchar(updated) && !identical(current, updated)) {
+  cat("[INFO] Updated redesign iotools in lib:", current, "->", updated, "\n")
+} else if (ok && !nzchar(current)) {
+  if (nzchar(updated)) {
+    cat("[INFO] Installed redesign iotools in lib:", updated, "\n")
+  } else {
+    cat("[INFO] Using available redesign iotools version:", updated_any, "\n")
+  }
+} else if (ok && nzchar(updated)) {
+  cat("[INFO] Using redesign iotools version in lib:", updated, "\n")
+} else {
+  cat("[INFO] Using available redesign iotools version:", updated_any, "\n")
+}
+
 RS
 }
 
 # Ensure R + sequenza package
 check_cmd Rscript
 ensure_sequtils_c_extension "$sequenza_utils_src" "redesign sequenza-utils"
-ensure_sequenza_iotools_pin "$r_lib" "$iotools_pin"
+ensure_sequenza_iotools_latest "$r_lib"
 
 sequenza_src_abs="$(cd "$sequenza_src" && pwd)"
 sequenza_marker="${r_lib}/.sequenza_source_path"
@@ -484,6 +547,8 @@ need_install=0
 if ! Rscript -e "quit(status = ifelse(requireNamespace('sequenza', quietly = TRUE), 0, 1))"; then
   need_install=1
 elif [[ ! -f "$sequenza_marker" ]] || [[ "$(cat "$sequenza_marker")" != "$sequenza_src_abs" ]]; then
+  need_install=1
+elif find "$sequenza_src" -type f \( -name '*.R' -o -name 'DESCRIPTION' -o -name 'NAMESPACE' \) -newer "$sequenza_marker" | grep -q .; then
   need_install=1
 fi
 
@@ -506,13 +571,15 @@ fi
 
 # sequenza-utils preprocessing
 raw_seqz="$outdir/seqz/${sample_id}.seqz.gz"
-binned_seqz="$outdir/seqz/${sample_id}.small.seqz.gz"
+binned_seqz_gz="$outdir/seqz/${sample_id}.small.seqz.gz"
+binned_seqz_prefix="$outdir/seqz/${sample_id}.small.seqz"
 binned_created=0
+r_seqz_input=""
 
 if [[ "$preprocess_mode" == "merged" ]]; then
-  if [[ ! -s "$binned_seqz" ]]; then
+  if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
     echo "[INFO] Running sequenza-utils mpile2seqz_binning (merged mode)"
-    merged_log="${binned_seqz}.mpile2seqz_binning.log"
+    merged_log="${binned_seqz_prefix}.mpile2seqz_binning.log"
     run_rc=0
 
     set +e
@@ -523,7 +590,7 @@ if [[ "$preprocess_mode" == "merged" ]]; then
       --parallel "$threads" \
       -w "$bin_width" \
       --gc-window "$bin_width" \
-      -o "$binned_seqz" >"$merged_log" 2>&1
+      -o "$binned_seqz_prefix" >"$merged_log" 2>&1
     run_rc=$?
     set -e
 
@@ -538,7 +605,7 @@ if [[ "$preprocess_mode" == "merged" ]]; then
         --parallel 1 \
         -w "$bin_width" \
         --gc-window "$bin_width" \
-        -o "$binned_seqz" >>"$merged_log" 2>&1
+        -o "$binned_seqz_prefix" >>"$merged_log" 2>&1
       run_rc=$?
       set -e
     fi
@@ -548,11 +615,13 @@ if [[ "$preprocess_mode" == "merged" ]]; then
       tail -n 40 "$merged_log" >&2 || true
       exit "$run_rc"
     fi
+    assert_all_seqz_partitions "$binned_seqz_prefix" "binned seqz"
     rm -f "$merged_log"
     binned_created=1
   else
-    echo "[INFO] Reusing cached binned seqz: $binned_seqz"
+    echo "[INFO] Reusing cached binned seqz partitions: ${binned_seqz_prefix}_chrXX"
   fi
+  r_seqz_input="$binned_seqz_prefix"
 else
   if [[ ! -s "$raw_seqz" ]]; then
     if [[ "$threads" -gt 1 ]]; then
@@ -622,40 +691,42 @@ else
     echo "[INFO] Reusing cached raw seqz: $raw_seqz"
   fi
 
-  if [[ ! -s "$binned_seqz" ]]; then
+  if [[ ! -s "$binned_seqz_gz" ]]; then
     echo "[INFO] Running sequenza-utils seqz_binning"
-    run_sequtils seqz_binning --seqz "$raw_seqz" -w "$bin_width" -o "$binned_seqz"
+    run_sequtils seqz_binning --seqz "$raw_seqz" -w "$bin_width" -o "$binned_seqz_gz"
     binned_created=1
   else
-    echo "[INFO] Reusing cached binned seqz: $binned_seqz"
+    echo "[INFO] Reusing cached binned seqz: $binned_seqz_gz"
   fi
-fi
 
-# seqz_binning creates tabix index for .gz outputs, but sequenza 3.0.0 can
-# crash via seqminer when binned seqz has an index. Remove only if generated
-# in this run; otherwise fail fast on stale cached indexes.
-if [[ "$binned_created" -eq 1 ]]; then
-  rm -f "${binned_seqz}.tbi" "${binned_seqz}.csi"
-elif [[ -f "${binned_seqz}.tbi" || -f "${binned_seqz}.csi" ]]; then
-  echo "Error: found cached binned seqz index: ${binned_seqz}.tbi/.csi" >&2
-  echo "Error: remove binned seqz indexes or wipe caches before running:" >&2
-  echo "  rm -f '${binned_seqz}.tbi' '${binned_seqz}.csi'" >&2
-  echo "  bash test_redesign_equal.sh --wipe-caches" >&2
-  exit 1
-fi
+  # seqz_binning creates tabix index for .gz outputs, but sequenza 3.0.0 can
+  # crash via seqminer when binned seqz has an index. Remove only if generated
+  # in this run; otherwise fail fast on stale cached indexes.
+  if [[ "$binned_created" -eq 1 ]]; then
+    rm -f "${binned_seqz_gz}.tbi" "${binned_seqz_gz}.csi"
+  elif [[ -f "${binned_seqz_gz}.tbi" || -f "${binned_seqz_gz}.csi" ]]; then
+    echo "Error: found cached binned seqz index: ${binned_seqz_gz}.tbi/.csi" >&2
+    echo "Error: remove binned seqz indexes or wipe caches before running:" >&2
+    echo "  rm -f '${binned_seqz_gz}.tbi' '${binned_seqz_gz}.csi'" >&2
+    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+    exit 1
+  fi
 
-# sequenza 3.0.0 can fail on readr/vroom when reading gzipped binned seqz
-# with large skip offsets. Use a plain-text binned seqz for the R stage.
-r_seqz_input="$binned_seqz"
-if [[ "$binned_seqz" == *.gz ]]; then
-  plain_binned_seqz="${binned_seqz%.gz}"
-  if [[ ! -s "$plain_binned_seqz" || "$binned_seqz" -nt "$plain_binned_seqz" ]]; then
-    echo "[INFO] Preparing plain-text binned seqz for R: $plain_binned_seqz"
-    gzip -dc "$binned_seqz" > "$plain_binned_seqz"
+  # sequenza 3.0.0 can fail on readr/vroom when reading gzipped binned seqz
+  # with large skip offsets. Use a plain-text binned seqz for the R stage.
+  r_seqz_input="$binned_seqz_gz"
+  if [[ "$binned_seqz_gz" == *.gz ]]; then
+    plain_binned_seqz="${binned_seqz_gz%.gz}"
+    if [[ ! -s "$plain_binned_seqz" || "$binned_seqz_gz" -nt "$plain_binned_seqz" ]]; then
+      echo "[INFO] Preparing plain-text binned seqz for R: $plain_binned_seqz"
+      gzip -dc "$binned_seqz_gz" > "$plain_binned_seqz"
+    else
+      echo "[INFO] Reusing plain-text binned seqz for R: $plain_binned_seqz"
+    fi
+    r_seqz_input="$plain_binned_seqz"
   else
-    echo "[INFO] Reusing plain-text binned seqz for R: $plain_binned_seqz"
+    r_seqz_input="$binned_seqz_gz"
   fi
-  r_seqz_input="$plain_binned_seqz"
 fi
 
 # sequenza analysis in R

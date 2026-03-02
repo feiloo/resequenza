@@ -164,6 +164,7 @@ wipe_run_cache() {
   rm -f "$gc_file"
   rm -f "${outdir}/seqz/${sid}.seqz.gz" "${outdir}/seqz/${sid}.seqz.gz.tbi" "${outdir}/seqz/${sid}.seqz.gz.csi"
   rm -f "${outdir}/seqz/${sid}.small.seqz.gz" "${outdir}/seqz/${sid}.small.seqz.gz.tbi" "${outdir}/seqz/${sid}.small.seqz.gz.csi"
+  rm -f "${outdir}/seqz/${sid}.small.seqz"_chr*
   rm -f "${outdir}/seqz/${sid}.parallel"*.seqz.gz "${outdir}/seqz/${sid}.parallel"*.seqz.gz.tbi "${outdir}/seqz/${sid}.parallel"*.seqz.gz.csi
   rm -f "${outdir}/results/${sid}_"*
 }
@@ -736,6 +737,8 @@ ensure_sequenza_in_lib() {
     need_install=1
   elif [[ ! -f "$marker" ]] || [[ "$(cat "$marker")" != "$src_abs" ]]; then
     need_install=1
+  elif find "$src_dir" -type f \( -name '*.R' -o -name 'DESCRIPTION' -o -name 'NAMESPACE' \) -newer "$marker" | grep -q .; then
+    need_install=1
   fi
 
   if [[ "$need_install" -eq 1 ]]; then
@@ -873,6 +876,49 @@ assert_seqz_scope_ok() {
   fi
 }
 
+canonical_seqz_partition_chromosomes() {
+  for chr in {1..22} X Y; do
+    printf 'chr%s\n' "$chr"
+  done
+}
+
+list_missing_seqz_partitions() {
+  local prefix="$1"
+  local chr
+  local f
+  for chr in $(canonical_seqz_partition_chromosomes); do
+    f="${prefix}_${chr}"
+    if [[ ! -s "$f" ]]; then
+      printf '%s\n' "$chr"
+    fi
+  done
+}
+
+assert_seqz_partition_scope_ok() {
+  local prefix="$1"
+  local label="$2"
+  local present=()
+  local missing=()
+  local chr
+
+  for chr in $(canonical_seqz_partition_chromosomes); do
+    if [[ -s "${prefix}_${chr}" ]]; then
+      present+=("$chr")
+    else
+      missing+=("$chr")
+    fi
+  done
+
+  echo "[INFO] ${label} partition chromosome count: ${#present[@]} (${present[*]})"
+  if [[ "${#missing[@]}" -gt 0 ]]; then
+    echo "Error: missing partitioned seqz files for ${label}: ${missing[*]}" >&2
+    echo "Error: expected pattern: ${prefix}_chrXX" >&2
+    echo "Error: rerun with cache wipe:" >&2
+    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+    exit 1
+  fi
+}
+
 list_gc_wig_canonical_chroms() {
   local gc_file="$1"
   gzip -dc "$gc_file" \
@@ -1000,7 +1046,7 @@ if [[ -s "${new_outdir}/seqz/${sample_id}.seqz.gz" ]]; then
 else
   echo "[INFO] Redesign raw seqz not present (merged preprocessing default); skipping raw seqz scope check"
 fi
-assert_seqz_scope_ok "${new_outdir}/seqz/${sample_id}.small.seqz.gz" "redesign binned seqz"
+assert_seqz_partition_scope_ok "${new_outdir}/seqz/${sample_id}.small.seqz" "redesign binned seqz partitions"
 
 old_results="${old_outdir}/results"
 new_results="${new_outdir}/results"

@@ -308,6 +308,13 @@ ensure_sequtils_c_extension() {
   local label="$2"
   local src_parsers="${sequtils_root}/sequenza/src/parsers.c"
   local src_pileup="${sequtils_root}/sequenza/src/pileup.c"
+  local disable_marker="${sequtils_root}/sequenza/.c_pileup_disabled"
+  local ext_path=""
+
+  if [[ -f "$disable_marker" ]]; then
+    echo "[WARN] ${label}: c_pileup previously marked unstable; using Python parser fallback."
+    return 0
+  fi
 
   if [[ ! -f "$src_parsers" || ! -f "$src_pileup" ]]; then
     echo "[WARN] ${label}: c_pileup sources not found; using Python parser fallback."
@@ -320,11 +327,9 @@ raise SystemExit(0 if importlib.util.find_spec("sequenza.c_pileup") else 1)
 PY
   then
     echo "[INFO] ${label}: c_pileup extension already available."
-    return 0
-  fi
-
-  echo "[INFO] Building ${label} c_pileup extension in-place"
-  if ! python3 - "$sequtils_root" <<'PY'
+  else
+    echo "[INFO] Building ${label} c_pileup extension in-place"
+    if ! python3 - "$sequtils_root" <<'PY'
 import os
 import pathlib
 import shlex
@@ -372,20 +377,54 @@ if libs:
 subprocess.check_call(cmd)
 print(out_file)
 PY
-  then
-    echo "[WARN] ${label}: failed to build c_pileup; using Python parser fallback."
-    return 0
-  fi
+    then
+      echo "[WARN] ${label}: failed to build c_pileup; using Python parser fallback."
+      return 0
+    fi
 
-  if PYTHONPATH="${sequtils_root}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY' >/dev/null 2>&1
+    if PYTHONPATH="${sequtils_root}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY' >/dev/null 2>&1
 import importlib.util
 raise SystemExit(0 if importlib.util.find_spec("sequenza.c_pileup") else 1)
 PY
-  then
-    echo "[INFO] ${label}: c_pileup extension build complete."
-  else
-    echo "[WARN] ${label}: c_pileup build did not pass import check; using Python parser fallback."
+    then
+      echo "[INFO] ${label}: c_pileup extension build complete."
+    else
+      echo "[WARN] ${label}: c_pileup build did not pass import check; using Python parser fallback."
+      return 0
+    fi
   fi
+
+  # Runtime smoke check to catch ABI/runtime crashes (e.g. segfault in acgt).
+  if PYTHONPATH="${sequtils_root}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY' >/dev/null 2>&1
+from sequenza import c_pileup
+
+normal = ('T\t29\t,C.C,c,C,c,,,c,cCccC,c,,c,c,,\tBB/'
+          '<FFFBFFFFFFBFFFF/7/7FBFFFF')
+tumor = ('T\t46\tc$ccc,cCcc.cc,cGcC.Ccc,c,C.CC,.CcC.ccc,Cc,ccccg'
+         '\t/FFFFFgBF/FF/F/F<//FF/FFk</BF/<F/BF/FFB/FBFF</')
+n = normal.split('\t')
+t = tumor.split('\t')
+c_pileup.acgt(pileup=n[2], quality=n[3], depth=int(n[1]), reference=n[0])
+c_pileup.acgt(pileup=t[2], quality=t[3], depth=int(t[1]), reference=t[0])
+PY
+  then
+    echo "[INFO] ${label}: c_pileup runtime smoke check passed."
+    return 0
+  fi
+
+  ext_path="$(PYTHONPATH="${sequtils_root}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY'
+import importlib.util
+spec = importlib.util.find_spec("sequenza.c_pileup")
+print(spec.origin if spec and spec.origin else "")
+PY
+)"
+  if [[ -n "$ext_path" && -f "$ext_path" ]]; then
+    mv -f "$ext_path" "${ext_path}.disabled"
+    echo "[WARN] ${label}: disabled unstable c_pileup extension: ${ext_path}"
+  fi
+  touch "$disable_marker"
+  echo "[WARN] ${label}: using Python parser fallback (remove ${disable_marker} to retry c_pileup)."
+  return 0
 }
 
 ensure_old_iotools_pin() {

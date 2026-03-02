@@ -1,9 +1,8 @@
 from contextlib import closing
 from concurrent.futures import (
     ThreadPoolExecutor,
-    FIRST_COMPLETED,
     ProcessPoolExecutor,
-    wait,
+    as_completed,
 )
 from types import SimpleNamespace
 import os
@@ -15,7 +14,7 @@ from sequenza.fasta import Fasta
 from sequenza.izip import zip_coordinates
 from sequenza.wig import Wiggle
 from sequenza.seqz import binned_seqz, do_seqz, seqz_header
-from sequenza.samtools import indexed_pileup, tabix_seqz
+from sequenza.samtools import indexed_pileup
 
 
 def add_parser(subparsers, module_name):
@@ -23,8 +22,9 @@ def add_parser(subparsers, module_name):
         return subparsers.choices[module_name]
     return subparsers.add_parser(
         module_name, add_help=False,
-        help=('Process paired indexed pileups and emit binned seqz directly, '
-              'without writing intermediate raw seqz files.'))
+        help=('Process paired indexed pileups and emit one binned seqz file '
+              'per chromosome directly, without writing intermediate raw '
+              'seqz files.'))
 
 
 def mpile2seqz_binning_args(parser, argv):
@@ -56,8 +56,8 @@ def mpile2seqz_binning_args(parser, argv):
               'track internally.'))
     parser_input.add_argument(
         '-o', '--output', dest='out', default='-',
-        help=('Name of the output file. To use gzip compression name the '
-              'file ending in .gz. Default STDOUT.'))
+        help=('Output prefix. This command writes one file per chromosome as '
+              '<prefix>_chrXX. Default STDOUT is not supported.'))
     parser_input.add_argument(
         '-n2', '--normal2', dest='normal2', type=str, default=None,
         help=('Optional pileup file used to compute depth.normal and '
@@ -112,13 +112,19 @@ def mpile2seqz_binning_args(parser, argv):
 def mpile2seqz_binning(subparsers, module_name, argv, log):
     log.log.info('Start %s', module_name)
     args = mpile2seqz_binning_args(add_parser(subparsers, module_name), argv)
+    if args.out == '-':
+        raise Exception(
+            'mpile2seqz_binning requires --output prefix; STDOUT is not '
+            'supported when emitting per-chromosome files.')
 
     if args.nproc > 1:
         args.gc = prepare_parallel_prerequisites(args)
-        regions = resolve_regions_for_parallel(args)
     else:
         args.gc = ensure_gc_wiggle(args)
-        regions = []
+    regions = resolve_regions_for_parallel(args)
+    if not regions:
+        raise Exception('No overlapping chromosomes found in input pileups.')
+    cleanup_partition_outputs(args.out)
 
     if args.nproc > 1 and len(regions) >= 2:
         write_parallel_binned_seqz(args, regions)
@@ -127,14 +133,7 @@ def mpile2seqz_binning(subparsers, module_name, argv, log):
             log.log.info(
                 'Parallel worker count set to %s but <2 regions were '
                 'available; running in serial mode.', args.nproc)
-        with xopen(args.out, 'wt', bgzip=True) as out:
-            binned = binned_seqz(iter_all_seqz_lines(args), args.window)
-            out.write(next(binned))
-            for line in binned:
-                out.write(line)
-
-    if args.out.endswith('.gz'):
-        tabix_seqz(args.out, args.tabix)
+        write_serial_binned_seqz(args, regions)
 
 
 def resolve_regions_for_parallel(args):
@@ -152,81 +151,87 @@ def resolve_regions_for_parallel(args):
 
 
 def write_parallel_binned_seqz(args, regions):
-    region_idx = 0
-    next_write = 0
-    wrote_header = False
-    pending_chunks = {}
-    futures = {}
-    worker_count = max(1, min(args.nproc, len(regions)))
-    tasks = [(
-        args.normal, args.tumor, args.gc, args.normal2, args.tabix,
-        args.n, args.qlimit, args.qformat, args.hom,
-        args.het, args.het_f, args.window, region)
-        for region in regions]
-    with xopen(args.out, 'wt', bgzip=True) as out:
-        # Cap process workers to requested parallelism / available regions.
-        with ProcessPoolExecutor(max_workers=worker_count) as pool:
-            while region_idx < len(tasks) or futures:
-                while region_idx < len(tasks) and len(futures) < worker_count:
-                    future = pool.submit(
-                        _mpile2seqz_binning_region_worker, tasks[region_idx])
-                    futures[future] = region_idx
-                    region_idx += 1
+    tasks = build_region_tasks(args, regions)
+    worker_count = max(1, min(args.nproc, len(tasks)))
+    with ProcessPoolExecutor(max_workers=worker_count) as pool:
+        futures = [pool.submit(_mpile2seqz_binning_region_worker, task)
+                   for task in tasks]
+        for future in as_completed(futures):
+            future.result()
 
-                done, _ = wait(
-                    list(futures.keys()), return_when=FIRST_COMPLETED)
-                for finished in done:
-                    idx = futures.pop(finished)
-                    pending_chunks[idx] = finished.result()
 
-                while next_write in pending_chunks:
-                    chunk = pending_chunks.pop(next_write)
-                    if not wrote_header:
-                        out.write(chunk)
-                        wrote_header = True
-                    else:
-                        out.write(drop_header(chunk))
-                    next_write += 1
+def write_serial_binned_seqz(args, regions):
+    tasks = build_region_tasks(args, regions)
+    for task in tasks:
+        _mpile2seqz_binning_region_worker(task)
+
+
+def normalize_chromosome_label(region):
+    region = str(region)
+    chromosome = region.split(':', 1)[0]
+    if chromosome.startswith('chr'):
+        suffix = chromosome[3:]
+    else:
+        suffix = chromosome
+    if suffix == '':
+        raise Exception('Invalid chromosome label: %s' % region)
+    return 'chr%s' % suffix
+
+
+def output_part_path(prefix, chromosome_label):
+    return '%s_%s' % (prefix, chromosome_label)
+
+
+def cleanup_partition_outputs(prefix):
+    out_dir = os.path.dirname(prefix) or '.'
+    base = os.path.basename(prefix) + '_chr'
+    if not os.path.isdir(out_dir):
+        return
+    for name in os.listdir(out_dir):
+        if not name.startswith(base):
+            continue
+        path = os.path.join(out_dir, name)
+        if os.path.isfile(path):
+            os.remove(path)
+
+
+def build_region_tasks(args, regions):
+    tasks = []
+    seen_labels = set()
+    for region in regions:
+        if ':' in str(region):
+            raise Exception(
+                'Coordinate regions are not supported by mpile2seqz_binning '
+                'output mode. Use whole chromosomes (e.g. chr1 or 1).')
+        chromosome_label = normalize_chromosome_label(region)
+        if chromosome_label in seen_labels:
+            raise Exception(
+                'Duplicate chromosome after normalization: %s' %
+                chromosome_label)
+        seen_labels.add(chromosome_label)
+        out_path = output_part_path(args.out, chromosome_label)
+        tasks.append((
+            args.normal, args.tumor, args.gc, args.normal2, args.tabix,
+            args.n, args.qlimit, args.qformat, args.hom,
+            args.het, args.het_f, args.window, region, out_path))
+    return tasks
 
 
 def _mpile2seqz_binning_region_worker(task):
     (normal, tumor, gc, normal2, tabix, depth_n, qlimit, qformat, hom,
-     het, het_f, window, region) = task
+     het, het_f, window, region, out_path) = task
     args = SimpleNamespace(
         normal=normal, tumor=tumor, gc=gc, normal2=normal2, tabix=tabix,
         n=depth_n, qlimit=qlimit, qformat=qformat, hom=hom, het=het,
         het_f=het_f)
-    out_lines = []
-    binned = binned_seqz(iter_raw_seqz_lines(args, [region]), window)
-    out_lines.append(next(binned))
-    for line in binned:
-        out_lines.append(line)
-    return ''.join(out_lines)
-
-
-def drop_header(text):
-    _, sep, rest = text.partition('\n')
-    if sep == '':
-        return ''
-    return rest
-
-
-def iter_all_seqz_lines(args):
-    regions = args.chr if args.chr else [None]
-    first = True
-
-    for region in regions:
-        selected_regions = [] if region is None else [region]
-        lines = iter_raw_seqz_lines(args, selected_regions)
-        if first:
-            for line in lines:
-                yield line
-            first = False
-        else:
-            # Skip repeated header when concatenating regions.
-            next(lines, None)
-            for line in lines:
-                yield line
+    out_dir = os.path.dirname(out_path)
+    if out_dir != '':
+        os.makedirs(out_dir, exist_ok=True)
+    with xopen(out_path, 'wt') as out:
+        binned = binned_seqz(iter_raw_seqz_lines(args, [region]), window)
+        for line in binned:
+            out.write(line)
+    return out_path
 
 
 def iter_raw_seqz_lines(args, regions):
