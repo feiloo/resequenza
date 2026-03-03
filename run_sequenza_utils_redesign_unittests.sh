@@ -13,7 +13,6 @@ Options:
   --testdata-cache DIR   Cache dir for generated unit-test fixtures
                          (default: ./ephemeral_build_testdata/sequenza_utils_redesign_testdata)
   --skip-fixtures        Do not try to generate mpileup/BAM test fixtures
-  --strict-c-extension   Fail if c_pileup is unstable (no Python fallback)
   -h, --help             Show this help
 USAGE
 }
@@ -22,7 +21,6 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 sequtils_dir="${script_dir}/sequenza-utils_redesign"
 testdata_cache="${script_dir}/ephemeral_build_testdata/sequenza_utils_redesign_testdata"
 skip_fixtures=0
-strict_c_extension=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -32,8 +30,6 @@ while [[ $# -gt 0 ]]; do
       testdata_cache="$2"; shift 2 ;;
     --skip-fixtures)
       skip_fixtures=1; shift ;;
-    --strict-c-extension)
-      strict_c_extension=1; shift ;;
     -h|--help)
       usage; exit 0 ;;
     *)
@@ -162,7 +158,6 @@ PY
 fi
 
 echo "[INFO] Validating c_pileup runtime stability"
-c_ext_ok=1
 if ! python3 - <<'PY'
 from sequenza import c_pileup
 
@@ -178,53 +173,18 @@ c_pileup.acgt(pileup=t[2], quality=t[3], depth=int(t[1]), reference=t[0])
 print("[INFO] c_pileup runtime smoke check passed.")
 PY
 then
-  c_ext_ok=0
-fi
-
-restore_c_ext() {
-  if [[ -n "${disabled_c_ext_path:-}" && -f "${disabled_c_ext_path}.disabled" ]]; then
-    mv -f "${disabled_c_ext_path}.disabled" "${disabled_c_ext_path}"
-  fi
-}
-trap restore_c_ext EXIT
-
-if [[ "$c_ext_ok" -eq 0 ]]; then
-  if [[ "$strict_c_extension" -eq 1 ]]; then
-    echo "Error: c_pileup runtime smoke check failed and --strict-c-extension is set." >&2
-    exit 1
-  fi
-
-  disabled_c_ext_path="$(python3 - <<'PY'
-import importlib.util
-spec = importlib.util.find_spec("sequenza.c_pileup")
-print(spec.origin if spec and spec.origin else "")
-PY
-)"
-  if [[ -n "$disabled_c_ext_path" && -f "$disabled_c_ext_path" ]]; then
-    mv -f "$disabled_c_ext_path" "${disabled_c_ext_path}.disabled"
-    echo "[WARN] c_pileup is unstable in this environment; running tests with Python fallback parser."
-  else
-    echo "[WARN] c_pileup smoke check failed and extension path could not be disabled; continuing."
-  fi
+  echo "Error: c_pileup runtime smoke check failed." >&2
+  exit 1
 fi
 
 echo "[INFO] Running sequenza-utils_redesign unit tests"
 (
   cd "$sequtils_dir"
-  if [[ "$c_ext_ok" -eq 1 ]]; then
-    python3 -m unittest \
-      test.test_commands \
-      test.test_fasta \
-      test.test_izip \
-      test.test_misc \
-      test.test_pileup \
-      test.test_seqz
-  else
-    python3 -m unittest \
-      test.test_commands \
-      test.test_fasta \
-      test.test_izip \
-      test.test_misc \
-      test.test_seqz
-  fi
+  python3 -m unittest \
+    test.test_commands \
+    test.test_fasta \
+    test.test_izip \
+    test.test_misc \
+    test.test_pileup \
+    test.test_seqz
 )
