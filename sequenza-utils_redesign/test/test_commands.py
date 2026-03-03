@@ -2,6 +2,7 @@ import unittest
 import sys
 import os
 import glob
+import multiprocessing as mp
 import sequenza.main
 from test import ensure_test_data_cache, file_required_for_tests
 
@@ -14,6 +15,14 @@ class TestCommands(unittest.TestCase):
         if not chr_name.startswith('chr'):
             chr_name = 'chr%s' % chr_name
         return '%s_%s' % (prefix, chr_name)
+
+    @staticmethod
+    def _semaphore_unavailable():
+        try:
+            mp.Lock()
+            return False
+        except PermissionError as exc:
+            return getattr(exc, 'errno', None) == 13
 
     def setUp(self):
         ensure_test_data_cache()
@@ -83,9 +92,8 @@ class TestCommands(unittest.TestCase):
         sys.argv = ['main',
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '--parallel', '1', '-o', self.seqz_pipe_bin200]
-        with self.assertRaises(Exception) as ctx:
-            sequenza.main.main()
-        self.assertIn('requires chr-prefixed canonical chromosomes', str(ctx.exception))
+        rc = sequenza.main.main()
+        self.assertEqual(rc, 20)
 
     def test_mpile2seqz_binning(self):
         sys.argv = ['main',
@@ -113,12 +121,11 @@ class TestCommands(unittest.TestCase):
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '-C'] + regions + ['--parallel', '2',
                     '-o', self.seqz_pipe_bin200_parallel]
-        try:
-            sequenza.main.main()
-        except PermissionError as exc:
-            if getattr(exc, 'errno', None) == 13:
+        rc = sequenza.main.main()
+        if rc != 0:
+            if self._semaphore_unavailable():
                 self.skipTest('multiprocessing semaphores unavailable in environment')
-            raise
+            self.fail('parallel run failed with exit code %s' % rc)
 
         for region in regions:
             left_part = self._seqz_part(self.seqz_pipe_bin200, region)

@@ -7,9 +7,40 @@ import sys
 from sequenza.misc import DefaultHelpParser
 from sequenza.misc import SeqzLogger
 from sequenza import __version__
+from sequenza.errors import (
+    ChromosomeNamingError,
+    ChromosomeSelectionError,
+    DependencyError,
+    GCWindowError,
+    OutputConfigurationError,
+    QualityFormatError,
+    RegionSpecificationError,
+    SequenzaError,
+    TabixError,
+)
 from sequenza.mpile2seqz_binning import (
     run_mpile2seqz_binning,
 )
+
+
+EXIT_CODES = {
+    DependencyError: 10,
+    OutputConfigurationError: 11,
+    ChromosomeNamingError: 20,
+    ChromosomeSelectionError: 21,
+    RegionSpecificationError: 22,
+    QualityFormatError: 23,
+    GCWindowError: 24,
+    TabixError: 30,
+    SequenzaError: 1,
+}
+
+
+def exit_code_for(exc):
+    for cls in type(exc).__mro__:
+        if cls in EXIT_CODES:
+            return EXIT_CODES[cls]
+    return 70
 
 
 def add_mpile2seqz_binning_args(parser):
@@ -113,9 +144,10 @@ def main(argv=None):
     if len(argv) > 0 and argv[0] == 'mpile2seqz_binning':
         argv = argv[1:]
     if len(argv) > 0 and argv[0] == 'gc_wiggle':
-        raise SystemExit(
+        sys.stderr.write(
             'error: gc_wiggle subcommand was removed. '
-            'Use mpile2seqz_binning with --reference/--gc-window.')
+            'Use mpile2seqz_binning with --reference/--gc-window.\n')
+        return 2
 
     parser = DefaultHelpParser(
         prog='sequenza-utils',
@@ -133,8 +165,20 @@ def main(argv=None):
 
     log_level = 1 if args.verbose else 30
     log = SeqzLogger(level=log_level)
-    run_mpile2seqz_binning(args, log=log)
+    try:
+        run_mpile2seqz_binning(args, log=log)
+        return 0
+    except SequenzaError as exc:
+        code = exit_code_for(exc)
+        log.log.error('[%s] %s', exc.__class__.__name__, str(exc))
+        return code
+    except KeyboardInterrupt:
+        log.log.error('[KeyboardInterrupt] interrupted by user')
+        return 130
+    except Exception:
+        log.log.exception('[UnexpectedError] unexpected internal error')
+        return 70
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
