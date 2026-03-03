@@ -1,7 +1,6 @@
 import unittest
 import os
 from sequenza import misc
-import sequenza
 from test import ensure_test_data_cache, file_required_for_tests
 
 
@@ -22,15 +21,6 @@ class TestMiscs(unittest.TestCase):
         seq = 'AAACCCGGG'
         self.assertEqual(
             int(misc.countN(seq, 'C') + misc.countN(seq, 'G')), 66)
-
-    def test_package_modules(self):
-        mods = misc.package_modules(sequenza)
-        self.assertEqual(type(mods), set)
-        self.assertTrue('sequenza.mpile2seqz_binning' in mods)
-        self.assertTrue('sequenza.main' in mods)
-        self.assertFalse('sequenza.gc_wiggle' in mods)
-        self.assertFalse('sequenza.mpile2seqz' in mods)
-        self.assertFalse('sequenza.seqz_binning' in mods)
 
 if __name__ == '__main__':
     unittest.main()

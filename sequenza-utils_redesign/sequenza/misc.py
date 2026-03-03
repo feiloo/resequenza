@@ -1,6 +1,5 @@
 from __future__ import division
 
-import os
 import sys
 import gzip
 import argparse
@@ -20,16 +19,7 @@ def xopen(filename, mode='r'):
         return sys.stdin if 'r' in mode else sys.stdout
     if filename.endswith('.gz'):
         return gzip.open(filename, mode)
-    else:
-        return open(filename, mode)
-
-
-def split_ext(path):
-    name, extension = os.path.splitext(path)
-    if extension in ['.bz2', '.gz', '.txt']:
-        name, extension2 = os.path.splitext(name)
-        extension = extension2 + extension
-    return name, extension
+    return open(filename, mode)
 
 
 def split_coordinates(file_in):
@@ -51,31 +41,6 @@ def countN(x, n):
     return 100 * gc / len(x)
 
 
-def package_modules(package):
-    pathname = package.__path__[0]
-    return set(['.'.join([package.__name__, os.path.splitext(module)[0]])
-                for module in os.listdir(pathname)
-                if module.endswith('.py') and
-                not module.startswith('__init__')])
-
-
-def get_modules(parent, subparsers, progs):
-    '''
-    return the list of modules in the program module
-    '''
-    mods = package_modules(parent)
-    for mod in sorted(mods):
-        try:
-            __import__(mod)
-            mod_name = mod.split('.')[-1]
-            m = getattr(parent, mod_name)
-            m.add_parser(subparsers, mod_name)
-            progs[mod_name] = getattr(m, mod_name)
-        except AttributeError:
-            pass
-    return progs
-
-
 class SeqzLogger:
     '''
     Custom logger for seuenza utils
@@ -90,16 +55,6 @@ class SeqzLogger:
         streamHandler.setFormatter(formatter)
         self.log.setLevel(level)
         self.log.addHandler(streamHandler)
-
-
-class SubcommandHelpFormatter(argparse.RawDescriptionHelpFormatter):
-
-    def _format_action(self, action):
-        parts = super(argparse.RawDescriptionHelpFormatter,
-                      self)._format_action(action)
-        if action.nargs == argparse.PARSER:
-            parts = "\n".join(parts.split("\n")[1:])
-        return parts
 
 
 class DefaultHelpParser(argparse.ArgumentParser):

@@ -1,4 +1,3 @@
-import shlex
 import subprocess
 import os
 import signal
@@ -19,8 +18,7 @@ class indexed_pileup:
             raise Exception((
                 'Please install tabix or provide tabix path in the '
                 'appropriate argument'))
-        tabix = "%s %s" % (tabix_bin, pileup)
-        tabix = shlex.split(tabix) + regions
+        tabix = [tabix_bin, pileup] + regions
         self.proc = subprocess.Popen(tabix, stdout=subprocess.PIPE,
                                      bufsize=4096)
 
@@ -31,22 +29,6 @@ class indexed_pileup:
     def close(self):
         kill_subproc(self.proc)
         self.proc.stdout.close()
-
-
-def tabix_seqz(file_name, tabix_bin='tabix', seq=1, begin=2, end=2, skip=1):
-    '''
-    Index a seqz file with tabix
-    '''
-    tabix_bin = shutil.which(tabix_bin)
-    if tabix_bin is None:
-        raise Exception((
-            'Please install tabix or provide tabix path in the '
-            'appropriate argument'))
-    tabix = "%s -f -s %s -b %s -e %s -S %s %s" % (
-        tabix_bin, seq, begin, end, skip, file_name)
-    tabix = shlex.split(tabix)
-    proc1 = subprocess.Popen(tabix)
-    proc1.communicate()
 
 
 def kill_subproc(proc):

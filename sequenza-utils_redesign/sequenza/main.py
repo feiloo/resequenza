@@ -1,15 +1,104 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
+import os
 import sys
 
 from sequenza.misc import DefaultHelpParser
 from sequenza.misc import SeqzLogger
 from sequenza import __version__
 from sequenza.mpile2seqz_binning import (
-    add_mpile2seqz_binning_args,
     run_mpile2seqz_binning,
 )
+
+
+def add_mpile2seqz_binning_args(parser):
+    parser_input = parser.add_argument_group(
+        title='Input/Output',
+        description='Input and output files.')
+    parser_genotype = parser.add_argument_group(
+        title='Genotype',
+        description='Options regarding the genotype filtering.')
+    parser_subset = parser.add_argument_group(
+        title='Subset indexed files',
+        description='Option regarding tabix and pileup indexes.')
+    parser_qualitysets = parser.add_argument_group(
+        title='Quality and Format',
+        description='Options that change the quality threshold and format.')
+    parser_binning = parser.add_argument_group(
+        title='Binning',
+        description='Options for seqz binning.')
+
+    parser_input.add_argument(
+        '-n', '--normal', dest='normal', required=True,
+        help='Name of the indexed pileup file from the reference/normal sample')
+    parser_input.add_argument(
+        '-t', '--tumor', dest='tumor', required=True,
+        help='Name of the indexed pileup file from the tumor sample')
+    parser_input.add_argument(
+        '--reference', '--fasta', dest='reference', required=True,
+        help=('Reference FASTA used to build in-memory GC windows '
+              'for preprocessing.'))
+    parser_input.add_argument(
+        '-o', '--output', dest='out', default='-',
+        help=('Output prefix. This command writes one file per chromosome as '
+              '<prefix>_chrXX. Default STDOUT is not supported.'))
+    parser_input.add_argument(
+        '-n2', '--normal2', dest='normal2', type=str, default=None,
+        help=('Optional pileup file used to compute depth.normal and '
+              'depth-ratio, instead of using the normal pileup.'))
+
+    parser_subset.add_argument(
+        "-C", '--chromosome', dest='chr', nargs="+", default=[],
+        help=('Restrict processing to one or more chromosomes/regions. '
+              'Format: chr or chr:start-end'))
+    parser_subset.add_argument(
+        '--parallel', dest='nproc', type=int,
+        default=(os.cpu_count() or 1),
+        help=('Number of chromosome workers. When >1, processing is '
+              'parallelized across chromosomes/regions. '
+              'Default is all available CPU cores.'))
+    parser_subset.add_argument(
+        '--chromosome-selection', dest='chromosome_selection',
+        choices=['intersection', 'canonical24'], default='intersection',
+        help=('Chromosome selection mode when --chromosome is not set. '
+              '"intersection" (default): use canonical chr-prefixed '
+              'intersection across inputs; "canonical24": use fixed '
+              'chr1..chr22,chrX,chrY and require all to exist in inputs.'))
+    parser_subset.add_argument(
+        "-T", '--tabix', dest='tabix', type=str, default="tabix",
+        help='Path of the tabix binary. Default "tabix"')
+
+    parser_qualitysets.add_argument(
+        '-q', '--qlimit', dest='qlimit', default=20, type=int,
+        help='Minimum nucleotide quality score for inclusion in counts.')
+    parser_qualitysets.add_argument(
+        '-f', '--qformat', dest='qformat', default="sanger",
+        help=('Quality format, options are "sanger" or "illumina". '
+              'This adds an offset of 33 or 64 respectively to qlimit.'))
+    parser_qualitysets.add_argument(
+        '-N', dest='n', type=int, default=20,
+        help='Threshold to filter positions by sum of read depth.')
+    parser_genotype.add_argument(
+        '--hom', dest='hom', type=float, default=0.9,
+        help='Threshold to select homozygous positions. Default 0.9.')
+    parser_genotype.add_argument(
+        '--het', dest='het', type=float, default=0.25,
+        help='Threshold to select heterozygous positions. Default 0.25.')
+    parser_genotype.add_argument(
+        '--het_f', dest='het_f', type=float, default=-0.2,
+        help=('Threshold of forward strand frequency for trusting heterozygous '
+              'calls. Default -0.2 (disabled).'))
+
+    parser_binning.add_argument(
+        '-w', '--window', dest='window', type=int, default=50,
+        help='Window size used for binning the seqz output. Default 50.')
+    parser_binning.add_argument(
+        '--gc-window', dest='gc_window', type=int, default=50,
+        help=('Window size used for GC wiggle generation from reference '
+              'FASTA. Default 50.'))
+
+    return parser
 
 
 def main(argv=None):

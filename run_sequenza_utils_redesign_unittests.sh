@@ -218,15 +218,13 @@ echo "[INFO] Running sequenza-utils_redesign unit tests"
       test.test_izip \
       test.test_misc \
       test.test_pileup \
-      test.test_seqz \
-      test.test_wig
+      test.test_seqz
   else
     python3 -m unittest \
       test.test_commands \
       test.test_fasta \
       test.test_izip \
       test.test_misc \
-      test.test_seqz \
-      test.test_wig
+      test.test_seqz
   fi
 )

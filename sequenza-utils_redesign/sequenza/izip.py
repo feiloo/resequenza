@@ -25,15 +25,13 @@ class zip_coordinates:
 
     def next(self):
         self.c1_line = next(self.c1)
-        going_on = True
-        while going_on:
+        while True:
             if self._chromosome == self.c1_line[0][0]:
                 self._last_chromosome = self._chromosome
                 if self.c1_line[0][1] >= self._last_window_s and \
                         self.c1_line[0][1] < self._last_window_e:
                     data = self.c1_line[1] + self._last_data
                     return (self.c1_line[0], data)
-                    going_on = False
                 elif self.c1_line[0][1] < self._last_window_s:
                     self.c1_line = next(self.c1)
                 elif self.c1_line[0][1] >= self._last_window_e:

@@ -15,7 +15,6 @@ from typing import Iterable
 
 from sequenza.fasta import Fasta
 from sequenza.misc import countN, xopen
-from sequenza.wig import Wiggle
 
 
 def _abspath(path: str) -> str:
@@ -115,7 +114,7 @@ def _ensure_gc_wiggle() -> None:
     _ensure_dir(os.path.dirname(gc_wig))
     with xopen(ref_fasta, "rt") as fa_file, xopen(gc_wig, "wt") as wig_out:
         stream_fasta = Fasta(fa_file, 50)
-        wiggle = Wiggle(wig_out)
+        current_chrom = None
         for seq in stream_fasta:
             if seq:
                 nucleotides = seq[3]
@@ -123,7 +122,12 @@ def _ensure_gc_wiggle() -> None:
                 if ns_pct < 50 and (seq[2] - seq[1] + 1) == 50:
                     gc = int(round(countN(nucleotides, "G"), 0) +
                              round(countN(nucleotides, "C"), 0))
-                    wiggle.write((seq[0], seq[1], (seq[2] + 1), gc))
+                    if seq[0] != current_chrom:
+                        current_chrom = seq[0]
+                        wig_out.write(
+                            "variableStep chrom=%s span=50\n" % current_chrom
+                        )
+                    wig_out.write("%s\t%s\n" % (seq[1], gc))
     _ensure_dir(os.path.dirname(fasta_gc))
     shutil.copy2(gc_wig, fasta_gc)
 
