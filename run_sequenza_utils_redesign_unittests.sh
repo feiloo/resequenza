@@ -53,7 +53,7 @@ if [[ ! -d "$sequtils_dir" ]]; then
   echo "Error: sequenza-utils_redesign directory not found: $sequtils_dir" >&2
   exit 1
 fi
-if [[ ! -f "${sequtils_dir}/sequenza/src/parsers.c" || ! -f "${sequtils_dir}/sequenza/src/pileup.c" ]]; then
+if [[ ! -f "${sequtils_dir}/sequenza/src/parsers.cpp" || ! -f "${sequtils_dir}/sequenza/src/pileup.cpp" ]]; then
   echo "Error: c_pileup sources missing in $sequtils_dir" >&2
   exit 1
 fi
@@ -81,17 +81,19 @@ if importlib.util.find_spec("sequenza.c_pileup"):
     print("[INFO] c_pileup extension already importable.")
     raise SystemExit(0)
 
-src_parsers = root / "sequenza" / "src" / "parsers.c"
-src_pileup = root / "sequenza" / "src" / "pileup.c"
+src_parsers = root / "sequenza" / "src" / "parsers.cpp"
+src_pileup = root / "sequenza" / "src" / "pileup.cpp"
 ext_suffix = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
 out_file = root / "sequenza" / ("c_pileup" + ext_suffix)
 
-cc = os.environ.get("CC")
+cc = os.environ.get("CXX")
 if not cc:
-    cc_cfg = (sysconfig.get_config_var("CC") or "cc").strip()
+    cc_cfg = (sysconfig.get_config_var("CXX") or "c++").strip()
     cc = shlex.split(cc_cfg)[0]
 
-ldshared = sysconfig.get_config_var("LDSHARED")
+ldshared = sysconfig.get_config_var("LDCXXSHARED")
+if not ldshared:
+    ldshared = sysconfig.get_config_var("LDSHARED")
 if ldshared:
     cmd = shlex.split(ldshared)
 else:
@@ -104,9 +106,13 @@ if include:
 if platinclude and platinclude != include:
     cmd.append(f"-I{platinclude}")
 
-cflags = (sysconfig.get_config_var("CFLAGS") or "").strip()
+cflags = (sysconfig.get_config_var("CXXFLAGS") or "").strip()
+if not cflags:
+    cflags = (sysconfig.get_config_var("CFLAGS") or "").strip()
 if cflags:
     cmd.extend(shlex.split(cflags))
+if "-fPIC" not in cmd:
+    cmd.append("-fPIC")
 
 cmd.extend([str(src_parsers), str(src_pileup), "-o", str(out_file)])
 

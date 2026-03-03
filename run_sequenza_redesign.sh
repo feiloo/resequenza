@@ -263,8 +263,8 @@ run_sequtils() {
 ensure_sequtils_c_extension() {
   local sequtils_root="$1"
   local label="$2"
-  local src_parsers="${sequtils_root}/sequenza/src/parsers.c"
-  local src_pileup="${sequtils_root}/sequenza/src/pileup.c"
+  local src_parsers="${sequtils_root}/sequenza/src/parsers.cpp"
+  local src_pileup="${sequtils_root}/sequenza/src/pileup.cpp"
 
   if [[ ! -f "$src_parsers" || ! -f "$src_pileup" ]]; then
     echo "[WARN] ${label}: c_pileup sources not found; using Python parser fallback."
@@ -290,17 +290,19 @@ import sys
 import sysconfig
 
 root = pathlib.Path(sys.argv[1]).resolve()
-src_parsers = root / "sequenza" / "src" / "parsers.c"
-src_pileup = root / "sequenza" / "src" / "pileup.c"
+src_parsers = root / "sequenza" / "src" / "parsers.cpp"
+src_pileup = root / "sequenza" / "src" / "pileup.cpp"
 ext_suffix = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
 out_file = root / "sequenza" / ("c_pileup" + ext_suffix)
 
-cc = os.environ.get("CC")
+cc = os.environ.get("CXX")
 if not cc:
-  cc_cfg = (sysconfig.get_config_var("CC") or "cc").strip()
+  cc_cfg = (sysconfig.get_config_var("CXX") or "c++").strip()
   cc = shlex.split(cc_cfg)[0]
 
-ldshared = sysconfig.get_config_var("LDSHARED")
+ldshared = sysconfig.get_config_var("LDCXXSHARED")
+if not ldshared:
+  ldshared = sysconfig.get_config_var("LDSHARED")
 if ldshared:
   cmd = shlex.split(ldshared)
 else:
@@ -313,9 +315,13 @@ if include:
 if platinclude and platinclude != include:
   cmd.append(f"-I{platinclude}")
 
-cflags = (sysconfig.get_config_var("CFLAGS") or "").strip()
+cflags = (sysconfig.get_config_var("CXXFLAGS") or "").strip()
+if not cflags:
+  cflags = (sysconfig.get_config_var("CFLAGS") or "").strip()
 if cflags:
   cmd.extend(shlex.split(cflags))
+if "-fPIC" not in cmd:
+  cmd.append("-fPIC")
 
 cmd.extend([str(src_parsers), str(src_pileup), "-o", str(out_file)])
 
