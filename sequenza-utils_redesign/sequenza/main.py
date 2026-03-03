@@ -5,11 +5,10 @@ import os
 import sys
 import logging
 
-from sequenza.misc import DefaultHelpParser
-from sequenza import __version__
-from sequenza.errors import (
+from sequenza.misc import (
     ChromosomeNamingError,
     ChromosomeSelectionError,
+    DefaultHelpParser,
     DependencyError,
     GCWindowError,
     OutputConfigurationError,
@@ -18,6 +17,7 @@ from sequenza.errors import (
     SequenzaError,
     TabixError,
 )
+from sequenza import __version__
 from sequenza.mpile2seqz_binning import (
     run_mpile2seqz_binning,
 )

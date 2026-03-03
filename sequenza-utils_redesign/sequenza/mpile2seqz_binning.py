@@ -10,21 +10,23 @@ import os
 import shutil
 import subprocess
 
-from sequenza.misc import countN, split_coordinates, xopen
-from sequenza.fasta import Fasta
-from sequenza.izip import zip_coordinates
-from sequenza.seqz import binned_seqz, do_seqz, seqz_header
-from sequenza.samtools import indexed_pileup
-from sequenza.errors import (
+from sequenza.misc import (
     ChromosomeNamingError,
     ChromosomeSelectionError,
     DependencyError,
+    Fasta,
     GCWindowError,
     OutputConfigurationError,
     QualityFormatError,
     RegionSpecificationError,
     TabixError,
+    countN,
+    indexed_pileup,
+    split_coordinates,
+    xopen,
+    zip_coordinates,
 )
+from sequenza.seqz import binned_seqz, do_seqz, seqz_header
 
 
 def canonical_chr_list():

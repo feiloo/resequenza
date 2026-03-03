@@ -1,6 +1,6 @@
 import unittest
 import os
-from sequenza import misc, izip
+from sequenza import misc
 from test import ensure_test_data_cache, file_required_for_tests
 
 
@@ -21,9 +21,9 @@ class TestIzip(unittest.TestCase):
                 as tumor, \
                 misc.xopen(gc_path, 'rt') \
                 as gc:
-            nor_tum = izip.zip_coordinates(misc.split_coordinates(
+            nor_tum = misc.zip_coordinates(misc.split_coordinates(
                 normal), misc.split_coordinates(tumor))
-            nor_tum_gc = izip.zip_coordinates(
+            nor_tum_gc = misc.zip_coordinates(
                 nor_tum, self.wig_coordinates(gc))
             res = nor_tum_gc.next()
             self.assertEqual(res[1][2], '60')

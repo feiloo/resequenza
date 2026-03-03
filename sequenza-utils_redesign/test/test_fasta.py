@@ -1,6 +1,6 @@
 import unittest
 import os
-from sequenza import fasta, misc
+from sequenza import misc
 from test import ensure_test_data_cache, file_required_for_tests
 
 
@@ -12,14 +12,14 @@ class TestFasta(unittest.TestCase):
         if not os.path.isfile(fasta_file):
             self.skipTest('missing test fixture: %s' % fasta_file)
         with misc.xopen(fasta_file, 'rt') as fa:
-            test = fasta.Fasta(fa, 6)
+            test = misc.Fasta(fa, 6)
             for line in test:
                 if line:
                     self.assertEqual(len(line), 4)
                 last = line
             self.assertEqual(last, ('17', 49999, 50001, 'CTG'))
         with misc.xopen(fasta_file, 'rt') as fa:
-            test = fasta.Fasta(fa, 50)
+            test = misc.Fasta(fa, 50)
             for line in test:
                 if line:
                     self.assertEqual(len(line), 4)

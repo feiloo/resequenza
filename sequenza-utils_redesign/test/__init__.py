@@ -13,8 +13,7 @@ import shutil
 import subprocess
 from typing import Iterable
 
-from sequenza.fasta import Fasta
-from sequenza.misc import countN, xopen
+from sequenza.misc import Fasta, countN, xopen
 
 
 def _abspath(path: str) -> str:
