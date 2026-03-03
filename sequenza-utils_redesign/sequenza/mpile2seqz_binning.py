@@ -15,6 +15,16 @@ from sequenza.fasta import Fasta
 from sequenza.izip import zip_coordinates
 from sequenza.seqz import binned_seqz, do_seqz, seqz_header
 from sequenza.samtools import indexed_pileup
+from sequenza.errors import (
+    ChromosomeNamingError,
+    ChromosomeSelectionError,
+    DependencyError,
+    GCWindowError,
+    OutputConfigurationError,
+    QualityFormatError,
+    RegionSpecificationError,
+    TabixError,
+)
 
 
 def canonical_chr_list():
@@ -29,7 +39,7 @@ def enforce_chr_naming_convention(chroms, label):
     nochr = [c for c in canonical_nochr_list() if c in set(chroms)]
     if not nochr:
         return
-    raise Exception(
+    raise ChromosomeNamingError(
         'Detected non-chr chromosome naming in %s: %s. '
         'This workflow requires chr-prefixed canonical chromosomes '
         '(chr1..chr22, chrX, chrY). '
@@ -41,7 +51,7 @@ def run_mpile2seqz_binning(args, log=None):
     if log is not None:
         log.log.info('Start mpile2seqz_binning')
     if args.out == '-':
-        raise Exception(
+        raise OutputConfigurationError(
             'mpile2seqz_binning requires --output prefix; STDOUT is not '
             'supported when emitting per-chromosome files.')
 
@@ -97,7 +107,7 @@ def resolve_regions_for_parallel(args):
                 missing.append('%s missing: %s' % (
                     args.normal2, ', '.join(miss_normal2)))
         if missing:
-            raise Exception(
+            raise ChromosomeSelectionError(
                 'chromosome-selection=canonical24 requires all canonical '
                 'chr-prefixed chromosomes in every input. %s' %
                 ' | '.join(missing))
@@ -110,7 +120,7 @@ def resolve_regions_for_parallel(args):
         regions = [chrom for chrom in canonical
                    if chrom in normal_set and chrom in tumor_set and chrom in normal2_set]
     if len(regions) == 0:
-        raise Exception(
+        raise ChromosomeSelectionError(
             'No canonical chr-prefixed chromosome intersection found across '
             'inputs. normal=%s tumor=%s%s' % (
                 args.normal, args.tumor,
@@ -142,7 +152,7 @@ def normalize_chromosome_label(region):
     else:
         suffix = chromosome
     if suffix == '':
-        raise Exception('Invalid chromosome label: %s' % region)
+        raise RegionSpecificationError('Invalid chromosome label: %s' % region)
     return 'chr%s' % suffix
 
 
@@ -168,12 +178,12 @@ def build_region_tasks(args, regions):
     seen_labels = set()
     for region in regions:
         if ':' in str(region):
-            raise Exception(
+            raise RegionSpecificationError(
                 'Coordinate regions are not supported by mpile2seqz_binning '
                 'output mode. Use whole chromosomes (e.g. chr1 or 1).')
         chromosome_label = normalize_chromosome_label(region)
         if chromosome_label in seen_labels:
-            raise Exception(
+            raise RegionSpecificationError(
                 'Duplicate chromosome after normalization: %s' %
                 chromosome_label)
         seen_labels.add(chromosome_label)
@@ -236,7 +246,7 @@ def parse_qlimit(qlimit, qformat):
         return qlimit + 33
     if qformat == 'illumina':
         return qlimit + 64
-    raise Exception(
+    raise QualityFormatError(
         'Supported quality format are only "illumina" and "sanger"(default).')
 
 
@@ -266,7 +276,7 @@ def region_gc_data(gc_windows, region):
             avail_preview = ', '.join(available[:10]) + ', ...'
         else:
             avail_preview = ', '.join(available)
-        raise Exception(
+        raise GCWindowError(
             'No in-memory GC windows for chromosome %s in region %s. '
             'This usually means FASTA chromosome names do not match pileup '
             'chromosome names. Available FASTA chromosomes: %s'
@@ -283,7 +293,7 @@ def iter_gc_windows(gc_data, gc_window):
 def resolved_tabix_path(tabix_bin):
     tabix_path = shutil.which(tabix_bin)
     if tabix_path is None:
-        raise Exception(
+        raise DependencyError(
             'Please install tabix or provide tabix path in the '
             'appropriate argument')
     return tabix_path
@@ -328,7 +338,7 @@ def build_gc_windows_for_regions(reference, window, regions):
             values.append(gc)
     missing = [chrom for chrom in sorted(needed) if chrom not in gc_windows]
     if missing:
-        raise Exception(
+        raise GCWindowError(
             'Missing GC windows for chromosomes from FASTA: %s' %
             ', '.join(missing))
     return gc_windows
@@ -342,7 +352,7 @@ def tabix_index_pileup(tabix_bin, file_name):
         stderr = proc.stderr.strip()
         if stderr == '':
             stderr = 'unknown error'
-        raise Exception(
+        raise TabixError(
             'tabix indexing failed for %s: %s' % (file_name, stderr))
 
 
@@ -354,6 +364,6 @@ def tabix_list_chromosomes(tabix_bin, file_name):
         stderr = proc.stderr.strip()
         if stderr == '':
             stderr = 'unknown error'
-        raise Exception(
+        raise TabixError(
             'tabix list failed for %s: %s' % (file_name, stderr))
     return [x for x in proc.stdout.splitlines() if x.strip()]

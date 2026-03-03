@@ -3,6 +3,8 @@ import os
 import signal
 import shutil
 
+from sequenza.errors import DependencyError
+
 
 class indexed_pileup:
     '''
@@ -15,7 +17,7 @@ class indexed_pileup:
             regions = []
         tabix_bin = shutil.which(tabix_bin)
         if tabix_bin is None:
-            raise Exception((
+            raise DependencyError((
                 'Please install tabix or provide tabix path in the '
                 'appropriate argument'))
         tabix = [tabix_bin, pileup] + regions
