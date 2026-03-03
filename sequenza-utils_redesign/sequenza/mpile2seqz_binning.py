@@ -49,7 +49,7 @@ def enforce_chr_naming_convention(chroms, label):
 
 def run_mpile2seqz_binning(args, log=None):
     if log is not None:
-        log.log.info('Start mpile2seqz_binning')
+        log.info('Start mpile2seqz_binning')
     if args.out == '-':
         raise OutputConfigurationError(
             'mpile2seqz_binning requires --output prefix; STDOUT is not '
@@ -68,7 +68,7 @@ def run_mpile2seqz_binning(args, log=None):
     else:
         if args.nproc > 1 and len(regions) < 2:
             if log is not None:
-                log.log.info(
+                log.info(
                     'Parallel worker count set to %s but <2 regions were '
                     'available; running in serial mode.', args.nproc)
         write_serial_binned_seqz(args, regions)

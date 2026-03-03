@@ -3,9 +3,9 @@
 
 import os
 import sys
+import logging
 
 from sequenza.misc import DefaultHelpParser
-from sequenza.misc import SeqzLogger
 from sequenza import __version__
 from sequenza.errors import (
     ChromosomeNamingError,
@@ -41,6 +41,18 @@ def exit_code_for(exc):
         if cls in EXIT_CODES:
             return EXIT_CODES[cls]
     return 70
+
+
+def configure_logger(verbose):
+    logger = logging.getLogger('sequenza-utils')
+    logger.handlers.clear()
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter(
+        '%(levelname)s : %(asctime)s : %(message)s'))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO if verbose else logging.WARNING)
+    logger.propagate = False
+    return logger
 
 
 def add_mpile2seqz_binning_args(parser):
@@ -163,20 +175,19 @@ def main(argv=None):
     add_mpile2seqz_binning_args(parser)
     args = parser.parse_args(argv)
 
-    log_level = 1 if args.verbose else 30
-    log = SeqzLogger(level=log_level)
+    logger = configure_logger(args.verbose)
     try:
-        run_mpile2seqz_binning(args, log=log)
+        run_mpile2seqz_binning(args, log=logger)
         return 0
     except SequenzaError as exc:
         code = exit_code_for(exc)
-        log.log.error('[%s] %s', exc.__class__.__name__, str(exc))
+        logger.error('[%s] %s', exc.__class__.__name__, str(exc))
         return code
     except KeyboardInterrupt:
-        log.log.error('[KeyboardInterrupt] interrupted by user')
+        logger.error('[KeyboardInterrupt] interrupted by user')
         return 130
     except Exception:
-        log.log.exception('[UnexpectedError] unexpected internal error')
+        logger.exception('[UnexpectedError] unexpected internal error')
         return 70
 
 

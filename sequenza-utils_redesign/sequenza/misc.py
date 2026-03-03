@@ -3,7 +3,6 @@ from __future__ import division
 import sys
 import gzip
 import argparse
-import logging
 
 
 def xopen(filename, mode='r'):
@@ -39,22 +38,6 @@ def split_coordinates(file_in):
 def countN(x, n):
     gc = x.count(n)
     return 100 * gc / len(x)
-
-
-class SeqzLogger:
-    '''
-    Custom logger for seuenza utils
-    '''
-
-    def __init__(self, level):
-        self.__name__ = 'sequenza-utils'
-        self.log = logging.getLogger(self.__name__)
-        formatter = logging.Formatter(
-            '%(levelname)s : %(asctime)s : %(message)s')
-        streamHandler = logging.StreamHandler()
-        streamHandler.setFormatter(formatter)
-        self.log.setLevel(level)
-        self.log.addHandler(streamHandler)
 
 
 class DefaultHelpParser(argparse.ArgumentParser):
