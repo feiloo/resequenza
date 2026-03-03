@@ -14,7 +14,6 @@ from sequenza.misc import (
     ChromosomeNamingError,
     ChromosomeSelectionError,
     DependencyError,
-    Fasta,
     GCWindowError,
     OutputConfigurationError,
     QualityFormatError,
@@ -35,6 +34,47 @@ def canonical_chr_list():
 
 def canonical_nochr_list():
     return [str(x) for x in list(range(1, 23)) + ['X', 'Y']]
+
+
+def iter_fasta_windows(fa_file, window):
+    window = int(window)
+    chromosome = None
+    start = 1
+    buffer = ''
+
+    for raw_line in fa_file:
+        line = raw_line.strip()
+        if line == '':
+            continue
+        if line.startswith('>'):
+            if chromosome is not None:
+                while len(buffer) >= window:
+                    yield (
+                        chromosome, start, start + window - 1, buffer[:window]
+                    )
+                    buffer = buffer[window:]
+                    start += window
+                if buffer != '':
+                    yield (
+                        chromosome, start, start + len(buffer) - 1, buffer
+                    )
+            chromosome = line.lstrip('>').split()[0]
+            start = 1
+            buffer = ''
+            continue
+
+        buffer += line.upper()
+        while len(buffer) >= window:
+            yield (
+                chromosome, start, start + window - 1, buffer[:window]
+            )
+            buffer = buffer[window:]
+            start += window
+
+    if chromosome is not None and buffer != '':
+        yield (
+            chromosome, start, start + len(buffer) - 1, buffer
+        )
 
 
 def enforce_chr_naming_convention(chroms, label):
@@ -320,11 +360,8 @@ def build_gc_windows_for_regions(reference, window, regions):
     needed = set(str(region).split(':', 1)[0] for region in regions)
     gc_windows = {}
     with xopen(reference, 'rt') as fa_file:
-        stream_fasta = Fasta(fa_file, window)
-        for seq in stream_fasta:
-            if not seq:
-                continue
-            chromosome, start, end, nucleotides = seq
+        for chromosome, start, end, nucleotides in iter_fasta_windows(
+                fa_file, window):
             if chromosome not in needed:
                 continue
             if (end - start + 1) != window:
