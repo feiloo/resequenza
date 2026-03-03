@@ -4,6 +4,7 @@ from concurrent.futures import (
     ProcessPoolExecutor,
     as_completed,
 )
+from array import array
 from types import SimpleNamespace
 import os
 import shutil
@@ -12,7 +13,6 @@ import subprocess
 from sequenza.misc import countN, split_coordinates, xopen
 from sequenza.fasta import Fasta
 from sequenza.izip import zip_coordinates
-from sequenza.wig import Wiggle
 from sequenza.seqz import binned_seqz, do_seqz, seqz_header
 from sequenza.samtools import indexed_pileup
 
@@ -62,8 +62,8 @@ def add_mpile2seqz_binning_args(parser):
         help='Name of the indexed pileup file from the tumor sample')
     parser_input.add_argument(
         '--reference', '--fasta', dest='reference', required=True,
-        help=('Reference FASTA used to generate/reuse a GC wiggle '
-              'track internally.'))
+        help=('Reference FASTA used to build in-memory GC windows '
+              'for preprocessing.'))
     parser_input.add_argument(
         '-o', '--output', dest='out', default='-',
         help=('Output prefix. This command writes one file per chromosome as '
@@ -139,8 +139,12 @@ def run_mpile2seqz_binning(args, log=None):
             'mpile2seqz_binning requires --output prefix; STDOUT is not '
             'supported when emitting per-chromosome files.')
 
-    args.gc = prepare_parallel_prerequisites(args)
+    prepare_parallel_prerequisites(args)
     regions = resolve_regions_for_parallel(args)
+    args.gc_windows = build_gc_windows_for_regions(
+        reference=args.reference,
+        window=args.gc_window,
+        regions=regions)
     cleanup_partition_outputs(args.out)
 
     if args.nproc > 1 and len(regions) >= 2:
@@ -267,21 +271,23 @@ def build_region_tasks(args, regions):
                 'Duplicate chromosome after normalization: %s' %
                 chromosome_label)
         seen_labels.add(chromosome_label)
+        gc_data = region_gc_data(args.gc_windows, region)
         out_path = output_part_path(args.out, chromosome_label)
         tasks.append((
-            args.normal, args.tumor, args.gc, args.normal2, args.tabix,
+            args.normal, args.tumor, args.normal2, args.tabix,
             args.n, args.qlimit, args.qformat, args.hom,
-            args.het, args.het_f, args.window, region, out_path))
+            args.het, args.het_f, args.window, region, out_path,
+            gc_data, args.gc_window))
     return tasks
 
 
 def _mpile2seqz_binning_region_worker(task):
-    (normal, tumor, gc, normal2, tabix, depth_n, qlimit, qformat, hom,
-     het, het_f, window, region, out_path) = task
+    (normal, tumor, normal2, tabix, depth_n, qlimit, qformat, hom,
+     het, het_f, window, region, out_path, gc_data, gc_window) = task
     args = SimpleNamespace(
-        normal=normal, tumor=tumor, gc=gc, normal2=normal2, tabix=tabix,
+        normal=normal, tumor=tumor, normal2=normal2, tabix=tabix,
         n=depth_n, qlimit=qlimit, qformat=qformat, hom=hom, het=het,
-        het_f=het_f)
+        het_f=het_f, gc_data=gc_data, gc_window=gc_window)
     out_dir = os.path.dirname(out_path)
     if out_dir != '':
         os.makedirs(out_dir, exist_ok=True)
@@ -295,26 +301,25 @@ def _mpile2seqz_binning_region_worker(task):
 def iter_raw_seqz_lines(args, regions):
     yield '\t'.join(map(str, seqz_header())) + '\n'
     qlimit = parse_qlimit(args.qlimit, args.qformat)
+    gc_iter = iter_gc_windows(args.gc_data, args.gc_window)
 
     if args.normal2:
         with open_pileup(args.normal, args.tabix, regions) as normal, \
                 open_pileup(args.tumor, args.tabix, regions) as tumor, \
-                open_pileup(args.normal2, args.tabix, regions) as alt_normal, \
-                xopen(args.gc, 'rt') as gc_file:
+                open_pileup(args.normal2, args.tabix, regions) as alt_normal:
             mpup = zip_coordinates(
                 split_coordinates(normal), split_coordinates(tumor))
-            mpup_gc = zip_coordinates(mpup, Wiggle(gc_file))
+            mpup_gc = zip_coordinates(mpup, gc_iter)
             alt_mpup = zip_coordinates(mpup_gc, split_coordinates(alt_normal))
             for line in seqz_lines(
                     alt_mpup, args.n, qlimit, args.hom, args.het, args.het_f):
                 yield line
     else:
         with open_pileup(args.normal, args.tabix, regions) as normal, \
-                open_pileup(args.tumor, args.tabix, regions) as tumor, \
-                xopen(args.gc, 'rt') as gc_file:
+                open_pileup(args.tumor, args.tabix, regions) as tumor:
             mpup = zip_coordinates(
                 split_coordinates(normal), split_coordinates(tumor))
-            mpup_gc = zip_coordinates(mpup, Wiggle(gc_file))
+            mpup_gc = zip_coordinates(mpup, gc_iter)
             for line in seqz_lines(
                     mpup_gc, args.n, qlimit, args.hom, args.het, args.het_f):
                 yield line
@@ -347,6 +352,28 @@ def open_pileup(file_name, tabix_bin, regions):
         pileup=file_name, tabix_bin=tabix_bin, regions=regions))
 
 
+def region_gc_data(gc_windows, region):
+    chromosome = str(region).split(':', 1)[0]
+    if chromosome not in gc_windows:
+        available = sorted(gc_windows.keys())
+        if len(available) > 10:
+            avail_preview = ', '.join(available[:10]) + ', ...'
+        else:
+            avail_preview = ', '.join(available)
+        raise Exception(
+            'No in-memory GC windows for chromosome %s in region %s. '
+            'This usually means FASTA chromosome names do not match pileup '
+            'chromosome names. Available FASTA chromosomes: %s'
+            % (chromosome, region, avail_preview))
+    return (chromosome, gc_windows[chromosome][0], gc_windows[chromosome][1])
+
+
+def iter_gc_windows(gc_data, gc_window):
+    chromosome, starts, gc_values = gc_data
+    for start, gc in zip(starts, gc_values):
+        yield ((chromosome, int(start), int(start) + gc_window), (int(gc),))
+
+
 def resolved_tabix_path(tabix_bin):
     tabix_path = shutil.which(tabix_bin)
     if tabix_path is None:
@@ -363,39 +390,42 @@ def prepare_parallel_prerequisites(args):
         if file_name and file_name not in files:
             files.append(file_name)
 
-    gc_wig = gc_wiggle_path(args)
-    workers = max(1, len(files) + 1)
+    workers = max(1, len(files))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [pool.submit(tabix_index_pileup, tabix_bin, file_name)
                    for file_name in files]
-        futures.append(pool.submit(
-            ensure_gc_wiggle_file, args.reference, gc_wig, args.gc_window))
         for future in futures:
             future.result()
-    return gc_wig
 
 
-def gc_wiggle_path(args):
-    return '%s.gc%i.wig.gz' % (args.reference, args.gc_window)
-
-
-def ensure_gc_wiggle_file(reference, gc_wig, window):
-    if os.path.isfile(gc_wig) and os.path.getsize(gc_wig) > 0:
-        return gc_wig
-
-    with xopen(reference, 'rt') as fa_file, xopen(gc_wig, 'wt') as wg:
+def build_gc_windows_for_regions(reference, window, regions):
+    needed = set(str(region).split(':', 1)[0] for region in regions)
+    gc_windows = {}
+    with xopen(reference, 'rt') as fa_file:
         stream_fasta = Fasta(fa_file, window)
-        wiggle = Wiggle(wg)
         for seq in stream_fasta:
-            if seq:
-                nucleotides = seq[3]
-                Ns = countN(nucleotides, 'N')
-                if Ns < 50:
-                    if (seq[2] - seq[1] + 1) == window:
-                        gc = int(round(countN(nucleotides, 'G'), 0) +
-                                 round(countN(nucleotides, 'C'), 0))
-                        wiggle.write((seq[0], seq[1], (seq[2] + 1), gc))
-    return gc_wig
+            if not seq:
+                continue
+            chromosome, start, end, nucleotides = seq
+            if chromosome not in needed:
+                continue
+            if (end - start + 1) != window:
+                continue
+            if (100 * nucleotides.count('N') / window) >= 50:
+                continue
+            gc = int(round(countN(nucleotides, 'G'), 0) +
+                     round(countN(nucleotides, 'C'), 0))
+            if chromosome not in gc_windows:
+                gc_windows[chromosome] = (array('I'), array('B'))
+            starts, values = gc_windows[chromosome]
+            starts.append(start)
+            values.append(gc)
+    missing = [chrom for chrom in sorted(needed) if chrom not in gc_windows]
+    if missing:
+        raise Exception(
+            'Missing GC windows for chromosomes from FASTA: %s' %
+            ', '.join(missing))
+    return gc_windows
 
 
 def tabix_index_pileup(tabix_bin, file_name):
