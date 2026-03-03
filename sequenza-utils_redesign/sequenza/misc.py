@@ -2,7 +2,6 @@ from __future__ import division
 
 import sys
 import gzip
-import argparse
 import os
 import signal
 import shutil
@@ -236,11 +235,3 @@ def kill_subproc(proc):
         os.kill(proc.pid, signal.SIGKILL)
         os.waitpid(proc.pid, 0)
 
-
-class DefaultHelpParser(argparse.ArgumentParser):
-
-    def error(self, message):
-        import sys
-        sys.stderr.write('error: %s\n' % message)
-        self.print_help()
-        sys.exit(2)

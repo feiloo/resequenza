@@ -4,11 +4,11 @@
 import os
 import sys
 import logging
+import argparse
 
 from sequenza.misc import (
     ChromosomeNamingError,
     ChromosomeSelectionError,
-    DefaultHelpParser,
     DependencyError,
     GCWindowError,
     OutputConfigurationError,
@@ -161,7 +161,7 @@ def main(argv=None):
             'Use mpile2seqz_binning with --reference/--gc-window.\n')
         return 2
 
-    parser = DefaultHelpParser(
+    parser = argparse.ArgumentParser(
         prog='sequenza-utils',
         description=('Convert paired indexed pileups directly to '
                      'chromosome-binned seqz for the sequenza R package'),
