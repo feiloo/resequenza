@@ -86,10 +86,6 @@ def add_mpile2seqz_binning_args(parser):
         '-o', '--output', dest='out', default='-',
         help=('Output prefix. This command writes one file per chromosome as '
               '<prefix>_chrXX. Default STDOUT is not supported.'))
-    parser_input.add_argument(
-        '-n2', '--normal2', dest='normal2', type=str, default=None,
-        help=('Optional pileup file used to compute depth.normal and '
-              'depth-ratio, instead of using the normal pileup.'))
 
     parser_subset.add_argument(
         "-C", '--chromosome', dest='chr', nargs="+", default=[],

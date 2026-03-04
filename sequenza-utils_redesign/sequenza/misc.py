@@ -75,11 +75,10 @@ def split_coordinates(file_in):
     as it is.
     The resulting object is a tuple: ((chromosome, position), (data, ))
     '''
-    if file_in is not None:
-        for line in file_in:
-            chromosome, position, data = line.strip().split('\t', 2)
-            position = int(position)
-            yield ((chromosome, position, position + 1), (data, ))
+    for line in file_in:
+        chromosome, position, data = line.strip().split('\t', 2)
+        position = int(position)
+        yield ((chromosome, position, position + 1), (data, ))
 
 
 def countN(x, n):

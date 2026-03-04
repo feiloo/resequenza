@@ -1,4 +1,4 @@
-from contextlib import closing
+from contextlib import ExitStack, closing
 from concurrent.futures import (
     ThreadPoolExecutor,
     ProcessPoolExecutor,
@@ -108,6 +108,8 @@ def enforce_chr_naming_convention(chroms, label):
 def run_mpile2seqz_binning(args, log=None):
     if log is not None:
         log.info('Start mpile2seqz_binning')
+    # Redesign path no longer supports alternate normal-depth input.
+    args.normal2 = None
     if args.out == '-':
         raise OutputConfigurationError(
             'mpile2seqz_binning requires --output prefix; STDOUT is not '
@@ -276,27 +278,19 @@ def iter_raw_seqz_lines(args, regions):
     yield '\t'.join(map(str, seqz_header())) + '\n'
     qlimit = parse_qlimit(args.qlimit, args.qformat)
     gc_iter = iter_gc_windows(args.gc_data, args.gc_window)
-
-    if args.normal2:
-        with open_pileup(args.normal, args.tabix, regions) as normal, \
-                open_pileup(args.tumor, args.tabix, regions) as tumor, \
-                open_pileup(args.normal2, args.tabix, regions) as alt_normal:
-            mpup = zip_coordinates(
-                split_coordinates(normal), split_coordinates(tumor))
-            mpup_gc = zip_coordinates(mpup, gc_iter)
-            alt_mpup = zip_coordinates(mpup_gc, split_coordinates(alt_normal))
-            for line in seqz_lines(
-                    alt_mpup, args.n, qlimit, args.hom, args.het, args.het_f):
-                yield line
-    else:
-        with open_pileup(args.normal, args.tabix, regions) as normal, \
-                open_pileup(args.tumor, args.tabix, regions) as tumor:
-            mpup = zip_coordinates(
-                split_coordinates(normal), split_coordinates(tumor))
-            mpup_gc = zip_coordinates(mpup, gc_iter)
-            for line in seqz_lines(
-                    mpup_gc, args.n, qlimit, args.hom, args.het, args.het_f):
-                yield line
+    with ExitStack() as stack:
+        normal = stack.enter_context(open_pileup(args.normal, args.tabix, regions))
+        tumor = stack.enter_context(open_pileup(args.tumor, args.tabix, regions))
+        mpup = zip_coordinates(
+            split_coordinates(normal), split_coordinates(tumor))
+        input_zip = zip_coordinates(mpup, gc_iter)
+        if args.normal2:
+            alt_normal = stack.enter_context(
+                open_pileup(args.normal2, args.tabix, regions))
+            input_zip = zip_coordinates(input_zip, split_coordinates(alt_normal))
+        for line in seqz_lines(
+                input_zip, args.n, qlimit, args.hom, args.het, args.het_f):
+            yield line
 
 
 def parse_qlimit(qlimit, qformat):
