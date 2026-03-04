@@ -139,34 +139,32 @@ class zip_coordinates:
 
         while True:
             c1_chromosome, c1_pos_start, _ = c1_coordinates
-            if self._chromosome != c1_chromosome:
-                advance_c1 = (
-                    self._last_chromosome != self._chromosome and
-                    self._last_chromosome is not None
-                )
-                if advance_c1:
-                    c1_coordinates, c1_data = next(self.c1)
-                    continue
+            if self._chromosome != c1_chromosome and \
+                    self._last_chromosome != self._chromosome and \
+                    self._last_chromosome is not None:
+                c1_coordinates, c1_data = next(self.c1)
+                continue
+            elif self._chromosome != c1_chromosome:
                 coordinates, self._last_data = next(self.c2)
                 self._chromosome, self._last_window_s, self._last_window_e = \
                     coordinates
                 continue
 
-            self._last_chromosome = self._chromosome
-            pos1 = c1_pos_start
-
-            if self._last_window_s <= pos1 < self._last_window_e:
+            if self._last_window_s <= c1_pos_start < self._last_window_e:
                 out_coordinates = c1_coordinates
                 out_data = c1_data + self._last_data
+                self._last_chromosome = self._chromosome
                 break
 
-            if pos1 < self._last_window_s:
+            if c1_pos_start < self._last_window_s:
                 c1_coordinates, c1_data = next(self.c1)
+                self._last_chromosome = self._chromosome
                 continue
 
             coordinates, self._last_data = next(self.c2)
             self._chromosome, self._last_window_s, self._last_window_e = \
                 coordinates
+            self._last_chromosome = self._chromosome
 
         return (out_coordinates, out_data)
 
