@@ -149,15 +149,6 @@ def main(argv=None):
     if argv is None:
         argv = sys.argv[1:]
 
-    # Backward-compatible no-op subcommand token.
-    if len(argv) > 0 and argv[0] == 'mpile2seqz_binning':
-        argv = argv[1:]
-    if len(argv) > 0 and argv[0] == 'gc_wiggle':
-        sys.stderr.write(
-            'error: gc_wiggle subcommand was removed. '
-            'Use mpile2seqz_binning with --reference/--gc-window.\n')
-        return 2
-
     parser = argparse.ArgumentParser(
         prog='sequenza-utils',
         description=('Convert paired indexed pileups directly to '

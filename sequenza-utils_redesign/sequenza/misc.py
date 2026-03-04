@@ -1,9 +1,6 @@
-from __future__ import division
-
+from contextlib import contextmanager
 import sys
 import gzip
-import os
-import signal
 import shutil
 import subprocess
 
@@ -73,37 +70,37 @@ def countN(x, n):
     return 100 * gc / len(x)
 
 
-class indexed_pileup:
+@contextmanager
+def indexed_pileup(pileup, tabix_bin='tabix', regions=None):
     '''
-    Use tabix via subprocess to slice the pileup data and return
-    an iterable object
+    Context-managed tabix reader for indexed pileup slices.
+    Yields a text stream over selected regions.
     '''
-
-    def __init__(self, pileup, tabix_bin='tabix', regions=None):
-        if regions is None:
-            regions = []
-        tabix_bin = shutil.which(tabix_bin)
-        if tabix_bin is None:
-            raise DependencyError((
-                'Please install tabix or provide tabix path in the '
-                'appropriate argument'))
-        tabix = [tabix_bin, pileup] + regions
-        self.proc = subprocess.Popen(tabix, stdout=subprocess.PIPE,
-                                     bufsize=4096)
-
-    def __iter__(self):
-        for line in self.proc.stdout:
-            yield line.decode('utf-8')
-
-    def close(self):
-        kill_subproc(self.proc)
-        self.proc.stdout.close()
-
-
-def kill_subproc(proc):
+    if regions is None:
+        regions = []
+    tabix_bin = shutil.which(tabix_bin)
+    if tabix_bin is None:
+        raise DependencyError(
+            'Please install tabix or provide tabix path in the '
+            'appropriate argument')
+    cmd = [tabix_bin, pileup] + regions
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        text=True,
+        bufsize=4096,
+    )
     try:
-        proc.kill()
-        proc.wait()
-    except AttributeError:
-        os.kill(proc.pid, signal.SIGKILL)
-        os.waitpid(proc.pid, 0)
+        yield proc.stdout
+    finally:
+        if proc.stdout is not None:
+            proc.stdout.close()
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        else:
+            proc.wait()

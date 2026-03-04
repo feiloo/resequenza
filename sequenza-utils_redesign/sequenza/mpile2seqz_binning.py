@@ -1,4 +1,4 @@
-from contextlib import ExitStack, closing
+from contextlib import ExitStack
 from concurrent.futures import (
     ThreadPoolExecutor,
     ProcessPoolExecutor,
@@ -363,8 +363,8 @@ def open_pileup(file_name, tabix_bin, regions):
         raise RegionSpecificationError(
             'open_pileup requires at least one region; '
             'received an empty region list')
-    return closing(indexed_pileup(
-        pileup=file_name, tabix_bin=tabix_bin, regions=regions))
+    return indexed_pileup(
+        pileup=file_name, tabix_bin=tabix_bin, regions=regions)
 
 
 def region_gc_data(gc_windows, region):
@@ -443,26 +443,33 @@ def build_gc_windows_for_regions(reference, window, regions):
     return gc_windows
 
 
-def tabix_index_pileup(tabix_bin, file_name):
+def run_tabix_command(tabix_bin, tabix_args, file_name, operation):
     proc = subprocess.run(
-        [tabix_bin, '-f', '-s', '1', '-b', '2', '-e', '2', file_name],
+        [tabix_bin] + list(tabix_args) + [file_name],
         check=False, capture_output=True, text=True)
     if proc.returncode != 0:
         stderr = proc.stderr.strip()
         if stderr == '':
             stderr = 'unknown error'
         raise TabixError(
-            'tabix indexing failed for %s: %s' % (file_name, stderr))
+            'tabix %s failed for %s: %s' % (operation, file_name, stderr))
+    return proc
+
+
+def tabix_index_pileup(tabix_bin, file_name):
+    run_tabix_command(
+        tabix_bin=tabix_bin,
+        tabix_args=['-f', '-s', '1', '-b', '2', '-e', '2'],
+        file_name=file_name,
+        operation='index',
+    )
 
 
 def tabix_list_chromosomes(tabix_bin, file_name):
-    proc = subprocess.run(
-        [tabix_bin, '-l', file_name], check=False,
-        capture_output=True, text=True)
-    if proc.returncode != 0:
-        stderr = proc.stderr.strip()
-        if stderr == '':
-            stderr = 'unknown error'
-        raise TabixError(
-            'tabix list failed for %s: %s' % (file_name, stderr))
+    proc = run_tabix_command(
+        tabix_bin=tabix_bin,
+        tabix_args=['-l'],
+        file_name=file_name,
+        operation='list',
+    )
     return [x for x in proc.stdout.splitlines() if x.strip()]
