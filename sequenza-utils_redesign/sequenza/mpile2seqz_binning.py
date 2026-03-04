@@ -114,51 +114,57 @@ class zip_coordinates:
     For the first object only the start coordinate is taken into account.
     '''
 
+    _sentinel = object()
+
     def __init__(self, item1, item2):
+        self.c1 = item1
         self.c2 = item2
+        self._last_chromosome = None
+
         try:
             coordinates, self._last_data = next(self.c2)
         except StopIteration:
             coordinates, self._last_data = ((None, 0, 0), (None, ))
+
         self._chromosome, self._last_window_s, self._last_window_e = \
             coordinates
-        self.c1 = item1
-        self._last_chromosome = None
-    _sentinel = object()
 
     def __next__(self):
         return self.next()
 
+    def __iter__(self):
+        return iter(self.next, self._sentinel)
+
+    def _advance_c2(self):
+        coordinates, self._last_data = next(self.c2)
+        self._chromosome, self._last_window_s, self._last_window_e = coordinates
+
     def next(self):
-        self.c1_line = next(self.c1)
+        c1_line = next(self.c1)
+
         while True:
-            if self._chromosome == self.c1_line[0][0]:
+            if self._chromosome == c1_line[0][0]:
                 self._last_chromosome = self._chromosome
-                if self.c1_line[0][1] >= self._last_window_s and \
-                        self.c1_line[0][1] < self._last_window_e:
-                    data = self.c1_line[1] + self._last_data
-                    return (self.c1_line[0], data)
-                elif self.c1_line[0][1] < self._last_window_s:
-                    self.c1_line = next(self.c1)
-                elif self.c1_line[0][1] >= self._last_window_e:
-                    coordinates, self._last_data = next(self.c2)
-                    self._chromosome, self._last_window_s, \
-                        self._last_window_e = coordinates
+                pos1 = c1_line[0][1]
+
+                if self._last_window_s <= pos1 < self._last_window_e:
+                    data = c1_line[1] + self._last_data
+                    return (c1_line[0], data)
+
+                if pos1 < self._last_window_s:
+                    c1_line = next(self.c1)
+                else:
+                    self._advance_c2()
             else:
                 if self._last_chromosome != self._chromosome and \
                         self._last_chromosome is not None:
-                    self.c1_line = next(self.c1)
+                    c1_line = next(self.c1)
                 else:
-                    coordinates, self._last_data = next(self.c2)
-                    self._chromosome, self._last_window_s, \
-                        self._last_window_e = coordinates
+                    self._advance_c2()
 
     def close(self):
         self.c1.close()
         self.c2.close()
-
-    def __iter__(self):
-        return (iter(self.next, self._sentinel))
 
 
 def enforce_chr_naming_convention(chroms, label):
