@@ -25,6 +25,17 @@ from sequenza.misc import (
 )
 from sequenza.seqz import binned_seqz, do_seqz, seqz_header
 
+# Internal implementation selector for coordinate zipper.
+# Hardcoded to the new deterministic generator implementation.
+ZIP_COORDINATES_IMPL = 'generator_deterministic'
+
+_CHROMOSOME_KEY_SPECIAL = {
+    'X': 23,
+    'Y': 24,
+    'M': 25,
+    'MT': 25,
+}
+
 
 def canonical_chr_list():
     return ['chr%s' % x for x in list(range(1, 23)) + ['X', 'Y']]
@@ -104,68 +115,127 @@ def split_coordinates(file_in):
         yield ((chromosome, position, position + 1), (data, ))
 
 
-class zip_coordinates:
+def chromosome_sort_key(chromosome):
+    chrom = str(chromosome)
+    bare = chrom[3:] if chrom.startswith('chr') else chrom
+    if bare.isdigit():
+        return (0, int(bare))
+    if bare in _CHROMOSOME_KEY_SPECIAL:
+        return (1, _CHROMOSOME_KEY_SPECIAL[bare])
+    return (2, bare)
+
+
+def _zip_coordinates_generator(item1, item2):
     '''
-    Merge two object that have coordinate chromosome/position.
-    The format of the objects must be a tuple with (coordinates, data)
-    where coordinate is a tuple with chromosome,position_start, position_end
-    and data is a tuple with the data. The data of the two object will be
-    merged for matching lines.
-    For the first object only the start coordinate is taken into account.
+    Merge two coordinate-sorted iterables by position overlap.
+    Input items are tuples: ((chromosome, start, end), data_tuple).
+    For each row in item1, emit when start falls in current item2 window.
     '''
+    c1 = iter(item1)
+    c2 = iter(item2)
 
-    def __init__(self, item1, item2):
-        self.c1 = item1
-        self.c2 = item2
-        self._primed = False
+    try:
+        c2_coordinates, c2_data = next(c2)
+    except StopIteration:
+        return
 
-    def __next__(self):
-        return self.next()
+    c2_chromosome, c2_start, c2_end = c2_coordinates
 
-    def __iter__(self):
-        return self
-
-    def next(self):
-        if not self._primed:
-            self._last_chromosome = None
-            coordinates, self._last_data = next(self.c2)
-            self._chromosome, self._last_window_s, self._last_window_e = \
-                coordinates
-            self._primed = True
-
-        c1_coordinates, c1_data = next(self.c1)
-        out_coordinates = None
-        out_data = None
+    for c1_coordinates, c1_data in c1:
+        c1_chromosome, c1_start, _ = c1_coordinates
+        c1_chrom_key = chromosome_sort_key(c1_chromosome)
 
         while True:
-            c1_chromosome, c1_pos_start, _ = c1_coordinates
-            if self._chromosome != c1_chromosome and \
-                    self._last_chromosome != self._chromosome and \
-                    self._last_chromosome is not None:
-                c1_coordinates, c1_data = next(self.c1)
-            elif self._chromosome != c1_chromosome:
-                coordinates, self._last_data = next(self.c2)
-                self._chromosome, self._last_window_s, self._last_window_e = \
-                    coordinates
-            elif self._last_window_s <= c1_pos_start < self._last_window_e:
-                out_coordinates = c1_coordinates
-                out_data = c1_data + self._last_data
-                self._last_chromosome = self._chromosome
+            c2_chrom_key = chromosome_sort_key(c2_chromosome)
+            if c1_chrom_key < c2_chrom_key:
+                # item1 chromosome is behind item2; advance item1
                 break
-            elif c1_pos_start < self._last_window_s:
-                c1_coordinates, c1_data = next(self.c1)
-                self._last_chromosome = self._chromosome
-            else:
-                coordinates, self._last_data = next(self.c2)
-                self._chromosome, self._last_window_s, self._last_window_e = \
-                    coordinates
-                self._last_chromosome = self._chromosome
+            if c1_chrom_key > c2_chrom_key:
+                # item2 chromosome is behind item1; advance item2
+                try:
+                    c2_coordinates, c2_data = next(c2)
+                except StopIteration:
+                    return
+                c2_chromosome, c2_start, c2_end = c2_coordinates
+                continue
 
-        return (out_coordinates, out_data)
+            # Same chromosome: align by position.
+            if c1_start < c2_start:
+                break
+            if c2_end <= c1_start:
+                try:
+                    c2_coordinates, c2_data = next(c2)
+                except StopIteration:
+                    return
+                c2_chromosome, c2_start, c2_end = c2_coordinates
+                continue
+            yield (c1_coordinates, c1_data + c2_data)
+            break
 
-    def close(self):
-        self.c1.close()
-        self.c2.close()
+
+def _zip_coordinates_legacy(item1, item2):
+    '''
+    Legacy zipper semantics preserved as a generator implementation.
+    '''
+    c1 = iter(item1)
+    c2 = iter(item2)
+
+    try:
+        coordinates, last_data = next(c2)
+    except StopIteration:
+        return
+    chromosome, last_window_s, last_window_e = coordinates
+    last_chromosome = None
+
+    try:
+        c1_coordinates, c1_data = next(c1)
+    except StopIteration:
+        return
+
+    while True:
+        c1_chromosome, c1_pos_start, _ = c1_coordinates
+        if chromosome != c1_chromosome and \
+                last_chromosome != chromosome and \
+                last_chromosome is not None:
+            try:
+                c1_coordinates, c1_data = next(c1)
+            except StopIteration:
+                return
+        elif chromosome != c1_chromosome:
+            try:
+                coordinates, last_data = next(c2)
+            except StopIteration:
+                return
+            chromosome, last_window_s, last_window_e = coordinates
+        elif last_window_s <= c1_pos_start < last_window_e:
+            yield (c1_coordinates, c1_data + last_data)
+            last_chromosome = chromosome
+            try:
+                c1_coordinates, c1_data = next(c1)
+            except StopIteration:
+                return
+        elif c1_pos_start < last_window_s:
+            last_chromosome = chromosome
+            try:
+                c1_coordinates, c1_data = next(c1)
+            except StopIteration:
+                return
+        else:
+            last_chromosome = chromosome
+            try:
+                coordinates, last_data = next(c2)
+            except StopIteration:
+                return
+            chromosome, last_window_s, last_window_e = coordinates
+
+
+def zip_coordinates(item1, item2):
+    if ZIP_COORDINATES_IMPL == 'generator_deterministic':
+        return _zip_coordinates_generator(item1, item2)
+    if ZIP_COORDINATES_IMPL == 'legacy':
+        return _zip_coordinates_legacy(item1, item2)
+    raise RuntimeError('Unsupported zip_coordinates impl: %s' %
+                       ZIP_COORDINATES_IMPL)
 
 
 def enforce_chr_naming_convention(chroms, label):

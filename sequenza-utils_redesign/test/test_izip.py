@@ -26,7 +26,7 @@ class TestIzip(unittest.TestCase):
                 normal), mpile2seqz.split_coordinates(tumor))
             nor_tum_gc = mpile2seqz.zip_coordinates(
                 nor_tum, self.wig_coordinates(gc))
-            res = nor_tum_gc.next()
+            res = next(nor_tum_gc)
             self.assertEqual(res[1][2], '60')
             self.assertEqual(res[1][0].split('\t')[0],
                              res[1][1].split('\t')[0])
@@ -36,7 +36,6 @@ class TestIzip(unittest.TestCase):
             self.assertEqual(res[1][0].split('\t')[0],
                              res[1][1].split('\t')[0])
             self.assertEqual(res[0][1], 224)
-            nor_tum_gc.close()
 
     @staticmethod
     def wig_coordinates(wig_file):
