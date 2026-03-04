@@ -331,7 +331,9 @@ def seqz_lines(input_zip, depth_sum, qlimit, hom_t, het_t, het_f):
 
 def open_pileup(file_name, tabix_bin, regions):
     if len(regions) == 0:
-        return xopen(file_name, 'rt')
+        raise RegionSpecificationError(
+            'open_pileup requires at least one region; '
+            'received an empty region list')
     return closing(indexed_pileup(
         pileup=file_name, tabix_bin=tabix_bin, regions=regions))
 
