@@ -77,6 +77,22 @@ def iter_fasta_windows(fa_file, window):
         )
 
 
+def flush_windows(chrom, start, buffer, window, needed, gc_windows):
+    while len(buffer) >= window:
+        chunk = buffer[:window]
+        if chrom in needed and (100 * chunk.count('N') / window) < 50:
+            gc = int(round(countN(chunk, 'G'), 0) +
+                     round(countN(chunk, 'C'), 0))
+            if chrom not in gc_windows:
+                gc_windows[chrom] = (array('I'), array('B'))
+            starts, values = gc_windows[chrom]
+            starts.append(start)
+            values.append(gc)
+        buffer = buffer[window:]
+        start += window
+    return start, buffer
+
+
 def enforce_chr_naming_convention(chroms, label):
     nochr = [c for c in canonical_nochr_list() if c in set(chroms)]
     if not nochr:
@@ -357,24 +373,27 @@ def prepare_parallel_prerequisites(args):
 
 
 def build_gc_windows_for_regions(reference, window, regions):
+    window = int(window)
     needed = set(str(region).split(':', 1)[0] for region in regions)
     gc_windows = {}
     with xopen(reference, 'rt') as fa_file:
-        for chromosome, start, end, nucleotides in iter_fasta_windows(
-                fa_file, window):
-            if chromosome not in needed:
+        chrom = None
+        start = 1
+        buffer = ''
+        for raw_line in fa_file:
+            line = raw_line.strip()
+            if line == '':
                 continue
-            if (end - start + 1) != window:
+            if line.startswith('>'):
+                start, buffer = flush_windows(
+                    chrom, start, buffer, window, needed, gc_windows)
+                chrom = line.lstrip('>').split()[0]
+                start = 1
+                buffer = ''
                 continue
-            if (100 * nucleotides.count('N') / window) >= 50:
-                continue
-            gc = int(round(countN(nucleotides, 'G'), 0) +
-                     round(countN(nucleotides, 'C'), 0))
-            if chromosome not in gc_windows:
-                gc_windows[chromosome] = (array('I'), array('B'))
-            starts, values = gc_windows[chromosome]
-            starts.append(start)
-            values.append(gc)
+            buffer += line.upper()
+            start, buffer = flush_windows(
+                chrom, start, buffer, window, needed, gc_windows)
     missing = [chrom for chrom in sorted(needed) if chrom not in gc_windows]
     if missing:
         raise GCWindowError(
