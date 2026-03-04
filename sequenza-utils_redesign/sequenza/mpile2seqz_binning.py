@@ -25,10 +25,6 @@ from sequenza.misc import (
 )
 from sequenza.seqz import binned_seqz, do_seqz, seqz_header
 
-# Internal implementation selector for coordinate zipper.
-# Hardcoded to the new deterministic generator implementation.
-ZIP_COORDINATES_IMPL = 'generator_deterministic'
-
 _CHROMOSOME_KEY_SPECIAL = {
     'X': 23,
     'Y': 24,
@@ -173,69 +169,8 @@ def _zip_coordinates_generator(item1, item2):
             break
 
 
-def _zip_coordinates_legacy(item1, item2):
-    '''
-    Legacy zipper semantics preserved as a generator implementation.
-    '''
-    c1 = iter(item1)
-    c2 = iter(item2)
-
-    try:
-        coordinates, last_data = next(c2)
-    except StopIteration:
-        return
-    chromosome, last_window_s, last_window_e = coordinates
-    last_chromosome = None
-
-    try:
-        c1_coordinates, c1_data = next(c1)
-    except StopIteration:
-        return
-
-    while True:
-        c1_chromosome, c1_pos_start, _ = c1_coordinates
-        if chromosome != c1_chromosome and \
-                last_chromosome != chromosome and \
-                last_chromosome is not None:
-            try:
-                c1_coordinates, c1_data = next(c1)
-            except StopIteration:
-                return
-        elif chromosome != c1_chromosome:
-            try:
-                coordinates, last_data = next(c2)
-            except StopIteration:
-                return
-            chromosome, last_window_s, last_window_e = coordinates
-        elif last_window_s <= c1_pos_start < last_window_e:
-            yield (c1_coordinates, c1_data + last_data)
-            last_chromosome = chromosome
-            try:
-                c1_coordinates, c1_data = next(c1)
-            except StopIteration:
-                return
-        elif c1_pos_start < last_window_s:
-            last_chromosome = chromosome
-            try:
-                c1_coordinates, c1_data = next(c1)
-            except StopIteration:
-                return
-        else:
-            last_chromosome = chromosome
-            try:
-                coordinates, last_data = next(c2)
-            except StopIteration:
-                return
-            chromosome, last_window_s, last_window_e = coordinates
-
-
 def zip_coordinates(item1, item2):
-    if ZIP_COORDINATES_IMPL == 'generator_deterministic':
-        return _zip_coordinates_generator(item1, item2)
-    if ZIP_COORDINATES_IMPL == 'legacy':
-        return _zip_coordinates_legacy(item1, item2)
-    raise RuntimeError('Unsupported zip_coordinates impl: %s' %
-                       ZIP_COORDINATES_IMPL)
+    return _zip_coordinates_generator(item1, item2)
 
 
 def enforce_chr_naming_convention(chroms, label):
