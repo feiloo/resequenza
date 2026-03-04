@@ -108,8 +108,6 @@ def enforce_chr_naming_convention(chroms, label):
 def run_mpile2seqz_binning(args, log=None):
     if log is not None:
         log.info('Start mpile2seqz_binning')
-    # Redesign path no longer supports alternate normal-depth input.
-    args.normal2 = None
     if args.out == '-':
         raise OutputConfigurationError(
             'mpile2seqz_binning requires --output prefix; STDOUT is not '
@@ -146,12 +144,6 @@ def resolve_regions_for_parallel(args):
     normal_set = set(normal_chroms)
     tumor_set = set(tumor_chroms)
     canonical = canonical_chr_list()
-    if args.normal2:
-        normal2_chroms = tabix_list_chromosomes(tabix_bin, args.normal2)
-        enforce_chr_naming_convention(normal2_chroms, args.normal2)
-        normal2_set = set(normal2_chroms)
-    else:
-        normal2_set = None
 
     if args.chromosome_selection == 'canonical24':
         missing = []
@@ -161,11 +153,6 @@ def resolve_regions_for_parallel(args):
             missing.append('%s missing: %s' % (args.normal, ', '.join(miss_normal)))
         if miss_tumor:
             missing.append('%s missing: %s' % (args.tumor, ', '.join(miss_tumor)))
-        if normal2_set is not None:
-            miss_normal2 = [c for c in canonical if c not in normal2_set]
-            if miss_normal2:
-                missing.append('%s missing: %s' % (
-                    args.normal2, ', '.join(miss_normal2)))
         if missing:
             raise ChromosomeSelectionError(
                 'chromosome-selection=canonical24 requires all canonical '
@@ -173,18 +160,12 @@ def resolve_regions_for_parallel(args):
                 ' | '.join(missing))
         return canonical
 
-    if normal2_set is None:
-        regions = [chrom for chrom in canonical
-                   if chrom in normal_set and chrom in tumor_set]
-    else:
-        regions = [chrom for chrom in canonical
-                   if chrom in normal_set and chrom in tumor_set and chrom in normal2_set]
+    regions = [chrom for chrom in canonical
+               if chrom in normal_set and chrom in tumor_set]
     if len(regions) == 0:
         raise ChromosomeSelectionError(
             'No canonical chr-prefixed chromosome intersection found across '
-            'inputs. normal=%s tumor=%s%s' % (
-                args.normal, args.tumor,
-                (' normal2=%s' % args.normal2) if args.normal2 else ''))
+            'inputs. normal=%s tumor=%s' % (args.normal, args.tumor))
     return regions
 
 
@@ -250,7 +231,7 @@ def build_region_tasks(args, regions):
         gc_data = region_gc_data(args.gc_windows, region)
         out_path = output_part_path(args.out, chromosome_label)
         tasks.append((
-            args.normal, args.tumor, args.normal2, args.tabix,
+            args.normal, args.tumor, args.tabix,
             args.n, args.qlimit, args.qformat, args.hom,
             args.het, args.het_f, args.window, region, out_path,
             gc_data, args.gc_window))
@@ -258,10 +239,10 @@ def build_region_tasks(args, regions):
 
 
 def _mpile2seqz_binning_region_worker(task):
-    (normal, tumor, normal2, tabix, depth_n, qlimit, qformat, hom,
+    (normal, tumor, tabix, depth_n, qlimit, qformat, hom,
      het, het_f, window, region, out_path, gc_data, gc_window) = task
     args = SimpleNamespace(
-        normal=normal, tumor=tumor, normal2=normal2, tabix=tabix,
+        normal=normal, tumor=tumor, tabix=tabix,
         n=depth_n, qlimit=qlimit, qformat=qformat, hom=hom, het=het,
         het_f=het_f, gc_data=gc_data, gc_window=gc_window)
     out_dir = os.path.dirname(out_path)
@@ -284,10 +265,6 @@ def iter_raw_seqz_lines(args, regions):
         mpup = zip_coordinates(
             split_coordinates(normal), split_coordinates(tumor))
         input_zip = zip_coordinates(mpup, gc_iter)
-        if args.normal2:
-            alt_normal = stack.enter_context(
-                open_pileup(args.normal2, args.tabix, regions))
-            input_zip = zip_coordinates(input_zip, split_coordinates(alt_normal))
         for line in seqz_lines(
                 input_zip, args.n, qlimit, args.hom, args.het, args.het_f):
             yield line
@@ -354,7 +331,7 @@ def resolved_tabix_path(tabix_bin):
 def prepare_parallel_prerequisites(args):
     tabix_bin = resolved_tabix_path(args.tabix)
     files = []
-    for file_name in [args.normal, args.tumor, args.normal2]:
+    for file_name in [args.normal, args.tumor]:
         if file_name and file_name not in files:
             files.append(file_name)
 
