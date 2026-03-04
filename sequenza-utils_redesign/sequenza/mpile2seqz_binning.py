@@ -114,8 +114,6 @@ class zip_coordinates:
     For the first object only the start coordinate is taken into account.
     '''
 
-    _sentinel = object()
-
     def __init__(self, item1, item2):
         self.c1 = item1
         self.c2 = item2
@@ -133,7 +131,7 @@ class zip_coordinates:
         return self.next()
 
     def __iter__(self):
-        return iter(self.next, self._sentinel)
+        return self
 
     def _advance_c2(self):
         coordinates, self._last_data = next(self.c2)
@@ -143,24 +141,26 @@ class zip_coordinates:
         c1_line = next(self.c1)
 
         while True:
-            if self._chromosome == c1_line[0][0]:
-                self._last_chromosome = self._chromosome
-                pos1 = c1_line[0][1]
-
-                if self._last_window_s <= pos1 < self._last_window_e:
-                    data = c1_line[1] + self._last_data
-                    return (c1_line[0], data)
-
-                if pos1 < self._last_window_s:
-                    c1_line = next(self.c1)
-                else:
-                    self._advance_c2()
-            else:
+            if self._chromosome != c1_line[0][0]:
                 if self._last_chromosome != self._chromosome and \
                         self._last_chromosome is not None:
                     c1_line = next(self.c1)
-                else:
-                    self._advance_c2()
+                    continue
+                self._advance_c2()
+                continue
+
+            self._last_chromosome = self._chromosome
+            pos1 = c1_line[0][1]
+
+            if self._last_window_s <= pos1 < self._last_window_e:
+                data = c1_line[1] + self._last_data
+                return (c1_line[0], data)
+
+            if pos1 < self._last_window_s:
+                c1_line = next(self.c1)
+                continue
+
+            self._advance_c2()
 
     def close(self):
         self.c1.close()
