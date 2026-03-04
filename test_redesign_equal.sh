@@ -33,7 +33,9 @@ Options:
   --copynumber-src DIR   Legacy alias: set both old/new copynumber source dirs
   --old-r-lib DIR        R library for baseline run (default: ephemeral_build_testdata/r_libs/old_sequenza_300)
   --new-r-lib DIR        R library for redesign run (default: ephemeral_build_testdata/r_libs/redesign_sequenza_300)
-  --wipe-caches          Remove cached seqz/results/pileup artifacts before running
+  --wipe-cache           Remove cached seqz/results artifacts before running
+  --wipe-caches          Alias of --wipe-cache
+  --wipe-pileups         Also remove cached normal/tumor pileups
   --deps-only            Install deps + sequenza in old/new libs, then exit
   --force                Re-run all steps even if cached outputs exist
   -h, --help             Show this help
@@ -42,7 +44,9 @@ Behavior:
   - Installs missing R deps separately for old and redesign libs.
   - Pins old/reference iotools to 0.3-2 for sequenza 3.0.0 compatibility.
   - Reuses cached package dirs from --cache-r-lib when available.
-  - When --wipe-caches (or --force) is set, removes cached run artifacts first.
+  - --wipe-cache/--wipe-caches removes cached run artifacts (not pileups).
+  - --wipe-pileups additionally removes cached pileup artifacts.
+  - --force re-runs steps even if cached outputs exist.
   - With --deps-only, skips pipeline execution after dependency install.
   - Installs sequenza from each source dir into its corresponding lib.
   - Runs old pipeline from BAM inputs.
@@ -78,6 +82,7 @@ old_iotools_pin="0.3-2"
 old_r_lib="${data_root}/r_libs/old_sequenza_300"
 new_r_lib="${data_root}/r_libs/redesign_sequenza_300"
 wipe_caches=0
+wipe_pileups=0
 deps_only=0
 force=0
 
@@ -119,8 +124,10 @@ while [[ $# -gt 0 ]]; do
       old_r_lib="$2"; shift 2 ;;
     --new-r-lib)
       new_r_lib="$2"; shift 2 ;;
-    --wipe-caches)
+    --wipe-cache|--wipe-caches)
       wipe_caches=1; shift ;;
+    --wipe-pileups)
+      wipe_pileups=1; shift ;;
     --deps-only)
       deps_only=1; shift ;;
     --force)
@@ -215,6 +222,9 @@ mkdir -p "$old_r_lib" "$new_r_lib" "$tmpdir" "$old_outdir" "$new_outdir"
 if [[ "$wipe_caches" -eq 1 || "$force" -eq 1 ]]; then
   wipe_run_cache "$old_outdir" "$sample_id"
   wipe_run_cache "$new_outdir" "$sample_id"
+fi
+
+if [[ "$wipe_pileups" -eq 1 ]]; then
   wipe_pileup_cache "$tmpdir" "$sample_id"
 fi
 
