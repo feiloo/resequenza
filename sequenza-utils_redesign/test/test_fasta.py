@@ -1,8 +1,7 @@
 import unittest
 import os
 from sequenza import misc
-from sequenza.mpile2seqz_binning import iter_fasta_windows
-from test import ensure_test_data_cache, file_required_for_tests
+from test import ensure_test_data_cache, file_required_for_tests, iter_fasta_windows
 
 
 class TestFasta(unittest.TestCase):

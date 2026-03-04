@@ -41,47 +41,6 @@ def canonical_nochr_list():
     return [str(x) for x in list(range(1, 23)) + ['X', 'Y']]
 
 
-def iter_fasta_windows(fa_file, window):
-    window = int(window)
-    chromosome = None
-    start = 1
-    buffer = ''
-
-    for raw_line in fa_file:
-        line = raw_line.strip()
-        if line == '':
-            continue
-        if line.startswith('>'):
-            if chromosome is not None:
-                while len(buffer) >= window:
-                    yield (
-                        chromosome, start, start + window - 1, buffer[:window]
-                    )
-                    buffer = buffer[window:]
-                    start += window
-                if buffer != '':
-                    yield (
-                        chromosome, start, start + len(buffer) - 1, buffer
-                    )
-            chromosome = line.lstrip('>').split()[0]
-            start = 1
-            buffer = ''
-            continue
-
-        buffer += line.upper()
-        while len(buffer) >= window:
-            yield (
-                chromosome, start, start + window - 1, buffer[:window]
-            )
-            buffer = buffer[window:]
-            start += window
-
-    if chromosome is not None and buffer != '':
-        yield (
-            chromosome, start, start + len(buffer) - 1, buffer
-        )
-
-
 def flush_windows(chrom, start, buffer, window, needed, gc_windows):
     while len(buffer) >= window:
         chunk = buffer[:window]

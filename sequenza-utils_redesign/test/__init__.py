@@ -14,7 +14,6 @@ import subprocess
 from typing import Iterable
 
 from sequenza.misc import countN, xopen
-from sequenza.mpile2seqz_binning import iter_fasta_windows
 
 
 def _abspath(path: str) -> str:
@@ -63,6 +62,47 @@ def _run(cmd: Iterable[str]) -> None:
     proc = subprocess.run(list(cmd), check=False)
     if proc.returncode != 0:
         raise RuntimeError("Command failed: %s" % " ".join(cmd))
+
+
+def iter_fasta_windows(fa_file, window):
+    window = int(window)
+    chromosome = None
+    start = 1
+    buffer = ""
+
+    for raw_line in fa_file:
+        line = raw_line.strip()
+        if line == "":
+            continue
+        if line.startswith(">"):
+            if chromosome is not None:
+                while len(buffer) >= window:
+                    yield (
+                        chromosome, start, start + window - 1, buffer[:window]
+                    )
+                    buffer = buffer[window:]
+                    start += window
+                if buffer != "":
+                    yield (
+                        chromosome, start, start + len(buffer) - 1, buffer
+                    )
+            chromosome = line.lstrip(">").split()[0]
+            start = 1
+            buffer = ""
+            continue
+
+        buffer += line.upper()
+        while len(buffer) >= window:
+            yield (
+                chromosome, start, start + window - 1, buffer[:window]
+            )
+            buffer = buffer[window:]
+            start += window
+
+    if chromosome is not None and buffer != "":
+        yield (
+            chromosome, start, start + len(buffer) - 1, buffer
+        )
 
 
 def _ensure_seed_inputs() -> None:
