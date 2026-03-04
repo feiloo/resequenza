@@ -143,28 +143,23 @@ class zip_coordinates:
                     self._last_chromosome != self._chromosome and \
                     self._last_chromosome is not None:
                 c1_coordinates, c1_data = next(self.c1)
-                continue
             elif self._chromosome != c1_chromosome:
                 coordinates, self._last_data = next(self.c2)
                 self._chromosome, self._last_window_s, self._last_window_e = \
                     coordinates
-                continue
-
-            if self._last_window_s <= c1_pos_start < self._last_window_e:
+            elif self._last_window_s <= c1_pos_start < self._last_window_e:
                 out_coordinates = c1_coordinates
                 out_data = c1_data + self._last_data
                 self._last_chromosome = self._chromosome
                 break
-
-            if c1_pos_start < self._last_window_s:
+            elif c1_pos_start < self._last_window_s:
                 c1_coordinates, c1_data = next(self.c1)
                 self._last_chromosome = self._chromosome
-                continue
-
-            coordinates, self._last_data = next(self.c2)
-            self._chromosome, self._last_window_s, self._last_window_e = \
-                coordinates
-            self._last_chromosome = self._chromosome
+            else:
+                coordinates, self._last_data = next(self.c2)
+                self._chromosome, self._last_window_s, self._last_window_e = \
+                    coordinates
+                self._last_chromosome = self._chromosome
 
         return (out_coordinates, out_data)
 
