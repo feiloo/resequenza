@@ -89,13 +89,14 @@ def add_mpile2seqz_binning_args(parser):
 
     parser_subset.add_argument(
         "-C", '--chromosome', dest='chr', nargs="+", default=[],
-        help=('Restrict processing to one or more chromosomes/regions. '
-              'Format: chr or chr:start-end'))
+        help=('Restrict processing to one or more whole chromosomes only. '
+              'Format: chrN or N, where N is 1..22, X, or Y. '
+              'Coordinate ranges are not supported.'))
     parser_subset.add_argument(
         '--parallel', dest='nproc', type=int,
         default=(os.cpu_count() or 1),
         help=('Number of chromosome workers. When >1, processing is '
-              'parallelized across chromosomes/regions. '
+              'parallelized across chromosomes. '
               'Default is all available CPU cores.'))
     parser_subset.add_argument(
         '--chromosome-selection', dest='chromosome_selection',

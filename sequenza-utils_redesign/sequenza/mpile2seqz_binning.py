@@ -144,6 +144,48 @@ def enforce_chr_naming_convention(chroms, label):
         % (label, ', '.join(nochr)))
 
 
+def validate_canonical_chromosomes(regions, source_label):
+    """
+    Validate and de-duplicate whole-chromosome selections.
+    Accepts canonical 1..22,X,Y labels, with or without chr-prefix.
+    Returns regions preserving caller-provided label form.
+    """
+    canonical_suffixes = set(canonical_nochr_list())
+    seen = set()
+    validated = []
+
+    for raw_region in regions:
+        region = str(raw_region)
+        if ':' in region:
+            raise RegionSpecificationError(
+                '%s contains coordinate region "%s". '
+                'Only whole chromosomes are supported (chr1..chr22, chrX, '
+                'chrY, or 1..22, X, Y).'
+                % (source_label, region))
+
+        chromosome = region
+        if chromosome.startswith('chr'):
+            suffix = chromosome[3:]
+        else:
+            suffix = chromosome
+        if suffix not in canonical_suffixes:
+            raise RegionSpecificationError(
+                'Unsupported chromosome label "%s" in %s. '
+                'Use canonical chromosomes: chr1..chr22, chrX, chrY '
+                '(or 1..22, X, Y).'
+                % (region, source_label))
+
+        normalized = 'chr%s' % suffix
+        if normalized in seen:
+            raise RegionSpecificationError(
+                'Duplicate chromosome after normalization in %s: %s'
+                % (source_label, normalized))
+        seen.add(normalized)
+        validated.append(region)
+
+    return validated
+
+
 def run_mpile2seqz_binning(args, log=None):
     if log is not None:
         log.info('Start mpile2seqz_binning')
@@ -159,21 +201,13 @@ def run_mpile2seqz_binning(args, log=None):
         window=args.gc_window,
         regions=regions)
     cleanup_partition_outputs(args.out)
-
-    if args.nproc > 1 and len(regions) >= 2:
-        write_parallel_binned_seqz(args, regions)
-    else:
-        if args.nproc > 1 and len(regions) < 2:
-            if log is not None:
-                log.info(
-                    'Parallel worker count set to %s but <2 regions were '
-                    'available; running in serial mode.', args.nproc)
-        write_serial_binned_seqz(args, regions)
+    write_binned_seqz(args, regions, log=log)
 
 
 def resolve_regions_for_parallel(args):
     if args.chr:
-        return list(args.chr)
+        return validate_canonical_chromosomes(
+            list(args.chr), '--chromosome')
 
     tabix_bin = resolved_tabix_path(args.tabix)
     normal_chroms = tabix_list_chromosomes(tabix_bin, args.normal)
@@ -197,7 +231,8 @@ def resolve_regions_for_parallel(args):
                 'chromosome-selection=canonical24 requires all canonical '
                 'chr-prefixed chromosomes in every input. %s' %
                 ' | '.join(missing))
-        return canonical
+        return validate_canonical_chromosomes(
+            canonical, '--chromosome-selection canonical24')
 
     regions = [chrom for chrom in canonical
                if chrom in normal_set and chrom in tumor_set]
@@ -205,23 +240,27 @@ def resolve_regions_for_parallel(args):
         raise ChromosomeSelectionError(
             'No canonical chr-prefixed chromosome intersection found across '
             'inputs. normal=%s tumor=%s' % (args.normal, args.tumor))
-    return regions
+    return validate_canonical_chromosomes(
+        regions, '--chromosome-selection intersection')
 
 
-def write_parallel_binned_seqz(args, regions):
+def write_binned_seqz(args, regions, log=None):
     tasks = build_region_tasks(args, regions)
     worker_count = max(1, min(args.nproc, len(tasks)))
+    if worker_count < 2:
+        if args.nproc > 1 and len(tasks) < 2 and log is not None:
+            log.info(
+                'Parallel worker count set to %s but <2 regions were '
+                'available; running in serial mode.', args.nproc)
+        for task in tasks:
+            _mpile2seqz_binning_region_worker(task)
+        return
+
     with ProcessPoolExecutor(max_workers=worker_count) as pool:
         futures = [pool.submit(_mpile2seqz_binning_region_worker, task)
                    for task in tasks]
         for future in as_completed(futures):
             future.result()
-
-
-def write_serial_binned_seqz(args, regions):
-    tasks = build_region_tasks(args, regions)
-    for task in tasks:
-        _mpile2seqz_binning_region_worker(task)
 
 
 def normalize_chromosome_label(region):
@@ -255,18 +294,8 @@ def cleanup_partition_outputs(prefix):
 
 def build_region_tasks(args, regions):
     tasks = []
-    seen_labels = set()
     for region in regions:
-        if ':' in str(region):
-            raise RegionSpecificationError(
-                'Coordinate regions are not supported by mpile2seqz_binning '
-                'output mode. Use whole chromosomes (e.g. chr1 or 1).')
         chromosome_label = normalize_chromosome_label(region)
-        if chromosome_label in seen_labels:
-            raise RegionSpecificationError(
-                'Duplicate chromosome after normalization: %s' %
-                chromosome_label)
-        seen_labels.add(chromosome_label)
         gc_data = region_gc_data(args.gc_windows, region)
         out_path = output_part_path(args.out, chromosome_label)
         tasks.append((
