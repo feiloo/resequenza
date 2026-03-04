@@ -117,15 +117,7 @@ class zip_coordinates:
     def __init__(self, item1, item2):
         self.c1 = item1
         self.c2 = item2
-        self._last_chromosome = None
-
-        try:
-            coordinates, self._last_data = next(self.c2)
-        except StopIteration:
-            coordinates, self._last_data = ((None, 0, 0), (None, ))
-
-        self._chromosome, self._last_window_s, self._last_window_e = \
-            coordinates
+        self._primed = False
 
     def __next__(self):
         return self.next()
@@ -133,11 +125,14 @@ class zip_coordinates:
     def __iter__(self):
         return self
 
-    def _advance_c2(self):
-        coordinates, self._last_data = next(self.c2)
-        self._chromosome, self._last_window_s, self._last_window_e = coordinates
-
     def next(self):
+        if not self._primed:
+            self._last_chromosome = None
+            coordinates, self._last_data = next(self.c2)
+            self._chromosome, self._last_window_s, self._last_window_e = \
+                coordinates
+            self._primed = True
+
         c1_line = next(self.c1)
 
         while True:
@@ -146,7 +141,9 @@ class zip_coordinates:
                         self._last_chromosome is not None:
                     c1_line = next(self.c1)
                     continue
-                self._advance_c2()
+                coordinates, self._last_data = next(self.c2)
+                self._chromosome, self._last_window_s, self._last_window_e = \
+                    coordinates
                 continue
 
             self._last_chromosome = self._chromosome
@@ -160,7 +157,9 @@ class zip_coordinates:
                 c1_line = next(self.c1)
                 continue
 
-            self._advance_c2()
+            coordinates, self._last_data = next(self.c2)
+            self._chromosome, self._last_window_s, self._last_window_e = \
+                coordinates
 
     def close(self):
         self.c1.close()
