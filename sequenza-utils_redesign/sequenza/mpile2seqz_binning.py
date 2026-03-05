@@ -32,10 +32,6 @@ _CHROMOSOME_KEY_SPECIAL = {
     'MT': 25,
 }
 
-# Internal input-zip selector.
-# Keep "nested" available for testing/equality checks.
-INPUT_ZIP_IMPL = 'three_way'
-
 
 def canonical_chr_list():
     return ['chr%s' % x for x in list(range(1, 23)) + ['X', 'Y']]
@@ -84,63 +80,9 @@ def chromosome_sort_key(chromosome):
     return (2, bare)
 
 
-def _zip_coordinates_generator(item1, item2):
-    '''
-    Merge two coordinate-sorted iterables by position overlap.
-    Input items are tuples: ((chromosome, start, end), data_tuple).
-    For each row in item1, emit when start falls in current item2 window.
-    '''
-    c1 = iter(item1)
-    c2 = iter(item2)
-
-    try:
-        c2_coordinates, c2_data = next(c2)
-    except StopIteration:
-        return
-
-    c2_chromosome, c2_start, c2_end = c2_coordinates
-
-    for c1_coordinates, c1_data in c1:
-        c1_chromosome, c1_start, _ = c1_coordinates
-        c1_chrom_key = chromosome_sort_key(c1_chromosome)
-
-        while True:
-            c2_chrom_key = chromosome_sort_key(c2_chromosome)
-            if c1_chrom_key < c2_chrom_key:
-                # item1 chromosome is behind item2; advance item1
-                break
-            if c1_chrom_key > c2_chrom_key:
-                # item2 chromosome is behind item1; advance item2
-                try:
-                    c2_coordinates, c2_data = next(c2)
-                except StopIteration:
-                    return
-                c2_chromosome, c2_start, c2_end = c2_coordinates
-                continue
-
-            # Same chromosome: align by position.
-            if c1_start < c2_start:
-                break
-            if c2_end <= c1_start:
-                try:
-                    c2_coordinates, c2_data = next(c2)
-                except StopIteration:
-                    return
-                c2_chromosome, c2_start, c2_end = c2_coordinates
-                continue
-            yield (c1_coordinates, c1_data + c2_data)
-            break
-
-
-def zip_coordinates(item1, item2):
-    return _zip_coordinates_generator(item1, item2)
-
-
-def zip_coordinates2(normal_coords, tumor_coords, gc_iter):
+def zip_coordinates(normal_coords, tumor_coords, gc_iter):
     """
     Three-way coordinate zipper for normal/tumor/gc streams.
-    Equivalent to:
-      zip_coordinates(zip_coordinates(normal_coords, tumor_coords), gc_iter)
     """
     normal_it = iter(normal_coords)
     tumor_it = iter(tumor_coords)
@@ -191,17 +133,6 @@ def zip_coordinates2(normal_coords, tumor_coords, gc_iter):
 
         if gc_item is None:
             return
-
-
-def build_input_zip(normal_coords, tumor_coords, gc_iter, impl=None):
-    selected_impl = INPUT_ZIP_IMPL if impl is None else impl
-    if selected_impl == 'three_way':
-        return zip_coordinates2(normal_coords, tumor_coords, gc_iter)
-    if selected_impl == 'nested':
-        return zip_coordinates(
-            zip_coordinates(normal_coords, tumor_coords), gc_iter)
-    raise RuntimeError('Unsupported input zip implementation: %s'
-                       % selected_impl)
 
 
 def enforce_chr_naming_convention(chroms, label):
@@ -402,7 +333,7 @@ def iter_raw_seqz_lines(args, regions):
     with ExitStack() as stack:
         normal = stack.enter_context(open_pileup(args.normal, args.tabix, regions))
         tumor = stack.enter_context(open_pileup(args.tumor, args.tabix, regions))
-        input_zip = build_input_zip(
+        input_zip = zip_coordinates(
             split_coordinates(normal),
             split_coordinates(tumor),
             gc_iter,
