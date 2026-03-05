@@ -32,6 +32,10 @@ _CHROMOSOME_KEY_SPECIAL = {
     'MT': 25,
 }
 
+# Internal input-zip selector.
+# Keep "nested" available for testing/equality checks.
+INPUT_ZIP_IMPL = 'three_way'
+
 
 def canonical_chr_list():
     return ['chr%s' % x for x in list(range(1, 23)) + ['X', 'Y']]
@@ -130,6 +134,74 @@ def _zip_coordinates_generator(item1, item2):
 
 def zip_coordinates(item1, item2):
     return _zip_coordinates_generator(item1, item2)
+
+
+def zip_coordinates2(normal_coords, tumor_coords, gc_iter):
+    """
+    Three-way coordinate zipper for normal/tumor/gc streams.
+    Equivalent to:
+      zip_coordinates(zip_coordinates(normal_coords, tumor_coords), gc_iter)
+    """
+    normal_it = iter(normal_coords)
+    tumor_it = iter(tumor_coords)
+    gc_it = iter(gc_iter)
+
+    def next_or_none(iterator):
+        try:
+            return next(iterator)
+        except StopIteration:
+            return None
+
+    tumor_item = next_or_none(tumor_it)
+    gc_item = next_or_none(gc_it)
+    if tumor_item is None or gc_item is None:
+        return
+
+    for n_coord, n_data in normal_it:
+        n_chr, n_pos, _ = n_coord
+        n_key = chromosome_sort_key(n_chr)
+
+        while tumor_item is not None:
+            (t_chr, t_start, t_end), t_data = tumor_item
+            t_key = chromosome_sort_key(t_chr)
+            if n_key < t_key or (n_key == t_key and n_pos < t_start):
+                break
+            if n_key > t_key or (n_key == t_key and n_pos >= t_end):
+                tumor_item = next_or_none(tumor_it)
+                continue
+            break
+        if tumor_item is None:
+            return
+
+        (t_chr, t_start, _), t_data = tumor_item
+        t_key = chromosome_sort_key(t_chr)
+        if n_key < t_key or (n_key == t_key and n_pos < t_start):
+            continue
+
+        while gc_item is not None:
+            (g_chr, g_start, g_end), g_data = gc_item
+            g_key = chromosome_sort_key(g_chr)
+            if n_key > g_key or (n_key == g_key and n_pos >= g_end):
+                gc_item = next_or_none(gc_it)
+                continue
+            if n_key < g_key or (n_key == g_key and n_pos < g_start):
+                break
+            yield (n_coord, n_data + t_data + g_data)
+            break
+
+        if gc_item is None:
+            return
+
+
+def build_input_zip(normal_coords, tumor_coords, gc_iter, impl=None):
+    selected_impl = INPUT_ZIP_IMPL if impl is None else impl
+    if selected_impl == 'three_way':
+        return zip_coordinates2(normal_coords, tumor_coords, gc_iter)
+    if selected_impl == 'nested':
+        return zip_coordinates(
+            zip_coordinates(normal_coords, tumor_coords), gc_iter)
+    raise RuntimeError('Unsupported input zip implementation: %s'
+                       % selected_impl)
 
 
 def enforce_chr_naming_convention(chroms, label):
@@ -330,9 +402,11 @@ def iter_raw_seqz_lines(args, regions):
     with ExitStack() as stack:
         normal = stack.enter_context(open_pileup(args.normal, args.tabix, regions))
         tumor = stack.enter_context(open_pileup(args.tumor, args.tabix, regions))
-        mpup = zip_coordinates(
-            split_coordinates(normal), split_coordinates(tumor))
-        input_zip = zip_coordinates(mpup, gc_iter)
+        input_zip = build_input_zip(
+            split_coordinates(normal),
+            split_coordinates(tumor),
+            gc_iter,
+        )
         for line in seqz_lines(
                 input_zip, args.n, qlimit, args.hom, args.het, args.het_f):
             yield line
