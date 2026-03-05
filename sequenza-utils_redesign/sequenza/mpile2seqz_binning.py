@@ -81,13 +81,23 @@ def chromosome_sort_key(chromosome):
     return (2, bare)
 
 
-def zip_coordinates(normal_coords, tumor_coords, gc_iter):
+def zip_coordinates(normal_coords, tumor_coords, gc_data, gc_window):
     """
     Three-way coordinate zipper for normal/tumor/gc streams.
+
+    Parameters:
+    - normal_coords: iterator yielding pileup-like coordinate/data tuples
+    - tumor_coords: iterator yielding pileup-like coordinate/data tuples
+    - gc_data: tuple (chromosome, starts, gc_values)
+    - gc_window: GC window size used to construct window coordinates
     """
     normal_it = iter(normal_coords)
     tumor_it = iter(tumor_coords)
-    gc_it = iter(gc_iter)
+    chromosome, starts, gc_values = gc_data
+    gc_it = (
+        ((chromosome, int(start), int(start) + gc_window), (int(gc),))
+        for start, gc in zip(starts, gc_values)
+    )
 
     tumor_item = next(tumor_it, None)
     gc_item = next(gc_it, None)
@@ -329,14 +339,14 @@ def _mpile2seqz_binning_region_worker(task):
 def iter_raw_seqz_lines(args, regions):
     yield '\t'.join(map(str, seqz_header())) + '\n'
     qlimit = parse_qlimit(args.qlimit, args.qformat)
-    gc_iter = iter_gc_windows(args.gc_data, args.gc_window)
     with ExitStack() as stack:
         normal = stack.enter_context(open_pileup(args.normal, args.tabix, regions))
         tumor = stack.enter_context(open_pileup(args.tumor, args.tabix, regions))
         input_zip = zip_coordinates(
             split_coordinates(normal),
             split_coordinates(tumor),
-            gc_iter,
+            args.gc_data,
+            gc_window=args.gc_window,
         )
         for line in seqz_lines(
                 input_zip, args.n, qlimit, args.hom, args.het, args.het_f):
@@ -386,12 +396,6 @@ def region_gc_data(gc_windows, region):
             'chromosome names. Available FASTA chromosomes: %s'
             % (chromosome, region, avail_preview))
     return (chromosome, gc_windows[chromosome][0], gc_windows[chromosome][1])
-
-
-def iter_gc_windows(gc_data, gc_window):
-    chromosome, starts, gc_values = gc_data
-    for start, gc in zip(starts, gc_values):
-        yield ((chromosome, int(start), int(start) + gc_window), (int(gc),))
 
 
 def resolved_tabix_path(tabix_bin):

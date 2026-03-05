@@ -1,5 +1,6 @@
 import unittest
 import os
+from array import array
 from sequenza import misc
 from sequenza import mpile2seqz_binning as mpile2seqz
 from test import ensure_test_data_cache, file_required_for_tests
@@ -22,18 +23,18 @@ class TestIzip(unittest.TestCase):
                 as tumor, \
                 misc.xopen(gc_path, 'rt') \
                 as gc:
-            input_zip = mpile2seqz.zip_coordinates(
-                mpile2seqz.split_coordinates(normal),
-                mpile2seqz.split_coordinates(tumor),
-                self.wig_coordinates(gc),
+            out = self.run_three_way_zip(
+                list(mpile2seqz.split_coordinates(normal)),
+                list(mpile2seqz.split_coordinates(tumor)),
+                list(self.wig_coordinates(gc)),
             )
-            res = next(input_zip)
-            self.assertEqual(res[1][2], '60')
+            res = out[0]
+            self.assertEqual(res[1][2], 60)
             self.assertEqual(res[1][0].split('\t')[0],
                              res[1][1].split('\t')[0])
             self.assertEqual(res[0][1], 223)
-            res = next(input_zip)
-            self.assertEqual(res[1][2], '60')
+            res = out[1]
+            self.assertEqual(res[1][2], 60)
             self.assertEqual(res[1][0].split('\t')[0],
                              res[1][1].split('\t')[0])
             self.assertEqual(res[0][1], 224)
@@ -51,14 +52,14 @@ class TestIzip(unittest.TestCase):
         with misc.xopen(normal_path, 'rt') as normal, \
                 misc.xopen(tumor_path, 'rt') as tumor, \
                 misc.xopen(gc_path, 'rt') as gc:
-            out = list(mpile2seqz.zip_coordinates(
-                mpile2seqz.split_coordinates(normal),
-                mpile2seqz.split_coordinates(tumor),
-                self.wig_coordinates(gc),
-            ))
+            out = self.run_three_way_zip(
+                list(mpile2seqz.split_coordinates(normal)),
+                list(mpile2seqz.split_coordinates(tumor)),
+                list(self.wig_coordinates(gc)),
+            )
             self.assertGreater(len(out), 0)
             res = out[0]
-            self.assertEqual(res[1][2], '60')
+            self.assertEqual(res[1][2], 60)
             self.assertEqual(res[1][0].split('\t')[0],
                              res[1][1].split('\t')[0])
             self.assertEqual(res[0][1], 223)
@@ -92,7 +93,7 @@ class TestIzip(unittest.TestCase):
         ]
         out = self.run_three_way_zip(normal_coords, tumor_coords, gc_coords)
         self.assertEqual([x[0][1] for x in out], [100, 109, 110])
-        self.assertEqual([x[1][2] for x in out], ['60', '60', '61'])
+        self.assertEqual([x[1][2] for x in out], [60, 60, 61])
 
     def test_three_way_zip_chromosome_transition_and_missing_positions(self):
         normal_coords = [
@@ -110,7 +111,7 @@ class TestIzip(unittest.TestCase):
         ]
         out = self.run_three_way_zip(normal_coords, tumor_coords, gc_coords)
         self.assertEqual([(c[0], c[1]) for c, _ in out], [('chr1', 6), ('chr2', 1)])
-        self.assertEqual([x[1][2] for x in out], ['50', '51'])
+        self.assertEqual([x[1][2] for x in out], [50, 51])
 
     def test_three_way_zip_tumor_exhaustion_stops_output(self):
         normal_coords = [
@@ -135,14 +136,49 @@ class TestIzip(unittest.TestCase):
         gc_coords = [self.gc_coord('chr1', 10, 20, '62')]
         out = self.run_three_way_zip(normal_coords, tumor_coords, gc_coords)
         self.assertEqual([(c[0], c[1]) for c, _ in out], [('chr1', 15)])
-        self.assertEqual([x[1][2] for x in out], ['62'])
+        self.assertEqual([x[1][2] for x in out], [62])
 
     def run_three_way_zip(self, normal_coords, tumor_coords, gc_coords):
-        return list(mpile2seqz.zip_coordinates(
-            iter(normal_coords),
-            iter(tumor_coords),
-            iter(gc_coords),
-        ))
+        normal_by_chr = {}
+        tumor_by_chr = {}
+        gc_by_chr = {}
+
+        for item in normal_coords:
+            normal_by_chr.setdefault(item[0][0], []).append(item)
+        for item in tumor_coords:
+            tumor_by_chr.setdefault(item[0][0], []).append(item)
+        for item in gc_coords:
+            gc_by_chr.setdefault(item[0][0], []).append(item)
+
+        chromosomes = sorted(
+            set(gc_by_chr.keys()),
+            key=mpile2seqz.chromosome_sort_key)
+        out = []
+        for chromosome in chromosomes:
+            gc_chrom = gc_by_chr.get(chromosome, [])
+            if len(gc_chrom) == 0:
+                continue
+            starts = array('I')
+            values = array('B')
+            gc_window = None
+            for coord, data in gc_chrom:
+                _, start, end = coord
+                span = int(end) - int(start)
+                if gc_window is None:
+                    gc_window = span
+                elif gc_window != span:
+                    raise ValueError(
+                        'mixed GC window sizes for chromosome %s' % chromosome)
+                starts.append(int(start))
+                values.append(int(data[0]))
+
+            out.extend(list(mpile2seqz.zip_coordinates(
+                iter(normal_by_chr.get(chromosome, [])),
+                iter(tumor_by_chr.get(chromosome, [])),
+                (chromosome, starts, values),
+                gc_window=gc_window,
+            )))
+        return out
 
     @staticmethod
     def pile_coord(chromosome, position, data):
@@ -169,7 +205,6 @@ class TestIzip(unittest.TestCase):
             start = int(position)
             end = start + span
             yield ((chromosome, start, end), (value,))
-
 
 if __name__ == '__main__':
     unittest.main()
