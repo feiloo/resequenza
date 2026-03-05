@@ -6,6 +6,7 @@ from concurrent.futures import (
 )
 from array import array
 from types import SimpleNamespace
+from itertools import chain
 import os
 import shutil
 import subprocess
@@ -88,14 +89,8 @@ def zip_coordinates(normal_coords, tumor_coords, gc_iter):
     tumor_it = iter(tumor_coords)
     gc_it = iter(gc_iter)
 
-    def next_or_none(iterator):
-        try:
-            return next(iterator)
-        except StopIteration:
-            return None
-
-    tumor_item = next_or_none(tumor_it)
-    gc_item = next_or_none(gc_it)
+    tumor_item = next(tumor_it, None)
+    gc_item = next(gc_it, None)
     if tumor_item is None or gc_item is None:
         return
 
@@ -103,35 +98,40 @@ def zip_coordinates(normal_coords, tumor_coords, gc_iter):
         n_chr, n_pos, _ = n_coord
         n_key = chromosome_sort_key(n_chr)
 
-        while tumor_item is not None:
-            (t_chr, t_start, t_end), t_data = tumor_item
+        for t_coord, t_data in chain((tumor_item,), tumor_it):
+            tumor_item = (t_coord, t_data)
+            t_chr, t_start, t_end = t_coord
             t_key = chromosome_sort_key(t_chr)
+
             if n_key < t_key or (n_key == t_key and n_pos < t_start):
+                # normal row is behind current tumor item
                 break
             if n_key > t_key or (n_key == t_key and n_pos >= t_end):
-                tumor_item = next_or_none(tumor_it)
+                # tumor item is behind normal row
                 continue
-            break
-        if tumor_item is None:
-            return
 
-        (t_chr, t_start, _), t_data = tumor_item
-        t_key = chromosome_sort_key(t_chr)
-        if n_key < t_key or (n_key == t_key and n_pos < t_start):
-            continue
+            for g_coord, g_data in chain((gc_item,), gc_it):
+                gc_item = (g_coord, g_data)
+                g_chr, g_start, g_end = g_coord
+                g_key = chromosome_sort_key(g_chr)
 
-        while gc_item is not None:
-            (g_chr, g_start, g_end), g_data = gc_item
-            g_key = chromosome_sort_key(g_chr)
-            if n_key > g_key or (n_key == g_key and n_pos >= g_end):
-                gc_item = next_or_none(gc_it)
-                continue
-            if n_key < g_key or (n_key == g_key and n_pos < g_start):
+                if n_key > g_key or (n_key == g_key and n_pos >= g_end):
+                    # gc window is behind normal row
+                    continue
+                if n_key < g_key or (n_key == g_key and n_pos < g_start):
+                    # normal row is behind current gc window
+                    break
+
+                yield (n_coord, n_data + t_data + g_data)
                 break
-            yield (n_coord, n_data + t_data + g_data)
-            break
+            else:
+                # GC iterator exhausted while catching up.
+                return
 
-        if gc_item is None:
+            # Tumor is aligned to this normal row; proceed to next normal row.
+            break
+        else:
+            # Tumor iterator exhausted while catching up.
             return
 
 
