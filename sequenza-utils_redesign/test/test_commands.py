@@ -2,7 +2,9 @@ import unittest
 import sys
 import os
 import glob
+import io
 import multiprocessing as mp
+from contextlib import redirect_stderr
 import sequenza.main
 from test import ensure_test_data_cache, file_required_for_tests
 
@@ -92,7 +94,8 @@ class TestCommands(unittest.TestCase):
         sys.argv = ['main',
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '--parallel', '1', '-o', self.seqz_pipe_bin200]
-        rc = sequenza.main.main()
+        with redirect_stderr(io.StringIO()):
+            rc = sequenza.main.main()
         self.assertEqual(rc, 20)
 
     def test_mpile2seqz_binning(self):
@@ -121,7 +124,8 @@ class TestCommands(unittest.TestCase):
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '200', '-C'] + regions + ['--parallel', '2',
                     '-o', self.seqz_pipe_bin200_parallel]
-        rc = sequenza.main.main()
+        with redirect_stderr(io.StringIO()):
+            rc = sequenza.main.main()
         if rc != 0:
             if self._semaphore_unavailable():
                 self.skipTest('multiprocessing semaphores unavailable in environment')
