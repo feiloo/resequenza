@@ -10,35 +10,39 @@ def seqz_header():
     return header
 
 
+def parse_alt_depth(alt_line):
+    try:
+        _, alt_depth, _ = alt_line.split('\t', 2)
+    except ValueError:
+        return 0
+    return int(alt_depth)
+
+
 def unpack_data(data):
     '''
-    Unpack normal, tumor and gc info from the
-    specific touple structure and remove redundant information
+    Unpack normal, tumor and gc info from the fixed record structure.
     '''
     if len(data) == 4:
-        normal_line, tumor_line, gc, alt_line = data
-        try:
-            null, alt_depth, null = alt_line.split('\t', 2)
-        except ValueError:
-            alt_depth = 0
-        alt_depth = int(alt_depth)
-
+        normal_record, tumor_record, gc, alt_line = data
+        alt_depth = parse_alt_depth(alt_line)
     else:
         alt_depth = None
-        normal_line, tumor_line, gc = data
+        normal_record, tumor_record, gc = data
 
-    ref, p1_str = normal_line.split('\t', 1)
-    null, p2_str = tumor_line.split('\t', 1)
-
-    p1_list = p1_str.split('\t')
-    p2_list = p2_str.split('\t')
+    ref, normal_depth, normal_pileup, normal_quality = normal_record
+    _, tumor_depth, tumor_pileup, tumor_quality = tumor_record
     ref = str(ref).upper()
+    normal_depth = int(normal_depth)
+    tumor_depth = int(tumor_depth)
     if alt_depth:
-        p1_list[0] = alt_depth
-    else:
-        p1_list[0] = int(p1_list[0])
-    p2_list[0] = int(p2_list[0])
-    return(ref, p1_list, p2_list, alt_depth, gc)
+        normal_depth = alt_depth
+    return (
+        ref,
+        (normal_depth, normal_pileup, normal_quality),
+        (tumor_depth, tumor_pileup, tumor_quality),
+        alt_depth,
+        gc,
+    )
 
 
 def acgt_genotype(acgt_dict, freq_list, strand_list,
@@ -94,13 +98,18 @@ def acgt2seqz(normal, tumor, hom_t, het_t, het_f, normal_depth,
 
 def do_seqz(data, depth_sum=20, qlimit=53,
             hom_t=0.85, het_t=0.35, het_f=-0.1):
-    info = unpack_data(data)
+    ref, normal_info, tumor_info, _, gc = unpack_data(data)
+    normal_depth, normal_pileup, normal_quality = normal_info
+    tumor_depth, tumor_pileup, tumor_quality = tumor_info
     bases_list = ['A', 'C', 'G', 'T']
-    if info[1][0] + info[2][0] >= depth_sum and len(info[1]) == len(info[2]):
-        normal = acgt(info[1][1], info[1][2], info[1][0], info[0], qlimit)
-        tumor = acgt(info[2][1], info[2][2], info[2][0], info[0], qlimit)
-        return acgt2seqz(normal, tumor, hom_t, het_t, het_f, info[1][0],
-                         info[2][0], info[0], info[4], bases_list)
+    if normal_depth + tumor_depth >= depth_sum:
+        normal = acgt(
+            normal_pileup, normal_quality, normal_depth, ref, qlimit)
+        tumor = acgt(
+            tumor_pileup, tumor_quality, tumor_depth, ref, qlimit)
+        return acgt2seqz(
+            normal, tumor, hom_t, het_t, het_f, normal_depth,
+            tumor_depth, ref, gc, bases_list)
 
 
 def parse_homoz(tumor, tumor_freq, sum_tumor,

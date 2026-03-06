@@ -30,13 +30,12 @@ class TestIzip(unittest.TestCase):
             )
             res = out[0]
             self.assertEqual(res[1][2], 60)
-            self.assertEqual(res[1][0].split('\t')[0],
-                             res[1][1].split('\t')[0])
+            self.assertEqual(res[1][0][0], res[1][1][0])
+            self.assertIsInstance(res[1][0][1], int)
             self.assertEqual(res[0][1], 223)
             res = out[1]
             self.assertEqual(res[1][2], 60)
-            self.assertEqual(res[1][0].split('\t')[0],
-                             res[1][1].split('\t')[0])
+            self.assertEqual(res[1][0][0], res[1][1][0])
             self.assertEqual(res[0][1], 224)
 
     def test_three_way_zip_real_data_is_nonempty(self):
@@ -60,9 +59,14 @@ class TestIzip(unittest.TestCase):
             self.assertGreater(len(out), 0)
             res = out[0]
             self.assertEqual(res[1][2], 60)
-            self.assertEqual(res[1][0].split('\t')[0],
-                             res[1][1].split('\t')[0])
+            self.assertEqual(res[1][0][0], res[1][1][0])
             self.assertEqual(res[0][1], 223)
+
+    def test_split_coordinates_parses_record(self):
+        line = 'chr1\t10\tA\t29\t.,.,\tFFFF\n'
+        res = next(mpile2seqz.split_coordinates(iter([line])))
+        self.assertEqual(res[0], ('chr1', 10))
+        self.assertEqual(res[1][0], ('A', 29, '.,.,', 'FFFF'))
 
     def test_three_way_zip_empty_inputs(self):
         gc_coords = [self.gc_coord('chr1', 1, 100, '60')]
@@ -182,7 +186,7 @@ class TestIzip(unittest.TestCase):
 
     @staticmethod
     def pile_coord(chromosome, position, data):
-        return ((chromosome, position, position + 1), (data,))
+        return ((chromosome, position), (data,))
 
     @staticmethod
     def gc_coord(chromosome, start, end, value):

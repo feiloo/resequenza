@@ -58,17 +58,21 @@ def flush_windows(chrom, start, buffer, window, needed, gc_windows):
     return start, buffer
 
 
+def parse_pileup_record(line):
+    chromosome, position, ref, depth, pileup, quality = (
+        line.rstrip('\r\n').split('\t', 5)
+    )
+    return chromosome, int(position), (str(ref).upper(), int(depth), pileup, quality)
+
+
 def split_coordinates(file_in):
     '''
-    Generator to split a file that have chromosome and position
-    as first two columns, keep the remaining part of the line
-    as it is.
-    The resulting object is a tuple: ((chromosome, position), (data, ))
+    Parse mpileup rows once and return:
+    ((chromosome, position), ((ref, depth, pileup, quality),))
     '''
     for line in file_in:
-        chromosome, position, data = line.strip().split('\t', 2)
-        position = int(position)
-        yield ((chromosome, position, position + 1), (data, ))
+        chromosome, position, record = parse_pileup_record(line)
+        yield ((chromosome, position), (record, ))
 
 
 def chromosome_sort_key(chromosome):
@@ -115,7 +119,7 @@ def zip_coordinates(normal_coords, tumor_coords, gc_data, gc_window):
 
         for n_coord, n_data in chain((normal_item,), normal_it):
             normal_item = (n_coord, n_data)
-            n_chr, n_pos, _ = n_coord
+            n_chr, n_pos = n_coord
             if n_chr != gc_chrom:
                 raise RegionSpecificationError(
                     'zip_coordinates expects normal pileup rows only from %s; '
@@ -131,13 +135,15 @@ def zip_coordinates(normal_coords, tumor_coords, gc_data, gc_window):
 
             for t_coord, t_data in chain((tumor_item,), tumor_it):
                 tumor_item = (t_coord, t_data)
-                t_chr, t_start, t_end = t_coord
+                t_chr, t_start = t_coord
                 if t_chr != gc_chrom:
                     raise RegionSpecificationError(
                         'zip_coordinates expects tumor pileup rows only from %s; '
                         'saw %s' % (gc_chrom, t_chr))
 
-                normal_vs_tumor = interval_relation(n_pos, t_start, t_end)
+                # A pileup row is a single genomic position, so model it here
+                # as the half-open interval [t_start, t_start + 1).
+                normal_vs_tumor = interval_relation(n_pos, t_start, t_start + 1)
                 if normal_vs_tumor > 0:
                     # tumor row is behind current normal row
                     continue
@@ -374,7 +380,7 @@ def parse_qlimit(qlimit, qformat):
 
 def seqz_lines(input_zip, depth_sum, qlimit, hom_t, het_t, het_f):
     for coordinate, data in input_zip:
-        chromosome, position, _ = coordinate
+        chromosome, position = coordinate
         seqz_line = do_seqz(
             data, depth_sum=depth_sum, qlimit=qlimit,
             hom_t=hom_t, het_t=het_t, het_f=het_f)
