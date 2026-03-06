@@ -4,6 +4,7 @@ from concurrent.futures import (
     ProcessPoolExecutor,
     as_completed,
 )
+from dataclasses import dataclass
 from array import array
 from types import SimpleNamespace
 from itertools import chain
@@ -33,13 +34,18 @@ _CHROMOSOME_KEY_SPECIAL = {
     'MT': 25,
 }
 
+CANONICAL_SUFFIXES = [str(x) for x in list(range(1, 23)) + ['X', 'Y']]
+CANONICAL_CHROMOSOMES = ['chr%s' % x for x in CANONICAL_SUFFIXES]
+
+
+@dataclass(frozen=True)
+class RegionSpec:
+    query: str
+    chromosome: str
+
 
 def canonical_chr_list():
-    return ['chr%s' % x for x in list(range(1, 23)) + ['X', 'Y']]
-
-
-def canonical_nochr_list():
-    return [str(x) for x in list(range(1, 23)) + ['X', 'Y']]
+    return list(CANONICAL_CHROMOSOMES)
 
 
 def flush_windows(chrom, start, buffer, window, needed, gc_windows):
@@ -161,27 +167,15 @@ def zip_coordinates(normal_coords, tumor_coords, gc_data, gc_window):
             return
 
 
-def enforce_chr_naming_convention(chroms, label):
-    nochr = [c for c in canonical_nochr_list() if c in set(chroms)]
-    if not nochr:
-        return
-    raise ChromosomeNamingError(
-        'Detected non-chr chromosome naming in %s: %s. '
-        'This workflow requires chr-prefixed canonical chromosomes '
-        '(chr1..chr22, chrX, chrY). '
-        'Please regenerate/reheader inputs to chr naming.'
-        % (label, ', '.join(nochr)))
-
-
-def validate_canonical_chromosomes(regions, source_label):
+def parse_region_specs(regions, source_label, require_chr_prefix):
     """
-    Validate and de-duplicate whole-chromosome selections.
-    Accepts canonical 1..22,X,Y labels, with or without chr-prefix.
-    Returns regions preserving caller-provided label form.
+    Parse whole-chromosome inputs into RegionSpec(query, chromosome).
+    `query` preserves the caller label for tabix lookups.
+    `chromosome` is always normalized to chr-prefixed canonical form.
     """
-    canonical_suffixes = set(canonical_nochr_list())
     seen = set()
-    validated = []
+    parsed = []
+    nonprefixed = []
 
     for raw_region in regions:
         region = str(raw_region)
@@ -192,12 +186,20 @@ def validate_canonical_chromosomes(regions, source_label):
                 'chrY, or 1..22, X, Y).'
                 % (source_label, region))
 
-        chromosome = region
-        if chromosome.startswith('chr'):
-            suffix = chromosome[3:]
+        query = region
+        if query.startswith('chr'):
+            suffix = query[3:]
         else:
-            suffix = chromosome
-        if suffix not in canonical_suffixes:
+            # Explicit user-selected chromosomes are allowed to bypass the
+            # chr-prefix requirement as a small escape hatch. We are not yet
+            # assuming that all additional/auxiliary chromosomes would follow
+            # the same chr-prefixed naming convention.
+            suffix = query
+            if require_chr_prefix and suffix in CANONICAL_SUFFIXES:
+                nonprefixed.append(query)
+                continue
+
+        if suffix not in CANONICAL_SUFFIXES:
             raise RegionSpecificationError(
                 'Unsupported chromosome label "%s" in %s. '
                 'Use canonical chromosomes: chr1..chr22, chrX, chrY '
@@ -210,9 +212,17 @@ def validate_canonical_chromosomes(regions, source_label):
                 'Duplicate chromosome after normalization in %s: %s'
                 % (source_label, normalized))
         seen.add(normalized)
-        validated.append(region)
+        parsed.append(RegionSpec(query=query, chromosome=normalized))
 
-    return validated
+    if nonprefixed:
+        raise ChromosomeNamingError(
+            'Detected non-chr chromosome naming in %s: %s. '
+            'This workflow requires chr-prefixed canonical chromosomes '
+            '(chr1..chr22, chrX, chrY). '
+            'Please regenerate/reheader inputs to chr naming.'
+            % (source_label, ', '.join(nonprefixed)))
+
+    return parsed
 
 
 def run_mpile2seqz_binning(args, log=None):
@@ -235,22 +245,25 @@ def run_mpile2seqz_binning(args, log=None):
 
 def resolve_regions_for_parallel(args):
     if args.chr:
-        return validate_canonical_chromosomes(
-            list(args.chr), '--chromosome')
+        return parse_region_specs(
+            list(args.chr), '--chromosome', require_chr_prefix=False)
 
     tabix_bin = resolved_tabix_path(args.tabix)
-    normal_chroms = tabix_list_chromosomes(tabix_bin, args.normal)
-    tumor_chroms = tabix_list_chromosomes(tabix_bin, args.tumor)
-    enforce_chr_naming_convention(normal_chroms, args.normal)
-    enforce_chr_naming_convention(tumor_chroms, args.tumor)
-    normal_set = set(normal_chroms)
-    tumor_set = set(tumor_chroms)
-    canonical = canonical_chr_list()
+    normal_regions = parse_region_specs(
+        tabix_list_chromosomes(tabix_bin, args.normal),
+        args.normal,
+        require_chr_prefix=True)
+    tumor_regions = parse_region_specs(
+        tabix_list_chromosomes(tabix_bin, args.tumor),
+        args.tumor,
+        require_chr_prefix=True)
+    normal_set = {region.chromosome for region in normal_regions}
+    tumor_set = {region.chromosome for region in tumor_regions}
 
     if args.chromosome_selection == 'canonical24':
         missing = []
-        miss_normal = [c for c in canonical if c not in normal_set]
-        miss_tumor = [c for c in canonical if c not in tumor_set]
+        miss_normal = [c for c in CANONICAL_CHROMOSOMES if c not in normal_set]
+        miss_tumor = [c for c in CANONICAL_CHROMOSOMES if c not in tumor_set]
         if miss_normal:
             missing.append('%s missing: %s' % (args.normal, ', '.join(miss_normal)))
         if miss_tumor:
@@ -260,17 +273,19 @@ def resolve_regions_for_parallel(args):
                 'chromosome-selection=canonical24 requires all canonical '
                 'chr-prefixed chromosomes in every input. %s' %
                 ' | '.join(missing))
-        return validate_canonical_chromosomes(
-            canonical, '--chromosome-selection canonical24')
+        return [
+            RegionSpec(query=chromosome, chromosome=chromosome)
+            for chromosome in CANONICAL_CHROMOSOMES
+        ]
 
-    regions = [chrom for chrom in canonical
+    regions = [chrom for chrom in CANONICAL_CHROMOSOMES
                if chrom in normal_set and chrom in tumor_set]
     if len(regions) == 0:
         raise ChromosomeSelectionError(
             'No canonical chr-prefixed chromosome intersection found across '
             'inputs. normal=%s tumor=%s' % (args.normal, args.tumor))
-    return validate_canonical_chromosomes(
-        regions, '--chromosome-selection intersection')
+    return [RegionSpec(query=chromosome, chromosome=chromosome)
+            for chromosome in regions]
 
 
 def write_binned_seqz(args, regions, log=None):
@@ -290,18 +305,6 @@ def write_binned_seqz(args, regions, log=None):
                    for task in tasks]
         for future in as_completed(futures):
             future.result()
-
-
-def normalize_chromosome_label(region):
-    region = str(region)
-    chromosome = region.split(':', 1)[0]
-    if chromosome.startswith('chr'):
-        suffix = chromosome[3:]
-    else:
-        suffix = chromosome
-    if suffix == '':
-        raise RegionSpecificationError('Invalid chromosome label: %s' % region)
-    return 'chr%s' % suffix
 
 
 def output_part_path(prefix, chromosome_label):
@@ -324,13 +327,12 @@ def cleanup_partition_outputs(prefix):
 def build_region_tasks(args, regions):
     tasks = []
     for region in regions:
-        chromosome_label = normalize_chromosome_label(region)
-        gc_data = region_gc_data(args.gc_windows, region)
-        out_path = output_part_path(args.out, chromosome_label)
+        gc_data = gc_data_for_region(args.gc_windows, region)
+        out_path = output_part_path(args.out, region.chromosome)
         tasks.append((
             args.normal, args.tumor, args.tabix,
             args.n, args.qlimit, args.qformat, args.hom,
-            args.het, args.het_f, args.window, region, out_path,
+            args.het, args.het_f, args.window, region.query, out_path,
             gc_data, args.gc_window))
     return tasks
 
@@ -398,8 +400,8 @@ def open_pileup(file_name, tabix_bin, regions):
         pileup=file_name, tabix_bin=tabix_bin, regions=regions)
 
 
-def region_gc_data(gc_windows, region):
-    chromosome = str(region).split(':', 1)[0]
+def gc_data_for_region(gc_windows, region):
+    chromosome = region.query
     if chromosome not in gc_windows:
         available = sorted(gc_windows.keys())
         if len(available) > 10:
@@ -407,10 +409,10 @@ def region_gc_data(gc_windows, region):
         else:
             avail_preview = ', '.join(available)
         raise GCWindowError(
-            'No in-memory GC windows for chromosome %s in region %s. '
+            'No in-memory GC windows for chromosome %s (normalized %s). '
             'This usually means FASTA chromosome names do not match pileup '
             'chromosome names. Available FASTA chromosomes: %s'
-            % (chromosome, region, avail_preview))
+            % (region.query, region.chromosome, avail_preview))
     return (chromosome, gc_windows[chromosome][0], gc_windows[chromosome][1])
 
 
@@ -440,7 +442,7 @@ def prepare_parallel_prerequisites(args):
 
 def build_gc_windows_for_regions(reference, window, regions):
     window = int(window)
-    needed = set(str(region).split(':', 1)[0] for region in regions)
+    needed = {region.query for region in regions}
     gc_windows = {}
     with xopen(reference, 'rt') as fa_file:
         chrom = None
