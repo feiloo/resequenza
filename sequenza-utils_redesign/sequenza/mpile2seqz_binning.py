@@ -81,6 +81,14 @@ def chromosome_sort_key(chromosome):
     return (2, bare)
 
 
+def interval_relation(position, start, end):
+    if position < start:
+        return -1
+    if position >= end:
+        return 1
+    return 0
+
+
 def zip_coordinates(normal_coords, tumor_coords, gc_data, gc_window):
     """
     Three-way coordinate zipper for normal/tumor/gc streams.
@@ -94,11 +102,10 @@ def zip_coordinates(normal_coords, tumor_coords, gc_data, gc_window):
     normal_it = iter(normal_coords)
     tumor_it = iter(tumor_coords)
     gc_chrom, starts, gc_values = gc_data
-    gc_key = chromosome_sort_key(gc_chrom)
 
     normal_item = next(normal_it, None)
     tumor_item = next(tumor_it, None)
-    if normal_item is None or tumor_item is None:
+    if normal_item is None or tumor_item is None or len(starts) == 0:
         return
 
     for g_start_raw, g_value_raw in zip(starts, gc_values):
@@ -109,24 +116,32 @@ def zip_coordinates(normal_coords, tumor_coords, gc_data, gc_window):
         for n_coord, n_data in chain((normal_item,), normal_it):
             normal_item = (n_coord, n_data)
             n_chr, n_pos, _ = n_coord
-            n_key = chromosome_sort_key(n_chr)
+            if n_chr != gc_chrom:
+                raise RegionSpecificationError(
+                    'zip_coordinates expects normal pileup rows only from %s; '
+                    'saw %s' % (gc_chrom, n_chr))
 
-            if n_key < gc_key or (n_key == gc_key and n_pos < g_start):
+            normal_vs_gc = interval_relation(n_pos, g_start, g_end)
+            if normal_vs_gc < 0:
                 # normal row is behind this GC window
                 continue
-            if n_key > gc_key or (n_key == gc_key and n_pos >= g_end):
+            if normal_vs_gc > 0:
                 # normal row is ahead of this GC window
                 break
 
             for t_coord, t_data in chain((tumor_item,), tumor_it):
                 tumor_item = (t_coord, t_data)
                 t_chr, t_start, t_end = t_coord
-                t_key = chromosome_sort_key(t_chr)
+                if t_chr != gc_chrom:
+                    raise RegionSpecificationError(
+                        'zip_coordinates expects tumor pileup rows only from %s; '
+                        'saw %s' % (gc_chrom, t_chr))
 
-                if n_key > t_key or (n_key == t_key and n_pos >= t_end):
+                normal_vs_tumor = interval_relation(n_pos, t_start, t_end)
+                if normal_vs_tumor > 0:
                     # tumor row is behind current normal row
                     continue
-                if n_key < t_key or (n_key == t_key and n_pos < t_start):
+                if normal_vs_tumor < 0:
                     # normal row is behind current tumor row
                     break
 
