@@ -8,10 +8,6 @@ class TestSeqz(unittest.TestCase):
     def pileup_record(ref, depth, pileup, quality):
         return (ref, depth, pileup, quality)
 
-    @staticmethod
-    def pileup_line(ref, depth, pileup, quality):
-        return '%s\t%s\t%s\t%s' % (ref, depth, pileup, quality)
-
     def test_do_seqz(self):
         self.normal = self.pileup_record(
             'T', 29, ',C.C,c,C,c,,,c,cCccC,c,,c,c,,',
@@ -30,17 +26,6 @@ class TestSeqz(unittest.TestCase):
             '/FFFFFgBF/FF/F/F<//FF/FFk</BF/<F/BF/FFB/FBFF</')
         data = (self.normal, self.tumor, '50')
         seqz_list = do_seqz(data)
-        self.assertEqual(seqz_list[9], 'T')
-        self.assertEqual(seqz_list[10], 'C0.788')
-        self.assertEqual(seqz_list[11], 'C0.231')
-        data = (
-            self.normal,
-            self.tumor,
-            '50',
-            self.pileup_line(*self.tumor),
-        )
-        seqz_list = do_seqz(data)
-        self.assertEqual(seqz_list[1], seqz_list[2])
         self.assertEqual(seqz_list[9], 'T')
         self.assertEqual(seqz_list[10], 'C0.788')
         self.assertEqual(seqz_list[11], 'C0.231')

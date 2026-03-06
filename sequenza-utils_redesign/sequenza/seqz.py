@@ -11,37 +11,20 @@ def seqz_header():
     return header
 
 
-def parse_alt_depth(alt_line):
-    try:
-        _, alt_depth, _ = alt_line.split('\t', 2)
-    except ValueError:
-        return 0
-    return int(alt_depth)
-
-
 def unpack_data(data):
     '''
     Unpack normal, tumor and gc info from the fixed record structure.
     '''
-    if len(data) == 4:
-        normal_record, tumor_record, gc, alt_line = data
-        alt_depth = parse_alt_depth(alt_line)
-    else:
-        alt_depth = None
-        normal_record, tumor_record, gc = data
-
+    normal_record, tumor_record, gc = data
     ref, normal_depth, normal_pileup, normal_quality = normal_record
     _, tumor_depth, tumor_pileup, tumor_quality = tumor_record
     ref = str(ref).upper()
     normal_depth = int(normal_depth)
     tumor_depth = int(tumor_depth)
-    if alt_depth:
-        normal_depth = alt_depth
     return (
         ref,
         (normal_depth, normal_pileup, normal_quality),
         (tumor_depth, tumor_pileup, tumor_quality),
-        alt_depth,
         gc,
     )
 
@@ -99,7 +82,7 @@ def acgt2seqz(normal, tumor, hom_t, het_t, het_f, normal_depth,
 
 def do_seqz(data, depth_sum=20, qlimit=53,
             hom_t=0.85, het_t=0.35, het_f=-0.1):
-    ref, normal_info, tumor_info, _, gc = unpack_data(data)
+    ref, normal_info, tumor_info, gc = unpack_data(data)
     normal_depth, normal_pileup, normal_quality = normal_info
     tumor_depth, tumor_pileup, tumor_quality = tumor_info
     bases_list = ['A', 'C', 'G', 'T']
