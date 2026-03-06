@@ -99,7 +99,13 @@ sys.path.insert(0, sys.argv[1])
 case_count = int(sys.argv[2])
 seed = int(sys.argv[3])
 
-from sequenza.seqz import do_seqz, do_seqz_python  # noqa: E402
+from sequenza.seqz import (  # noqa: E402
+    binned_seqz,
+    binned_seqz_python,
+    do_seqz,
+    do_seqz_python,
+    seqz_header,
+)
 
 
 def synthetic_pileup_record(ref, counts, forward_counts, low_quality_mask=None):
@@ -138,6 +144,19 @@ def assert_parity(data, **params):
         )
 
 
+def assert_binner_parity(lines, window):
+    cpp = list(binned_seqz(iter(lines), window))
+    py = list(binned_seqz_python(iter(lines), window))
+    if cpp != py:
+        raise SystemExit(
+            "[ERROR] binned_seqz parity mismatch\n"
+            f"window={window!r}\n"
+            f"lines={lines!r}\n"
+            f"cpp={cpp!r}\n"
+            f"python={py!r}"
+        )
+
+
 fixed_cases = [
     (
         (
@@ -160,6 +179,17 @@ fixed_cases = [
 for idx, (data, params) in enumerate(fixed_cases, start=1):
     assert_parity(data, **params)
     print(f"[INFO] fixed case {idx} matched")
+
+header_line = "\t".join(seqz_header()) + "\n"
+binner_lines = [
+    header_line,
+    'chr1\t10\tA\t20\t22\t1.1\t0.6\t0.4\thom\t48\t20\tA\t.\t0\n',
+    'chr1\t20\tA\t18\t21\t1.167\t0.7\t0.3\thet\t52\t18\tAC\tAG\t0\n',
+    'chr1\t75\tA\t24\t18\t0.75\t0.8\t0.2\thom\t50\t24\tA\t.\t0\n',
+    'chr2\t5\tC\t12\t12\t1.0\t1.0\t0\thom\t44\t12\tC\t.\t0\n',
+]
+assert_binner_parity(binner_lines, 50)
+print("[INFO] fixed binner case matched")
 
 rng = random.Random(seed)
 for case_idx in range(case_count):
@@ -190,5 +220,37 @@ for case_idx in range(case_count):
     }
     assert_parity((normal, tumor, gc), **params)
 
-print(f"[OK] seqz C++ parity smoke passed ({len(fixed_cases)} fixed + {case_count} synthetic cases)")
+for case_idx in range(case_count):
+    lines = [header_line]
+    for chromosome in ("chr1", "chr2", "chr3"):
+        position = 1
+        for _ in range(rng.randint(3, 8)):
+            position += rng.randint(1, 40)
+            depth_normal = rng.randint(1, 60)
+            depth_tumor = rng.randint(1, 60)
+            depth_ratio = round(depth_tumor / float(depth_normal), 3)
+            gc = rng.randint(0, 100)
+            genotype = rng.choice(["hom", "het"])
+            alleles_tumor = "." if genotype == "hom" and rng.random() < 0.7 else rng.choice(["AG", "CT", "A0.5:C0.5"])
+            lines.append(
+                "%s\t%i\tA\t%i\t%i\t%s\t0.6\t0.4\t%s\t%i\t%i\tA\t%s\t0\n"
+                % (
+                    chromosome,
+                    position,
+                    depth_normal,
+                    depth_tumor,
+                    depth_ratio,
+                    genotype,
+                    gc,
+                    min(depth_normal, depth_tumor),
+                    alleles_tumor,
+                )
+            )
+    assert_binner_parity(lines, rng.choice([25, 50, 100]))
+
+print(
+    f"[OK] seqz C++ parity smoke passed "
+    f"({len(fixed_cases)} fixed do_seqz + 1 fixed binner + "
+    f"{case_count} synthetic do_seqz + {case_count} synthetic binner cases)"
+)
 PY

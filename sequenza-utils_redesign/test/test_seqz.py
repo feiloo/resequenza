@@ -1,7 +1,13 @@
 import random
 import unittest
 
-from sequenza.seqz import binned_seqz, do_seqz, do_seqz_python, seqz_header
+from sequenza.seqz import (
+    binned_seqz,
+    binned_seqz_python,
+    do_seqz,
+    do_seqz_python,
+    seqz_header,
+)
 
 
 class TestSeqz(unittest.TestCase):
@@ -35,6 +41,12 @@ class TestSeqz(unittest.TestCase):
 
     def assert_do_seqz_parity(self, data, **kwargs):
         self.assertEqual(do_seqz(data, **kwargs), do_seqz_python(data, **kwargs))
+
+    def assert_binned_seqz_parity(self, lines, window):
+        self.assertEqual(
+            list(binned_seqz(iter(lines), window)),
+            list(binned_seqz_python(iter(lines), window)),
+        )
 
     def test_do_seqz(self):
         self.normal = self.pileup_record(
@@ -98,8 +110,53 @@ class TestSeqz(unittest.TestCase):
 
     def test_binned_seqz_header_only(self):
         header_line = '\t'.join(seqz_header()) + '\n'
+        self.assert_binned_seqz_parity([header_line], 50)
         out = list(binned_seqz(iter([header_line]), 50))
         self.assertEqual(out, [header_line])
+
+    def test_binned_seqz_cpp_matches_python_reference(self):
+        header_line = '\t'.join(seqz_header()) + '\n'
+        lines = [
+            header_line,
+            'chr1\t10\tA\t20\t22\t1.1\t0.6\t0.4\thom\t48\t20\tA\t.\t0\n',
+            'chr1\t20\tA\t18\t21\t1.167\t0.7\t0.3\thet\t52\t18\tAC\tAG\t0\n',
+            'chr1\t75\tA\t24\t18\t0.75\t0.8\t0.2\thom\t50\t24\tA\t.\t0\n',
+            'chr2\t5\tC\t12\t12\t1.0\t1.0\t0\thom\t44\t12\tC\t.\t0\n',
+        ]
+        self.assert_binned_seqz_parity(lines, 50)
+
+    def test_binned_seqz_cpp_matches_python_reference_fuzz(self):
+        rng = random.Random(1)
+        header_line = '\t'.join(seqz_header()) + '\n'
+        chromosomes = ['chr1', 'chr2', 'chr3']
+        for case_idx in range(100):
+            lines = [header_line]
+            for chromosome in chromosomes:
+                position = 1
+                for _ in range(rng.randint(3, 8)):
+                    position += rng.randint(1, 40)
+                    depth_normal = rng.randint(1, 60)
+                    depth_tumor = rng.randint(1, 60)
+                    depth_ratio = round(depth_tumor / float(depth_normal), 3)
+                    gc = rng.randint(0, 100)
+                    genotype = rng.choice(['hom', 'het'])
+                    alleles_tumor = '.' if genotype == 'hom' and rng.random() < 0.7 else rng.choice(['AG', 'CT', 'A0.5:C0.5'])
+                    lines.append(
+                        '%s\t%i\tA\t%i\t%i\t%s\t0.6\t0.4\t%s\t%i\t%i\tA\t%s\t0\n' % (
+                            chromosome,
+                            position,
+                            depth_normal,
+                            depth_tumor,
+                            depth_ratio,
+                            genotype,
+                            gc,
+                            min(depth_normal, depth_tumor),
+                            alleles_tumor,
+                        )
+                    )
+            window = rng.choice([25, 50, 100])
+            with self.subTest(case=case_idx, window=window):
+                self.assert_binned_seqz_parity(lines, window)
 
 
 if __name__ == '__main__':

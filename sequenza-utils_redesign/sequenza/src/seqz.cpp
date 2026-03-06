@@ -3,10 +3,13 @@
 
 #include <algorithm>
 #include <array>
+#include <exception>
 #include <string>
+#include <vector>
 
 static char module_doc[] = "Native seqz compute kernel for sequenza-utils redesign";
 static char do_seqz_doc[] = "Compute one seqz row from parsed normal/tumor pileup records";
+static char binned_seqz_doc[] = "Bin seqz text rows into windowed seqz output";
 
 namespace {
 
@@ -29,6 +32,44 @@ struct SampleCounts {
     int sum = 0;
 };
 
+struct BinnedRow {
+    std::string raw;
+    std::string chromosome;
+    int position = 0;
+    int depth_normal = 0;
+    int depth_tumor = 0;
+    double depth_ratio = 0.0;
+    std::string genotype;
+    double gc = 0.0;
+    std::string alleles_tumor;
+};
+
+struct BinnedWindowState {
+    std::string chromosome;
+    int start = 0;
+    long depth_normal_sum = 0;
+    long depth_tumor_sum = 0;
+    double depth_ratio_sum = 0.0;
+    double gc_sum = 0.0;
+    int row_count = 0;
+    std::vector<std::string> buffered_variant_lines;
+
+    bool is_empty() const {
+        return row_count == 0;
+    }
+
+    void reset() {
+        chromosome.clear();
+        start = 0;
+        depth_normal_sum = 0;
+        depth_tumor_sum = 0;
+        depth_ratio_sum = 0.0;
+        gc_sum = 0.0;
+        row_count = 0;
+        buffered_variant_lines.clear();
+    }
+};
+
 PyObject* new_ref(PyObject* obj) {
     Py_INCREF(obj);
     return obj;
@@ -41,6 +82,49 @@ bool append_owned(PyObject* list_obj, PyObject* item) {
     int rc = PyList_Append(list_obj, item);
     Py_DECREF(item);
     return rc == 0;
+}
+
+bool unicode_to_string(PyObject* obj, std::string* out) {
+    const char* text = PyUnicode_AsUTF8(obj);
+    if (text == nullptr) {
+        return false;
+    }
+    *out = text;
+    return true;
+}
+
+std::string strip_trailing_newline(const std::string& line) {
+    if (!line.empty() && line.back() == '\n') {
+        return line.substr(0, line.size() - 1);
+    }
+    return line;
+}
+
+std::vector<std::string> split_tabs(const std::string& line) {
+    std::vector<std::string> fields;
+    std::string current;
+    for (char ch : line) {
+        if (ch == '\t') {
+            fields.push_back(current);
+            current.clear();
+        } else {
+            current.push_back(ch);
+        }
+    }
+    fields.push_back(current);
+    return fields;
+}
+
+std::string join_tabs(const std::vector<std::string>& fields) {
+    if (fields.empty()) {
+        return std::string();
+    }
+    std::string out = fields[0];
+    for (size_t i = 1; i < fields.size(); ++i) {
+        out.push_back('\t');
+        out += fields[i];
+    }
+    return out;
 }
 
 PyObject* builtin_round(double value, int digits) {
@@ -111,6 +195,45 @@ PyObject* join_with_colon(PyObject* parts) {
     return result;
 }
 
+bool pyobject_to_string(PyObject* obj, std::string* out) {
+    PyObject* text = PyObject_Str(obj);
+    if (text == nullptr) {
+        return false;
+    }
+    bool ok = unicode_to_string(text, out);
+    Py_DECREF(text);
+    return ok;
+}
+
+bool rounded_to_string(double value, int digits, std::string* out) {
+    PyObject* rounded = builtin_round(value, digits);
+    if (rounded == nullptr) {
+        return false;
+    }
+    bool ok = pyobject_to_string(rounded, out);
+    Py_DECREF(rounded);
+    return ok;
+}
+
+bool round_to_long(double value, int digits, long* out) {
+    PyObject* rounded = builtin_round(value, digits);
+    if (rounded == nullptr) {
+        return false;
+    }
+    PyObject* as_long = PyNumber_Long(rounded);
+    Py_DECREF(rounded);
+    if (as_long == nullptr) {
+        return false;
+    }
+    long converted = PyLong_AsLong(as_long);
+    Py_DECREF(as_long);
+    if (converted == -1 && PyErr_Occurred()) {
+        return false;
+    }
+    *out = converted;
+    return true;
+}
+
 bool coerce_int(PyObject* obj, int* out) {
     PyObject* value = PyNumber_Long(obj);
     if (value == nullptr) {
@@ -126,12 +249,7 @@ bool coerce_int(PyObject* obj, int* out) {
 }
 
 bool parse_pileup_text(PyObject* obj, std::string* out) {
-    const char* text = PyUnicode_AsUTF8(obj);
-    if (text == nullptr) {
-        return false;
-    }
-    *out = text;
-    return true;
+    return unicode_to_string(obj, out);
 }
 
 bool parse_input(PyObject* data_obj, SeqzInput* out) {
@@ -199,6 +317,98 @@ bool parse_input(PyObject* data_obj, SeqzInput* out) {
     }
 
     return true;
+}
+
+bool parse_binned_row_text(const std::string& raw_line, BinnedRow* out) {
+    out->raw = raw_line;
+    std::vector<std::string> fields = split_tabs(strip_trailing_newline(raw_line));
+    if (fields.size() != 14) {
+        PyErr_Format(PyExc_ValueError,
+                     "seqz row must have exactly 14 tab-separated fields (got %zu)",
+                     fields.size());
+        return false;
+    }
+    try {
+        out->chromosome = fields[0];
+        out->position = std::stoi(fields[1]);
+        out->depth_normal = std::stoi(fields[3]);
+        out->depth_tumor = std::stoi(fields[4]);
+        out->depth_ratio = std::stod(fields[5]);
+        out->genotype = fields[8];
+        out->gc = std::stod(fields[9]);
+        out->alleles_tumor = fields[12];
+    } catch (const std::exception&) {
+        PyErr_SetString(PyExc_ValueError, "failed to parse seqz row fields");
+        return false;
+    }
+    return true;
+}
+
+bool row_is_variant(const BinnedRow& row) {
+    return row.genotype == "het" || row.alleles_tumor != ".";
+}
+
+void append_row(BinnedWindowState* state, const BinnedRow& row) {
+    if (state->is_empty()) {
+        state->chromosome = row.chromosome;
+        state->start = row.position;
+    }
+    state->depth_normal_sum += row.depth_normal;
+    state->depth_tumor_sum += row.depth_tumor;
+    state->depth_ratio_sum += row.depth_ratio;
+    state->gc_sum += row.gc;
+    state->row_count += 1;
+    if (row_is_variant(row)) {
+        state->buffered_variant_lines.push_back(row.raw);
+    }
+}
+
+bool should_start_new_window(const BinnedWindowState& state,
+                             const BinnedRow& row,
+                             int window) {
+    if (state.is_empty()) {
+        return false;
+    }
+    if (row.chromosome != state.chromosome) {
+        return true;
+    }
+    return (row.position - state.start) > window;
+}
+
+PyObject* format_window_output(const BinnedWindowState& state) {
+    long avg_gc = 0;
+    long avg_normal = 0;
+    long avg_tumor = 0;
+    std::string avg_ratio;
+    if (!round_to_long(state.gc_sum / static_cast<double>(state.row_count), 0, &avg_gc) ||
+        !round_to_long(state.depth_normal_sum / static_cast<double>(state.row_count), 0, &avg_normal) ||
+        !round_to_long(state.depth_tumor_sum / static_cast<double>(state.row_count), 0, &avg_tumor) ||
+        !rounded_to_string(state.depth_ratio_sum / static_cast<double>(state.row_count), 3, &avg_ratio)) {
+        return nullptr;
+    }
+
+    std::string out = state.chromosome + "\t" +
+                      std::to_string(state.start) + "\tN\t" +
+                      std::to_string(avg_normal) + "\t" +
+                      std::to_string(avg_tumor) + "\t" +
+                      avg_ratio + "\t1.0\t0\thom\t" +
+                      std::to_string(avg_gc) + "\t" +
+                      std::to_string(state.row_count) + "\tN\t.\t0\n";
+
+    for (const std::string& raw_variant : state.buffered_variant_lines) {
+        std::vector<std::string> fields = split_tabs(strip_trailing_newline(raw_variant));
+        if (fields.size() != 14) {
+            PyErr_Format(PyExc_ValueError,
+                         "variant seqz row must have exactly 14 tab-separated fields (got %zu)",
+                         fields.size());
+            return nullptr;
+        }
+        fields[9] = std::to_string(avg_gc);
+        out += join_tabs(fields);
+        out.push_back('\n');
+    }
+
+    return PyUnicode_FromStringAndSize(out.c_str(), static_cast<Py_ssize_t>(out.size()));
 }
 
 void parse_counts(const std::string& pileup_text,
@@ -429,6 +639,91 @@ PyObject* do_seqz_impl(PyObject* data_obj,
 
 }  // namespace
 
+static PyObject* module_binned_seqz(PyObject* module, PyObject* args, PyObject* kwargs) {
+    (void)module;
+    static char* kwlist[] = {
+        (char*)"seqz_file",
+        (char*)"window",
+        nullptr,
+    };
+
+    PyObject* seqz_file = nullptr;
+    int window = 0;
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "Oi", kwlist, &seqz_file, &window)) {
+        return nullptr;
+    }
+
+    PyObject* input_iter = PyObject_GetIter(seqz_file);
+    if (input_iter == nullptr) {
+        return nullptr;
+    }
+
+    PyObject* out = PyList_New(0);
+    if (out == nullptr) {
+        Py_DECREF(input_iter);
+        return nullptr;
+    }
+
+    BinnedWindowState state;
+    PyObject* line_obj = nullptr;
+    while ((line_obj = PyIter_Next(input_iter)) != nullptr) {
+        std::string raw_line;
+        if (!unicode_to_string(line_obj, &raw_line)) {
+            Py_DECREF(line_obj);
+            Py_DECREF(input_iter);
+            Py_DECREF(out);
+            return nullptr;
+        }
+
+        if (raw_line.rfind("chromosome", 0) == 0) {
+            if (!append_owned(out, new_ref(line_obj))) {
+                Py_DECREF(line_obj);
+                Py_DECREF(input_iter);
+                Py_DECREF(out);
+                return nullptr;
+            }
+            Py_DECREF(line_obj);
+            continue;
+        }
+
+        BinnedRow row;
+        if (!parse_binned_row_text(raw_line, &row)) {
+            Py_DECREF(line_obj);
+            Py_DECREF(input_iter);
+            Py_DECREF(out);
+            return nullptr;
+        }
+
+        if (should_start_new_window(state, row, window)) {
+            if (!append_owned(out, format_window_output(state))) {
+                Py_DECREF(line_obj);
+                Py_DECREF(input_iter);
+                Py_DECREF(out);
+                return nullptr;
+            }
+            state.reset();
+        }
+
+        append_row(&state, row);
+        Py_DECREF(line_obj);
+    }
+
+    Py_DECREF(input_iter);
+    if (PyErr_Occurred()) {
+        Py_DECREF(out);
+        return nullptr;
+    }
+
+    if (!state.is_empty()) {
+        if (!append_owned(out, format_window_output(state))) {
+            Py_DECREF(out);
+            return nullptr;
+        }
+    }
+
+    return out;
+}
+
 static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwargs) {
     (void)module;
     static char* kwlist[] = {
@@ -457,6 +752,12 @@ static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwar
 }
 
 static PyMethodDef module_methods[] = {
+    {
+        "binned_seqz",
+        (PyCFunction)module_binned_seqz,
+        METH_VARARGS | METH_KEYWORDS,
+        binned_seqz_doc,
+    },
     {
         "do_seqz",
         (PyCFunction)module_do_seqz,

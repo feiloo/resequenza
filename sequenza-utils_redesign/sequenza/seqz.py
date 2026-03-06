@@ -1,5 +1,6 @@
 from __future__ import division
 from dataclasses import dataclass, field
+from sequenza.c_seqz import binned_seqz as _binned_seqz_cpp
 from sequenza.c_seqz import do_seqz as _do_seqz_cpp
 
 
@@ -162,6 +163,11 @@ class WindowState:
 
 def parse_seqz_row(line):
     fields = line.rstrip('\n').split('\t')
+    if len(fields) != 14:
+        raise ValueError(
+            'seqz row must have exactly 14 tab-separated fields '
+            '(got %i)' % len(fields)
+        )
     return {
         'raw': line,
         'chromosome': fields[0],
@@ -231,7 +237,7 @@ def should_start_new_window(state, row, window):
     return row['position'] - state.start > window
 
 
-def binned_seqz(seqz_file, window):
+def binned_seqz_python(seqz_file, window):
     state = WindowState()
     for line in seqz_file:
         if line.startswith('chromosome'):
@@ -247,3 +253,8 @@ def binned_seqz(seqz_file, window):
 
     if not state.is_empty():
         yield format_window(state)
+
+
+def binned_seqz(seqz_file, window):
+    for line in _binned_seqz_cpp(seqz_file, window):
+        yield line
