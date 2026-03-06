@@ -1,4 +1,5 @@
 from __future__ import division
+from dataclasses import dataclass, field
 from sequenza.c_pileup import acgt
 
 
@@ -148,67 +149,105 @@ def parse_heteroz(tumor, tumor_freq, sum_tumor,
             'het', gc, sum_tumor, genotype, '.', '0']
 
 
+@dataclass
+class WindowState:
+    chromosome: str = None
+    start: int = 0
+    depth_normal_sum: int = 0
+    depth_tumor_sum: int = 0
+    depth_ratio_sum: float = 0.0
+    gc_sum: float = 0.0
+    row_count: int = 0
+    buffered_variant_lines: list = field(default_factory=list)
+
+    def is_empty(self):
+        return self.row_count == 0
+
+
+def parse_seqz_row(line):
+    fields = line.rstrip('\n').split('\t')
+    return {
+        'raw': line,
+        'chromosome': fields[0],
+        'position': int(fields[1]),
+        'depth_normal': int(fields[3]),
+        'depth_tumor': int(fields[4]),
+        'depth_ratio': float(fields[5]),
+        'genotype': fields[8],
+        'gc': float(fields[9]),
+        'alleles_tumor': fields[12],
+    }
+
+
+def row_is_variant(row):
+    return row['genotype'] == 'het' or row['alleles_tumor'] != '.'
+
+
+def append_row(state, row):
+    if state.is_empty():
+        state.chromosome = row['chromosome']
+        state.start = row['position']
+
+    state.depth_normal_sum += row['depth_normal']
+    state.depth_tumor_sum += row['depth_tumor']
+    state.depth_ratio_sum += row['depth_ratio']
+    state.gc_sum += row['gc']
+    state.row_count += 1
+
+    if row_is_variant(row):
+        state.buffered_variant_lines.append(row['raw'])
+
+
+def average_gc(state):
+    return int(round(state.gc_sum / state.row_count, 0))
+
+
+def replace_gc(lines, gc):
+    if not lines:
+        return ''
+    out = []
+    for line in lines:
+        fields = line.rstrip('\n').split('\t')
+        fields[9] = str(gc)
+        out.append('\t'.join(fields))
+    return '\n'.join(out) + '\n'
+
+
+def format_window(state):
+    avg_gc = average_gc(state)
+    summary = '%s\t%i\tN\t%i\t%i\t%s\t1.0\t0\thom\t%s\t%s\tN\t.\t0\n' % (
+        state.chromosome,
+        state.start,
+        int(round(state.depth_normal_sum / state.row_count, 0)),
+        int(round(state.depth_tumor_sum / state.row_count, 0)),
+        round(state.depth_ratio_sum / state.row_count, 3),
+        avg_gc,
+        state.row_count,
+    )
+    return summary + replace_gc(state.buffered_variant_lines, avg_gc)
+
+
+def should_start_new_window(state, row, window):
+    if state.is_empty():
+        return False
+    if row['chromosome'] != state.chromosome:
+        return True
+    return row['position'] - state.start > window
+
+
 def binned_seqz(seqz_file, window):
-    def reset_window():
-        return [None, 0, 0, 0, 0, 0, 0]
-
-    def format_seqz_window(window):
-        seqz_template = '%s\t%i\tN\t%i\t%i\t%s\t1.0\t0\thom\t%s\t%s\tN\t.\t0\n'
-        return seqz_template % (
-            window[0], window[1],
-            int(round(window[2] / window[6], 0)),
-            int(round(window[3] / window[6], 0)),
-            round(window[4] / window[6], 3),
-            int(round(window[5] / window[6], 0)), window[6])
-
-    def replace_gc(lines, gc):
-        if lines == '':
-            return lines
-        else:
-            lines = lines.rstrip().split('\n')
-            new_gc = list()
-            for line in lines:
-                line = line.split('\t')
-                line[9] = gc
-                new_gc.append('\t'.join(map(str, line)))
-            return '%s\n' % '\n'.join(new_gc)
-
-    window_i = reset_window()
-    buffer_line = ''
+    state = WindowState()
     for line in seqz_file:
         if line.startswith('chromosome'):
             yield line
-        else:
-            chromosome, position, ref, depth_n, depth_t, \
-                depth_r, Af, Bf, genotype, gc, good_reads, \
-                alleles_n, alleles_t, strand_t = line.split('\t')
-            position = int(position)
-            if genotype == 'het' or alleles_t != '.':
-                buffer_line += line
-            if window_i[0] is None:
-                window_i[0] = chromosome
-                window_i[1] = int(position)
-            if window_i[0] == chromosome:
-                if position - window_i[1] <= window:
-                    window_i[2] += int(depth_n)
-                    window_i[3] += int(depth_t)
-                    window_i[4] += float(depth_r)
-                    window_i[5] += float(gc)
-                    window_i[6] += 1
-                else:
-                    if window_i[6] > 0:
-                        yield format_seqz_window(window_i) + replace_gc(
-                            buffer_line, int(round(window_i[5] / window_i[6], 0)))
-                    buffer_line = ''
-                    window_i = [chromosome, position, int(depth_n),
-                                int(depth_t), float(depth_r), float(gc), 1]
-            else:
-                if window_i[6] > 0:
-                    yield format_seqz_window(window_i) + replace_gc(
-                        buffer_line, int(round(window_i[5] / window_i[6], 0)))
-                window_i = [chromosome, position, int(depth_n),
-                            int(depth_t), float(depth_r), float(gc), 1]
-                buffer_line = ''
-    if window_i[6] > 0:
-        yield format_seqz_window(window_i) + replace_gc(
-            buffer_line, int(round(window_i[5] / window_i[6], 0)))
+            continue
+
+        row = parse_seqz_row(line)
+        if should_start_new_window(state, row, window):
+            yield format_window(state)
+            state = WindowState()
+
+        append_row(state, row)
+
+    if not state.is_empty():
+        yield format_window(state)
