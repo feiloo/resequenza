@@ -1,3 +1,4 @@
+from pathlib import Path
 from setuptools import setup, Extension
 from sequenza import __version__
 import sys
@@ -45,17 +46,24 @@ setup(
     version=__version__.VERSION,
     description=('Analysis of cancer sequencing samples, '
                  'utilities for the sequenza R package'),
-    long_description=open('README.txt').read(),
+    long_description=(Path('README.txt').read_text()
+                      if Path('README.txt').exists()
+                      else Path('README.md').read_text()),
     author=__version__.AUTHOR,
     author_email=__version__.EMAIL,
     url=__version__.WEBSITE,
     license='GPLv3',
     packages=['sequenza'],
-    ext_modules=[Extension('sequenza.c_pileup',
-                           sources=['sequenza/src/parsers.cpp',
-                                    'sequenza/src/pileup.cpp'],
-                           language='c++')
-                 ],
+    ext_modules=[
+        Extension('sequenza.c_pileup',
+                  sources=['sequenza/src/parsers.cpp',
+                           'sequenza/src/pileup.cpp'],
+                  language='c++'),
+        Extension('sequenza.c_seqz',
+                  sources=['sequenza/src/parsers.cpp',
+                           'sequenza/src/seqz.cpp'],
+                  language='c++'),
+    ],
     test_suite='test',
     entry_points={
         'console_scripts': ['sequenza-utils = sequenza.main:main']

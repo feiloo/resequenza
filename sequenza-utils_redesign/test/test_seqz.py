@@ -1,5 +1,7 @@
+import random
 import unittest
-from sequenza.seqz import do_seqz, seqz_header, binned_seqz
+
+from sequenza.seqz import binned_seqz, do_seqz, do_seqz_python, seqz_header
 
 
 class TestSeqz(unittest.TestCase):
@@ -7,6 +9,32 @@ class TestSeqz(unittest.TestCase):
     @staticmethod
     def pileup_record(ref, depth, pileup, quality):
         return (ref, depth, pileup, quality)
+
+    @staticmethod
+    def synthetic_pileup_record(ref, counts, forward_counts, low_quality_mask=None):
+        bases = "ACGT"
+        pileup = []
+        quality = []
+        for base, total, forward in zip(bases, counts, forward_counts):
+            reverse = total - forward
+            if base == ref:
+                pileup.append("." * forward)
+                pileup.append("," * reverse)
+            else:
+                pileup.append(base * forward)
+                pileup.append(base.lower() * reverse)
+            quality.append("I" * total)
+
+        pileup_text = "".join(pileup)
+        quality_text = list("".join(quality))
+        if low_quality_mask is not None:
+            for idx in low_quality_mask:
+                if 0 <= idx < len(quality_text):
+                    quality_text[idx] = "!"
+        return (ref, len(pileup_text), pileup_text, "".join(quality_text))
+
+    def assert_do_seqz_parity(self, data, **kwargs):
+        self.assertEqual(do_seqz(data, **kwargs), do_seqz_python(data, **kwargs))
 
     def test_do_seqz(self):
         self.normal = self.pileup_record(
@@ -16,6 +44,7 @@ class TestSeqz(unittest.TestCase):
             'T', 46, 'c$ccc,cCcc.cc,cGcC.Ccc,c,C.CC,.CcC.ccc,Cc,ccccg',
             '/FFFFFgBF/FF/F/F<//FF/FFk</BF/<F/BF/FFB/FBFF</')
         data = (self.normal, self.tumor, '50')
+        self.assert_do_seqz_parity(data)
         seqz_list = do_seqz(data)
         self.assertEqual(seqz_list[9], 'CT')
         self.normal = self.pileup_record(
@@ -25,10 +54,43 @@ class TestSeqz(unittest.TestCase):
             'T', 46, 'c$ccc,cCcc.cc,cGcC.Ccc,c,C.CC,.CcC.ccc,Cc,ccccg',
             '/FFFFFgBF/FF/F/F<//FF/FFk</BF/<F/BF/FFB/FBFF</')
         data = (self.normal, self.tumor, '50')
+        self.assert_do_seqz_parity(data)
         seqz_list = do_seqz(data)
         self.assertEqual(seqz_list[9], 'T')
         self.assertEqual(seqz_list[10], 'C0.788')
         self.assertEqual(seqz_list[11], 'C0.231')
+
+    def test_do_seqz_cpp_matches_python_reference_fuzz(self):
+        rng = random.Random(0)
+        for case_idx in range(250):
+            ref = rng.choice("ACGT")
+            normal_counts = [rng.randint(0, 12) for _ in range(4)]
+            tumor_counts = [rng.randint(0, 12) for _ in range(4)]
+            normal_forward = [rng.randint(0, count) for count in normal_counts]
+            tumor_forward = [rng.randint(0, count) for count in tumor_counts]
+            normal = self.synthetic_pileup_record(
+                ref,
+                normal_counts,
+                normal_forward,
+                [idx for idx in range(sum(normal_counts)) if rng.random() < 0.15],
+            )
+            tumor = self.synthetic_pileup_record(
+                ref,
+                tumor_counts,
+                tumor_forward,
+                [idx for idx in range(sum(tumor_counts)) if rng.random() < 0.15],
+            )
+            gc = rng.choice([13, 37, 50, "13", "37", "50"])
+            params = {
+                "depth_sum": rng.choice([0, 5, 20, 30]),
+                "qlimit": rng.choice([33, 40, 53]),
+                "hom_t": rng.choice([0.80, 0.85, 0.90]),
+                "het_t": rng.choice([0.20, 0.25, 0.35]),
+                "het_f": rng.choice([-0.2, -0.1, 0.1]),
+            }
+            data = (normal, tumor, gc)
+            with self.subTest(case=case_idx, data=data, params=params):
+                self.assert_do_seqz_parity(data, **params)
 
     def test_header(self):
         header = seqz_header()

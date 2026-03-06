@@ -1,6 +1,6 @@
 from __future__ import division
 from dataclasses import dataclass, field
-from sequenza.c_pileup import acgt
+from sequenza.c_seqz import do_seqz as _do_seqz_cpp
 
 
 def seqz_header():
@@ -80,8 +80,9 @@ def acgt2seqz(normal, tumor, hom_t, het_t, het_f, normal_depth,
                                      gc, bases_list)
 
 
-def do_seqz(data, depth_sum=20, qlimit=53,
-            hom_t=0.85, het_t=0.35, het_f=-0.1):
+def do_seqz_python(data, depth_sum=20, qlimit=53,
+                   hom_t=0.85, het_t=0.35, het_f=-0.1):
+    from sequenza.c_pileup import acgt
     ref, normal_info, tumor_info, gc = unpack_data(data)
     normal_depth, normal_pileup, normal_quality = normal_info
     tumor_depth, tumor_pileup, tumor_quality = tumor_info
@@ -94,6 +95,18 @@ def do_seqz(data, depth_sum=20, qlimit=53,
         return acgt2seqz(
             normal, tumor, hom_t, het_t, het_f, normal_depth,
             tumor_depth, ref, gc, bases_list)
+
+
+def do_seqz(data, depth_sum=20, qlimit=53,
+            hom_t=0.85, het_t=0.35, het_f=-0.1):
+    return _do_seqz_cpp(
+        data,
+        depth_sum=depth_sum,
+        qlimit=qlimit,
+        hom_t=hom_t,
+        het_t=het_t,
+        het_f=het_f,
+    )
 
 
 def parse_homoz(tumor, tumor_freq, sum_tumor,

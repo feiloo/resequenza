@@ -53,8 +53,8 @@ if [[ ! -d "$sequtils_dir" ]]; then
   echo "Error: sequenza-utils_redesign directory not found: $sequtils_dir" >&2
   exit 1
 fi
-if [[ ! -f "${sequtils_dir}/sequenza/src/parsers.cpp" || ! -f "${sequtils_dir}/sequenza/src/pileup.cpp" ]]; then
-  echo "Error: c_pileup sources missing in $sequtils_dir" >&2
+if [[ ! -f "${sequtils_dir}/setup.py" || ! -f "${sequtils_dir}/sequenza/src/parsers.cpp" || ! -f "${sequtils_dir}/sequenza/src/pileup.cpp" || ! -f "${sequtils_dir}/sequenza/src/seqz.cpp" ]]; then
+  echo "Error: native extension sources missing in $sequtils_dir" >&2
   exit 1
 fi
 
@@ -65,71 +65,32 @@ fi
 mkdir -p "$testdata_cache"
 export SEQUENZA_UTILS_TESTDATA_DIR="$testdata_cache"
 
-echo "[INFO] Ensuring sequenza.c_pileup is available"
+echo "[INFO] Ensuring sequenza native extensions are available"
 python3 - "$sequtils_dir" <<'PY'
 import importlib.util
-import os
 import pathlib
-import shlex
 import subprocess
 import sys
-import sysconfig
 
 root = pathlib.Path(sys.argv[1]).resolve()
-
-if importlib.util.find_spec("sequenza.c_pileup"):
-    print("[INFO] c_pileup extension already importable.")
+required = ("sequenza.c_pileup", "sequenza.c_seqz")
+missing = [name for name in required if importlib.util.find_spec(name) is None]
+if not missing:
+    print("[INFO] Native extensions already importable.")
     raise SystemExit(0)
 
-src_parsers = root / "sequenza" / "src" / "parsers.cpp"
-src_pileup = root / "sequenza" / "src" / "pileup.cpp"
-ext_suffix = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
-out_file = root / "sequenza" / ("c_pileup" + ext_suffix)
+cmd = [sys.executable, "setup.py", "build_ext", "--inplace"]
+print("[INFO] Building native extensions:", " ".join(cmd))
+subprocess.check_call(cmd, cwd=str(root))
 
-cc = os.environ.get("CXX")
-if not cc:
-    cc_cfg = (sysconfig.get_config_var("CXX") or "c++").strip()
-    cc = shlex.split(cc_cfg)[0]
+still_missing = [name for name in required if importlib.util.find_spec(name) is None]
+if still_missing:
+    raise SystemExit(
+        "[ERROR] Native extension build finished but imports still fail: %s"
+        % ", ".join(still_missing)
+    )
 
-ldshared = sysconfig.get_config_var("LDCXXSHARED")
-if not ldshared:
-    ldshared = sysconfig.get_config_var("LDSHARED")
-if ldshared:
-    cmd = shlex.split(ldshared)
-else:
-    cmd = [cc, "-shared"]
-
-include = sysconfig.get_paths().get("include")
-platinclude = sysconfig.get_paths().get("platinclude")
-if include:
-    cmd.append(f"-I{include}")
-if platinclude and platinclude != include:
-    cmd.append(f"-I{platinclude}")
-
-cflags = (sysconfig.get_config_var("CXXFLAGS") or "").strip()
-if not cflags:
-    cflags = (sysconfig.get_config_var("CFLAGS") or "").strip()
-if cflags:
-    cmd.extend(shlex.split(cflags))
-if "-fPIC" not in cmd:
-    cmd.append("-fPIC")
-
-cmd.extend([str(src_parsers), str(src_pileup), "-o", str(out_file)])
-
-libs = " ".join(
-    (sysconfig.get_config_var(k) or "").strip()
-    for k in ("LDFLAGS", "LIBS", "SYSLIBS")
-).strip()
-if libs:
-    cmd.extend(shlex.split(libs))
-
-print("[INFO] Building c_pileup:", " ".join(cmd))
-subprocess.check_call(cmd)
-
-if not importlib.util.find_spec("sequenza.c_pileup"):
-    raise SystemExit("[ERROR] c_pileup build finished but import still fails.")
-
-print("[INFO] c_pileup build complete:", out_file)
+print("[INFO] Native extension build complete.")
 PY
 
 if [[ "$skip_fixtures" -eq 0 ]]; then
@@ -163,9 +124,9 @@ PY
   fi
 fi
 
-echo "[INFO] Validating c_pileup runtime stability"
+echo "[INFO] Validating native runtime stability"
 if ! python3 - <<'PY'
-from sequenza import c_pileup
+from sequenza import c_pileup, c_seqz
 
 normal = ('T\t29\t,C.C,c,C,c,,,c,cCccC,c,,c,c,,\tBB/'
           '<FFFBFFFFFFBFFFF/7/7FBFFFF')
@@ -176,10 +137,15 @@ t = tumor.split('\t')
 
 c_pileup.acgt(pileup=n[2], quality=n[3], depth=int(n[1]), reference=n[0])
 c_pileup.acgt(pileup=t[2], quality=t[3], depth=int(t[1]), reference=t[0])
-print("[INFO] c_pileup runtime smoke check passed.")
+c_seqz.do_seqz(
+    ((n[0], int(n[1]), n[2], n[3]),
+     (t[0], int(t[1]), t[2], t[3]),
+     50)
+)
+print("[INFO] Native runtime smoke check passed.")
 PY
 then
-  echo "Error: c_pileup runtime smoke check failed." >&2
+  echo "Error: native runtime smoke check failed." >&2
   exit 1
 fi
 
