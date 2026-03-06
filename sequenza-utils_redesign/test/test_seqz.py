@@ -42,10 +42,17 @@ class TestSeqz(unittest.TestCase):
     def assert_do_seqz_parity(self, data, **kwargs):
         self.assertEqual(do_seqz(data, **kwargs), do_seqz_python(data, **kwargs))
 
+    @staticmethod
+    def collect_binned_lines(chunks):
+        lines = []
+        for chunk in chunks:
+            lines.extend(chunk.splitlines(True))
+        return lines
+
     def assert_binned_seqz_parity(self, lines, window):
         self.assertEqual(
-            list(binned_seqz(iter(lines), window)),
-            list(binned_seqz_python(iter(lines), window)),
+            self.collect_binned_lines(binned_seqz(iter(lines), window)),
+            self.collect_binned_lines(binned_seqz_python(iter(lines), window)),
         )
 
     def test_do_seqz(self):
@@ -111,7 +118,7 @@ class TestSeqz(unittest.TestCase):
     def test_binned_seqz_header_only(self):
         header_line = '\t'.join(seqz_header()) + '\n'
         self.assert_binned_seqz_parity([header_line], 50)
-        out = list(binned_seqz(iter([header_line]), 50))
+        out = self.collect_binned_lines(binned_seqz(iter([header_line]), 50))
         self.assertEqual(out, [header_line])
 
     def test_binned_seqz_cpp_matches_python_reference(self):
@@ -124,6 +131,28 @@ class TestSeqz(unittest.TestCase):
             'chr2\t5\tC\t12\t12\t1.0\t1.0\t0\thom\t44\t12\tC\t.\t0\n',
         ]
         self.assert_binned_seqz_parity(lines, 50)
+
+    def test_binned_seqz_preserves_old_boundary_variant_semantics(self):
+        header_line = '\t'.join(seqz_header()) + '\n'
+        lines = [
+            header_line,
+            'chr1\t100\tA\t20\t20\t1.0\t1.0\t0\thom\t60\t20\tA\t.\t0\n',
+            'chr1\t160\tG\t22\t22\t1.0\t0.7\t0.3\thet\t50\t22\tGA\t.\t0\n',
+        ]
+        expected = [
+            header_line,
+            'chr1\t100\tN\t20\t20\t1.0\t1.0\t0\thom\t60\t1\tN\t.\t0\n',
+            'chr1\t160\tG\t22\t22\t1.0\t0.7\t0.3\thet\t60\t22\tGA\t.\t0\n',
+            'chr1\t160\tN\t22\t22\t1.0\t1.0\t0\thom\t50\t1\tN\t.\t0\n',
+        ]
+        self.assertEqual(
+            self.collect_binned_lines(binned_seqz_python(iter(lines), 50)),
+            expected,
+        )
+        self.assertEqual(
+            self.collect_binned_lines(binned_seqz(iter(lines), 50)),
+            expected,
+        )
 
     def test_binned_seqz_cpp_matches_python_reference_fuzz(self):
         rng = random.Random(1)

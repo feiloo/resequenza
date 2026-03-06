@@ -1,5 +1,5 @@
 from __future__ import division
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from sequenza.c_seqz import binned_seqz as _binned_seqz_cpp
 from sequenza.c_seqz import do_seqz as _do_seqz_cpp
 
@@ -155,8 +155,6 @@ class WindowState:
     depth_ratio_sum: float = 0.0
     gc_sum: float = 0.0
     row_count: int = 0
-    buffered_variant_lines: list = field(default_factory=list)
-
     def is_empty(self):
         return self.row_count == 0
 
@@ -196,9 +194,6 @@ def append_row(state, row):
     state.gc_sum += row['gc']
     state.row_count += 1
 
-    if row_is_variant(row):
-        state.buffered_variant_lines.append(row['raw'])
-
 
 def average_gc(state):
     return int(round(state.gc_sum / state.row_count, 0))
@@ -215,7 +210,7 @@ def replace_gc(lines, gc):
     return '\n'.join(out) + '\n'
 
 
-def format_window(state):
+def format_window(state, buffered_variant_lines):
     avg_gc = average_gc(state)
     summary = '%s\t%i\tN\t%i\t%i\t%s\t1.0\t0\thom\t%s\t%s\tN\t.\t0\n' % (
         state.chromosome,
@@ -226,7 +221,7 @@ def format_window(state):
         avg_gc,
         state.row_count,
     )
-    return summary + replace_gc(state.buffered_variant_lines, avg_gc)
+    return summary + replace_gc(buffered_variant_lines, avg_gc)
 
 
 def should_start_new_window(state, row, window):
@@ -239,20 +234,26 @@ def should_start_new_window(state, row, window):
 
 def binned_seqz_python(seqz_file, window):
     state = WindowState()
+    buffered_variant_lines = []
     for line in seqz_file:
         if line.startswith('chromosome'):
             yield line
             continue
 
         row = parse_seqz_row(line)
+        if row_is_variant(row):
+            buffered_variant_lines.append(row['raw'])
+        if state.is_empty():
+            state.chromosome = row['chromosome']
+            state.start = row['position']
         if should_start_new_window(state, row, window):
-            yield format_window(state)
+            yield format_window(state, buffered_variant_lines)
+            buffered_variant_lines = []
             state = WindowState()
-
         append_row(state, row)
 
     if not state.is_empty():
-        yield format_window(state)
+        yield format_window(state, buffered_variant_lines)
 
 
 def binned_seqz(seqz_file, window):

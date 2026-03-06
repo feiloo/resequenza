@@ -24,6 +24,9 @@ Optional:
   --chromosome-selection MODE
                          Chromosome selection for auto-selected regions:
                          intersection|canonical24 (default: intersection)
+  --ignore-nonchr-contigs
+                         In auto chromosome selection, ignore and warn on
+                         contigs that do not follow chr... naming. Default off.
   --bin-width N          seqz binning window (default: 50)
   --sequenza-src DIR     Redesign sequenza R source (default: ./sequenza_redesign)
   --sequenza-utils-src DIR
@@ -63,6 +66,7 @@ detect_default_threads() {
 }
 threads="$(detect_default_threads)"
 chromosome_selection="intersection"
+ignore_nonchr_contigs=0
 bin_width=50
 normal_pileup=""
 tumor_pileup=""
@@ -91,6 +95,8 @@ while [[ $# -gt 0 ]]; do
       threads="$2"; shift 2 ;;
     --chromosome-selection)
       chromosome_selection="$2"; shift 2 ;;
+    --ignore-nonchr-contigs)
+      ignore_nonchr_contigs=1; shift ;;
     --bin-width)
       bin_width="$2"; shift 2 ;;
     --sequenza-src)
@@ -421,6 +427,10 @@ check_cmd tabix
 # sequenza-utils preprocessing (merged-only redesign workflow)
 binned_seqz_prefix="$outdir/seqz/${sample_id}.small.seqz"
 r_seqz_input="$binned_seqz_prefix"
+sequtils_extra_args=()
+if [[ "$ignore_nonchr_contigs" -eq 1 ]]; then
+  sequtils_extra_args+=(--ignore-nonchr-contigs)
+fi
 
 if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
   echo "[INFO] Running sequenza-utils mpile2seqz_binning"
@@ -434,6 +444,7 @@ if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
     --reference "$reference" \
     --parallel "$threads" \
     --chromosome-selection "$chromosome_selection" \
+    "${sequtils_extra_args[@]}" \
     -w "$bin_width" \
     --gc-window "$bin_width" \
     -o "$binned_seqz_prefix" >"$merged_log" 2>&1
@@ -450,6 +461,7 @@ if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
       --reference "$reference" \
       --parallel 1 \
       --chromosome-selection "$chromosome_selection" \
+      "${sequtils_extra_args[@]}" \
       -w "$bin_width" \
       --gc-window "$bin_width" \
       -o "$binned_seqz_prefix" >>"$merged_log" 2>&1

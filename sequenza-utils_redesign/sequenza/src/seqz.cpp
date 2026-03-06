@@ -52,7 +52,6 @@ struct BinnedWindowState {
     double depth_ratio_sum = 0.0;
     double gc_sum = 0.0;
     int row_count = 0;
-    std::vector<std::string> buffered_variant_lines;
 
     bool is_empty() const {
         return row_count == 0;
@@ -66,7 +65,6 @@ struct BinnedWindowState {
         depth_ratio_sum = 0.0;
         gc_sum = 0.0;
         row_count = 0;
-        buffered_variant_lines.clear();
     }
 };
 
@@ -358,9 +356,6 @@ void append_row(BinnedWindowState* state, const BinnedRow& row) {
     state->depth_ratio_sum += row.depth_ratio;
     state->gc_sum += row.gc;
     state->row_count += 1;
-    if (row_is_variant(row)) {
-        state->buffered_variant_lines.push_back(row.raw);
-    }
 }
 
 bool should_start_new_window(const BinnedWindowState& state,
@@ -375,7 +370,9 @@ bool should_start_new_window(const BinnedWindowState& state,
     return (row.position - state.start) > window;
 }
 
-PyObject* format_window_output(const BinnedWindowState& state) {
+PyObject* format_window_output(
+    const BinnedWindowState& state,
+    const std::vector<std::string>& buffered_variant_lines) {
     long avg_gc = 0;
     long avg_normal = 0;
     long avg_tumor = 0;
@@ -395,7 +392,7 @@ PyObject* format_window_output(const BinnedWindowState& state) {
                       std::to_string(avg_gc) + "\t" +
                       std::to_string(state.row_count) + "\tN\t.\t0\n";
 
-    for (const std::string& raw_variant : state.buffered_variant_lines) {
+    for (const std::string& raw_variant : buffered_variant_lines) {
         std::vector<std::string> fields = split_tabs(strip_trailing_newline(raw_variant));
         if (fields.size() != 14) {
             PyErr_Format(PyExc_ValueError,
@@ -665,6 +662,7 @@ static PyObject* module_binned_seqz(PyObject* module, PyObject* args, PyObject* 
     }
 
     BinnedWindowState state;
+    std::vector<std::string> buffered_variant_lines;
     PyObject* line_obj = nullptr;
     while ((line_obj = PyIter_Next(input_iter)) != nullptr) {
         std::string raw_line;
@@ -694,13 +692,21 @@ static PyObject* module_binned_seqz(PyObject* module, PyObject* args, PyObject* 
             return nullptr;
         }
 
+        if (row_is_variant(row)) {
+            buffered_variant_lines.push_back(row.raw);
+        }
+        if (state.is_empty()) {
+            state.chromosome = row.chromosome;
+            state.start = row.position;
+        }
         if (should_start_new_window(state, row, window)) {
-            if (!append_owned(out, format_window_output(state))) {
+            if (!append_owned(out, format_window_output(state, buffered_variant_lines))) {
                 Py_DECREF(line_obj);
                 Py_DECREF(input_iter);
                 Py_DECREF(out);
                 return nullptr;
             }
+            buffered_variant_lines.clear();
             state.reset();
         }
 
@@ -715,7 +721,7 @@ static PyObject* module_binned_seqz(PyObject* module, PyObject* args, PyObject* 
     }
 
     if (!state.is_empty()) {
-        if (!append_owned(out, format_window_output(state))) {
+        if (!append_owned(out, format_window_output(state, buffered_variant_lines))) {
             Py_DECREF(out);
             return nullptr;
         }

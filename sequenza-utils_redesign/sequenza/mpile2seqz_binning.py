@@ -11,6 +11,7 @@ from itertools import chain
 import os
 import shutil
 import subprocess
+import sys
 
 from sequenza.misc import (
     ChromosomeNamingError,
@@ -46,6 +47,52 @@ class RegionSpec:
 
 def canonical_chr_list():
     return list(CANONICAL_CHROMOSOMES)
+
+
+def is_noncanonical_chr_label(chromosome):
+    chrom = str(chromosome)
+    if not chrom.startswith('chr'):
+        return False
+    return chrom[3:] not in CANONICAL_SUFFIXES
+
+
+def filter_auto_regions(region_names, source_label, log=None,
+                        ignore_nonchr_contigs=False):
+    kept = []
+    ignored_noncanonical_chr = []
+    ignored_nonchr = []
+    for region in region_names:
+        region = str(region)
+        if is_noncanonical_chr_label(region):
+            ignored_noncanonical_chr.append(region)
+        elif ignore_nonchr_contigs and not region.startswith('chr'):
+            ignored_nonchr.append(region)
+        else:
+            kept.append(region)
+
+    if ignored_noncanonical_chr:
+        message = (
+            'Ignoring noncanonical chr-prefixed contigs in %s during '
+            'automatic chromosome selection: %s'
+            % (source_label, ', '.join(sorted(set(ignored_noncanonical_chr))))
+        )
+        if log is not None:
+            log.warning(message)
+        else:
+            print('WARNING:', message, file=sys.stderr)
+
+    if ignored_nonchr:
+        message = (
+            'Ignoring non-chr contigs in %s during automatic chromosome '
+            'selection because --ignore-nonchr-contigs is set: %s'
+            % (source_label, ', '.join(sorted(set(ignored_nonchr))))
+        )
+        if log is not None:
+            log.warning(message)
+        else:
+            print('WARNING:', message, file=sys.stderr)
+
+    return kept
 
 
 def flush_windows(chrom, start, buffer, window, needed, gc_windows):
@@ -234,7 +281,7 @@ def run_mpile2seqz_binning(args, log=None):
             'supported when emitting per-chromosome files.')
 
     prepare_parallel_prerequisites(args)
-    regions = resolve_regions_for_parallel(args)
+    regions = resolve_regions_for_parallel(args, log=log)
     args.gc_windows = build_gc_windows_for_regions(
         reference=args.reference,
         window=args.gc_window,
@@ -243,18 +290,30 @@ def run_mpile2seqz_binning(args, log=None):
     write_binned_seqz(args, regions, log=log)
 
 
-def resolve_regions_for_parallel(args):
+def resolve_regions_for_parallel(args, log=None):
     if args.chr:
         return parse_region_specs(
             list(args.chr), '--chromosome', require_chr_prefix=False)
 
     tabix_bin = resolved_tabix_path(args.tabix)
-    normal_regions = parse_region_specs(
+    normal_region_names = filter_auto_regions(
         tabix_list_chromosomes(tabix_bin, args.normal),
+        args.normal,
+        log=log,
+        ignore_nonchr_contigs=args.ignore_nonchr_contigs,
+    )
+    tumor_region_names = filter_auto_regions(
+        tabix_list_chromosomes(tabix_bin, args.tumor),
+        args.tumor,
+        log=log,
+        ignore_nonchr_contigs=args.ignore_nonchr_contigs,
+    )
+    normal_regions = parse_region_specs(
+        normal_region_names,
         args.normal,
         require_chr_prefix=True)
     tumor_regions = parse_region_specs(
-        tabix_list_chromosomes(tabix_bin, args.tumor),
+        tumor_region_names,
         args.tumor,
         require_chr_prefix=True)
     normal_set = {region.chromosome for region in normal_regions}
