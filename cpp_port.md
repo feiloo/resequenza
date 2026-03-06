@@ -69,3 +69,63 @@ Lower-risk/easier ports:
 3. Port GC window generation and binner.
 4. Add parallel worker orchestration.
 5. Expose R wrappers and swap pipeline incrementally behind test gates.
+
+## Current Recommended Port Sequence
+
+The current `sequenza-utils_redesign` code is now in a reasonable shape to port.
+Use this implementation order:
+
+1. Port the seqz compute kernel from `sequenza-utils_redesign/sequenza/seqz.py`
+   - `do_seqz`
+   - `acgt2seqz`
+   - `acgt_genotype`
+   - `parse_homoz`
+   - `parse_heteroz`
+   - This is the most self-contained pure logic and already consumes a fixed record shape.
+
+2. Port the pileup joiner from `sequenza-utils_redesign/sequenza/mpile2seqz_binning.py`
+   - `parse_pileup_record`
+   - `split_coordinates`
+   - `interval_relation`
+   - `zip_coordinates`
+   - This is the core streaming alignment stage and the next natural native boundary.
+
+3. Port the binning stage from `sequenza-utils_redesign/sequenza/seqz.py`
+   - `WindowState`
+   - `parse_seqz_row`
+   - `append_row`
+   - `format_window`
+   - `binned_seqz`
+   - This is now a coherent reducer with explicit state and maps well to C++ structs.
+
+4. Port GC window generation from `sequenza-utils_redesign/sequenza/mpile2seqz_binning.py`
+   - `build_gc_windows_for_regions`
+   - `flush_windows`
+   - This can stay in Python until the first native end-to-end path works.
+
+5. Port orchestration last
+   - Keep `sequenza-utils_redesign/sequenza/main.py`, multiprocessing setup,
+     and the `tabix` subprocess wrapper in Python initially.
+   - Replace those only after the native core is stable.
+
+### Suggested Native Types
+
+- `PileupRecord`
+- `JoinedLocus`
+- `SeqzRow`
+- `WindowState`
+- `RegionSpec`
+
+### First Milestone
+
+Keep Python responsible for:
+- tabix I/O
+- worker setup
+- CLI parsing
+
+Move native first:
+- parse/join
+- seqz compute
+- binning
+
+That gets most of the runtime-critical path into C++ without taking on process-management and CLI complexity too early.
