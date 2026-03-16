@@ -2,3 +2,8 @@
 ephemeral_build_testdata/**
 !ephemeral_build_testdata/.gitkeep
 build/test/data/
+*.bam
+*.bam.bai
+*.dedup.bai
+*.fastq.gz
+*.so

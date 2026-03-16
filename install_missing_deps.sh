@@ -25,10 +25,10 @@ as_root() {
 install_system_deps() {
   if need_cmd dnf; then
     as_root dnf install -y \
-      bwa samtools htslib \
+      bwa samtools htslib htslib-tools \
       python3 python3-pip python3-devel \
       R R-devel \
-      gcc gcc-c++ make \
+      gcc gcc-c++ make diffutils \
       zlib-ng-compat-devel bzip2-devel xz-devel \
       libcurl-devel openssl-devel libxml2-devel
   elif need_cmd apt-get; then
@@ -37,7 +37,7 @@ install_system_deps() {
       bwa samtools tabix \
       python3 python3-pip python3-dev \
       r-base r-base-dev \
-      build-essential \
+      build-essential diffutils \
       zlib1g-dev libbz2-dev liblzma-dev \
       libcurl4-openssl-dev libssl-dev libxml2-dev
   else
@@ -64,6 +64,22 @@ if (length(missing)) {
   install.packages(missing, repos = repos, lib = lib, Ncpus = max(1L, parallel::detectCores() - 1L))
 }
 
+if (!requireNamespace("BiocManager", quietly = TRUE)) {
+  install.packages("BiocManager", repos = repos, lib = lib, Ncpus = max(1L, parallel::detectCores() - 1L))
+}
+
+bioc_required <- c("BiocGenerics", "S4Vectors", "IRanges", "GenomicRanges")
+bioc_missing <- bioc_required[!vapply(bioc_required, requireNamespace, logical(1), quietly = TRUE)]
+if (length(bioc_missing)) {
+  BiocManager::install(
+    bioc_missing,
+    ask = FALSE,
+    update = FALSE,
+    lib = lib,
+    Ncpus = max(1L, parallel::detectCores() - 1L)
+  )
+}
+
 # seqminer was archived from CRAN (2026-01-29), install from archive if missing.
 if (!requireNamespace("seqminer", quietly = TRUE)) {
   install.packages(
@@ -74,6 +90,14 @@ if (!requireNamespace("seqminer", quietly = TRUE)) {
   )
 }
 RS
+}
+
+install_copynumber_r_pkg() {
+  if [[ -d "$script_dir/copynumber" ]]; then
+    R CMD INSTALL --library="$R_LIBS_USER" "$script_dir/copynumber"
+  else
+    echo "Warning: local copynumber source not found at $script_dir/copynumber; skipping local install." >&2
+  fi
 }
 
 install_sequenza_r_pkg() {
@@ -100,9 +124,10 @@ verify() {
   echo "== R package checks =="
   Rscript - <<'RS'
 pkgs <- c(
-  "sequenza", "seqminer", "Rcpp", "RcppArmadillo", "RcppProgress",
+  "copynumber", "sequenza", "seqminer", "Rcpp", "RcppArmadillo", "RcppProgress",
   "stringr", "dplyr", "tibble", "readr", "pbapply",
-  "squash", "iotools", "ks", "Runuran", "digest"
+  "squash", "iotools", "ks", "Runuran", "digest",
+  "BiocGenerics", "S4Vectors", "IRanges", "GenomicRanges"
 )
 for (p in pkgs) {
   cat(sprintf("%s: %s\n", p, ifelse(requireNamespace(p, quietly = TRUE), "OK", "MISSING")))
@@ -114,6 +139,7 @@ RS
 main() {
   install_system_deps
   install_r_packages
+  install_copynumber_r_pkg
   install_sequenza_r_pkg
   install_sequenza_utils_cli
   verify
