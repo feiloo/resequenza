@@ -1,10 +1,12 @@
 #include "common.h"
 #include "parsers.h"
+#include <zlib.h>
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <exception>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -12,6 +14,7 @@ static char module_doc[] = "Native seqz compute kernel for sequenza-utils redesi
 static char do_seqz_doc[] = "Compute one seqz row from parsed normal/tumor pileup records";
 static char binned_seqz_doc[] = "Bin seqz text rows into windowed seqz output";
 static char raw_seqz_lines_doc[] = "Convert normal/tumor pileup iterators plus GC windows into raw seqz text rows";
+static char build_gc_windows_doc[] = "Build GC windows for selected regions directly from a FASTA file";
 
 namespace {
 
@@ -481,12 +484,12 @@ int interval_relation(int position, int start, int end) {
     return 0;
 }
 
-bool set_region_spec_error(const std::string& message) {
+bool set_misc_error(const char* class_name, const std::string& message) {
     PyObject* misc_module = PyImport_ImportModule("sequenza.misc");
     if (misc_module == nullptr) {
         return false;
     }
-    PyObject* exc_type = PyObject_GetAttrString(misc_module, "RegionSpecificationError");
+    PyObject* exc_type = PyObject_GetAttrString(misc_module, class_name);
     Py_DECREF(misc_module);
     if (exc_type == nullptr) {
         return false;
@@ -531,6 +534,160 @@ bool append_seqz_text_line(PyObject* out,
     return append_owned(
         out,
         PyUnicode_FromStringAndSize(line.c_str(), static_cast<Py_ssize_t>(line.size())));
+}
+
+bool append_py_int(PyObject* list_obj, int value) {
+    return append_owned(list_obj, PyLong_FromLong(value));
+}
+
+PyObject* build_array_from_ints(const char* typecode,
+                                const std::vector<int>& values) {
+    PyObject* array_module = PyImport_ImportModule("array");
+    if (array_module == nullptr) {
+        return nullptr;
+    }
+    PyObject* array_ctor = PyObject_GetAttrString(array_module, "array");
+    Py_DECREF(array_module);
+    if (array_ctor == nullptr) {
+        return nullptr;
+    }
+    PyObject* typecode_obj = PyUnicode_FromString(typecode);
+    PyObject* values_list = PyList_New(0);
+    if (typecode_obj == nullptr || values_list == nullptr) {
+        Py_DECREF(array_ctor);
+        Py_XDECREF(typecode_obj);
+        Py_XDECREF(values_list);
+        return nullptr;
+    }
+    for (int value : values) {
+        if (!append_py_int(values_list, value)) {
+            Py_DECREF(array_ctor);
+            Py_DECREF(typecode_obj);
+            Py_DECREF(values_list);
+            return nullptr;
+        }
+    }
+    PyObject* result = PyObject_CallFunctionObjArgs(
+        array_ctor, typecode_obj, values_list, nullptr);
+    Py_DECREF(array_ctor);
+    Py_DECREF(typecode_obj);
+    Py_DECREF(values_list);
+    return result;
+}
+
+bool parse_region_queries(PyObject* regions_obj, std::vector<std::string>* out) {
+    PyObject* region_seq = PySequence_Fast(
+        regions_obj,
+        "regions must be a sequence of RegionSpec-like objects");
+    if (region_seq == nullptr) {
+        return false;
+    }
+
+    Py_ssize_t region_len = PySequence_Fast_GET_SIZE(region_seq);
+    out->clear();
+    out->reserve(static_cast<size_t>(region_len));
+    for (Py_ssize_t i = 0; i < region_len; ++i) {
+        PyObject* region_obj = PySequence_Fast_GET_ITEM(region_seq, i);
+        PyObject* query_obj = PyObject_GetAttrString(region_obj, "query");
+        if (query_obj == nullptr) {
+            Py_DECREF(region_seq);
+            return false;
+        }
+        PyObject* query_text = PyObject_Str(query_obj);
+        Py_DECREF(query_obj);
+        if (query_text == nullptr) {
+            Py_DECREF(region_seq);
+            return false;
+        }
+        std::string query;
+        bool ok = unicode_to_string(query_text, &query);
+        Py_DECREF(query_text);
+        if (!ok) {
+            Py_DECREF(region_seq);
+            return false;
+        }
+        out->push_back(query);
+    }
+
+    Py_DECREF(region_seq);
+    return true;
+}
+
+int index_of_query(const std::vector<std::string>& queries,
+                   const std::string& chromosome) {
+    for (size_t i = 0; i < queries.size(); ++i) {
+        if (queries[i] == chromosome) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+double gc_percent_for_base(const std::string& chunk, char base) {
+    int count = 0;
+    for (char ch : chunk) {
+        if (ch == base) {
+            count += 1;
+        }
+    }
+    return 100.0 * static_cast<double>(count) / static_cast<double>(chunk.size());
+}
+
+double n_percent(const std::string& chunk) {
+    int count = 0;
+    for (char ch : chunk) {
+        if (ch == 'N') {
+            count += 1;
+        }
+    }
+    return 100.0 * static_cast<double>(count) / static_cast<double>(chunk.size());
+}
+
+bool flush_gc_windows(const std::string& chrom,
+                      int* start,
+                      std::string* buffer,
+                      int window,
+                      const std::vector<std::string>& needed,
+                      std::vector<GCData>* gc_windows) {
+    while (static_cast<int>(buffer->size()) >= window) {
+        std::string chunk = buffer->substr(0, static_cast<size_t>(window));
+        if (!chrom.empty()) {
+            int idx = index_of_query(needed, chrom);
+            if (idx >= 0 && n_percent(chunk) < 50.0) {
+                long g_round = 0;
+                long c_round = 0;
+                if (!round_to_long(gc_percent_for_base(chunk, 'G'), 0, &g_round) ||
+                    !round_to_long(gc_percent_for_base(chunk, 'C'), 0, &c_round)) {
+                    return false;
+                }
+                (*gc_windows)[static_cast<size_t>(idx)].starts.push_back(*start);
+                (*gc_windows)[static_cast<size_t>(idx)].values.push_back(
+                    static_cast<int>(g_round + c_round));
+            }
+        }
+        buffer->erase(0, static_cast<size_t>(window));
+        *start += window;
+    }
+    return true;
+}
+
+bool gz_getline(gzFile handle, std::string* out) {
+    out->clear();
+    char buffer[65536];
+    while (true) {
+        char* res = gzgets(handle, buffer, static_cast<int>(sizeof(buffer)));
+        if (res == nullptr) {
+            if (out->empty()) {
+                return false;
+            }
+            break;
+        }
+        out->append(res);
+        if (!out->empty() && out->back() == '\n') {
+            break;
+        }
+    }
+    return true;
 }
 
 bool row_is_variant(const BinnedRow& row) {
@@ -1007,7 +1164,8 @@ static PyObject* module_raw_seqz_lines(PyObject* module, PyObject* args, PyObjec
 
         while (has_normal) {
             if (normal_row.chromosome != gc_data.chromosome) {
-                set_region_spec_error(
+                set_misc_error(
+                    "RegionSpecificationError",
                     "zip_coordinates expects normal pileup rows only from " +
                     gc_data.chromosome + "; saw " + normal_row.chromosome);
                 Py_DECREF(normal_iter);
@@ -1032,7 +1190,8 @@ static PyObject* module_raw_seqz_lines(PyObject* module, PyObject* args, PyObjec
 
             while (has_tumor) {
                 if (tumor_row.chromosome != gc_data.chromosome) {
-                    set_region_spec_error(
+                    set_misc_error(
+                        "RegionSpecificationError",
                         "zip_coordinates expects tumor pileup rows only from " +
                         gc_data.chromosome + "; saw " + tumor_row.chromosome);
                     Py_DECREF(normal_iter);
@@ -1124,6 +1283,127 @@ static PyObject* module_raw_seqz_lines(PyObject* module, PyObject* args, PyObjec
     return out;
 }
 
+static PyObject* module_build_gc_windows_for_regions(PyObject* module, PyObject* args, PyObject* kwargs) {
+    (void)module;
+    static char* kwlist[] = {
+        (char*)"reference",
+        (char*)"window",
+        (char*)"regions",
+        nullptr,
+    };
+
+    const char* reference_path = nullptr;
+    int window = 0;
+    PyObject* regions_obj = nullptr;
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "siO", kwlist,
+                                     &reference_path, &window, &regions_obj)) {
+        return nullptr;
+    }
+
+    std::vector<std::string> needed;
+    if (!parse_region_queries(regions_obj, &needed)) {
+        return nullptr;
+    }
+
+    std::vector<GCData> gc_windows(needed.size());
+    for (size_t i = 0; i < needed.size(); ++i) {
+        gc_windows[i].chromosome = needed[i];
+    }
+
+    gzFile fasta = gzopen(reference_path, "rb");
+    if (fasta == nullptr) {
+        PyErr_Format(PyExc_OSError,
+                     "failed to open FASTA: %s",
+                     reference_path);
+        return nullptr;
+    }
+
+    std::string chrom;
+    int start = 1;
+    std::string buffer;
+    std::string raw_line;
+    while (gz_getline(fasta, &raw_line)) {
+        std::string line = strip_trailing_newline(raw_line);
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.empty()) {
+            continue;
+        }
+        if (line[0] == '>') {
+            if (!flush_gc_windows(chrom, &start, &buffer, window, needed, &gc_windows)) {
+                gzclose(fasta);
+                return nullptr;
+            }
+            size_t header_end = line.find_first_of(" \t", 1);
+            chrom = line.substr(1, header_end == std::string::npos
+                                   ? std::string::npos
+                                   : header_end - 1);
+            start = 1;
+            buffer.clear();
+            continue;
+        }
+        for (char& ch : line) {
+            ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        }
+        buffer += line;
+        if (!flush_gc_windows(chrom, &start, &buffer, window, needed, &gc_windows)) {
+            gzclose(fasta);
+            return nullptr;
+        }
+    }
+    gzclose(fasta);
+
+    std::vector<std::string> missing;
+    PyObject* out = PyDict_New();
+    if (out == nullptr) {
+        return nullptr;
+    }
+    for (const GCData& gc_data : gc_windows) {
+        if (gc_data.starts.empty()) {
+            missing.push_back(gc_data.chromosome);
+            continue;
+        }
+        PyObject* starts_array = build_array_from_ints("I", gc_data.starts);
+        PyObject* values_array = build_array_from_ints("B", gc_data.values);
+        PyObject* value_tuple = nullptr;
+        if (starts_array != nullptr && values_array != nullptr) {
+            value_tuple = PyTuple_New(2);
+        }
+        if (starts_array == nullptr || values_array == nullptr || value_tuple == nullptr) {
+            Py_XDECREF(starts_array);
+            Py_XDECREF(values_array);
+            Py_XDECREF(value_tuple);
+            Py_DECREF(out);
+            return nullptr;
+        }
+        PyTuple_SET_ITEM(value_tuple, 0, starts_array);
+        PyTuple_SET_ITEM(value_tuple, 1, values_array);
+        if (PyDict_SetItemString(out, gc_data.chromosome.c_str(), value_tuple) != 0) {
+            Py_DECREF(value_tuple);
+            Py_DECREF(out);
+            return nullptr;
+        }
+        Py_DECREF(value_tuple);
+    }
+
+    if (!missing.empty()) {
+        std::sort(missing.begin(), missing.end());
+        std::string message = "Missing GC windows for chromosomes from FASTA: ";
+        for (size_t i = 0; i < missing.size(); ++i) {
+            if (i != 0) {
+                message += ", ";
+            }
+            message += missing[i];
+        }
+        Py_DECREF(out);
+        set_misc_error("GCWindowError", message);
+        return nullptr;
+    }
+
+    return out;
+}
+
 static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwargs) {
     (void)module;
     static char* kwlist[] = {
@@ -1152,6 +1432,12 @@ static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwar
 }
 
 static PyMethodDef module_methods[] = {
+    {
+        "build_gc_windows_for_regions",
+        (PyCFunction)module_build_gc_windows_for_regions,
+        METH_VARARGS | METH_KEYWORDS,
+        build_gc_windows_doc,
+    },
     {
         "raw_seqz_lines",
         (PyCFunction)module_raw_seqz_lines,

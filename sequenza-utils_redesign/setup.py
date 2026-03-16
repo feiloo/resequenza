@@ -62,7 +62,8 @@ setup(
         Extension('sequenza.c_seqz',
                   sources=['sequenza/src/parsers.cpp',
                            'sequenza/src/seqz.cpp'],
-                  language='c++'),
+                  language='c++',
+                  libraries=['z']),
     ],
     test_suite='test',
     entry_points={

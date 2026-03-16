@@ -26,7 +26,10 @@ from sequenza.misc import (
     indexed_pileup,
     xopen,
 )
-from sequenza.c_seqz import raw_seqz_lines as _raw_seqz_lines_cpp
+from sequenza.c_seqz import (
+    build_gc_windows_for_regions as _build_gc_windows_for_regions_cpp,
+    raw_seqz_lines as _raw_seqz_lines_cpp,
+)
 from sequenza.seqz import binned_seqz, do_seqz, seqz_header
 
 _CHROMOSOME_KEY_SPECIAL = {
@@ -519,7 +522,7 @@ def prepare_parallel_prerequisites(args):
             future.result()
 
 
-def build_gc_windows_for_regions(reference, window, regions):
+def build_gc_windows_for_regions_python(reference, window, regions):
     window = int(window)
     needed = {region.query for region in regions}
     gc_windows = {}
@@ -547,6 +550,14 @@ def build_gc_windows_for_regions(reference, window, regions):
             'Missing GC windows for chromosomes from FASTA: %s' %
             ', '.join(missing))
     return gc_windows
+
+
+def build_gc_windows_for_regions(reference, window, regions):
+    return _build_gc_windows_for_regions_cpp(
+        reference,
+        int(window),
+        regions,
+    )
 
 
 def run_tabix_command(tabix_bin, tabix_args, file_name, operation):
