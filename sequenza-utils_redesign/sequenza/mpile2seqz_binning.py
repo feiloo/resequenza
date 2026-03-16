@@ -26,6 +26,7 @@ from sequenza.misc import (
     indexed_pileup,
     xopen,
 )
+from sequenza.c_seqz import raw_seqz_lines as _raw_seqz_lines_cpp
 from sequenza.seqz import binned_seqz, do_seqz, seqz_header
 
 _CHROMOSOME_KEY_SPECIAL = {
@@ -413,7 +414,7 @@ def _mpile2seqz_binning_region_worker(task):
     return out_path
 
 
-def iter_raw_seqz_lines(args, regions):
+def iter_raw_seqz_lines_python(args, regions):
     yield '\t'.join(map(str, seqz_header())) + '\n'
     qlimit = parse_qlimit(args.qlimit, args.qformat)
     with ExitStack() as stack:
@@ -425,7 +426,7 @@ def iter_raw_seqz_lines(args, regions):
             args.gc_data,
             gc_window=args.gc_window,
         )
-        for line in seqz_lines(
+        for line in seqz_lines_python(
                 input_zip, args.n, qlimit, args.hom, args.het, args.het_f):
             yield line
 
@@ -439,7 +440,26 @@ def parse_qlimit(qlimit, qformat):
         'Supported quality format are only "illumina" and "sanger"(default).')
 
 
-def seqz_lines(input_zip, depth_sum, qlimit, hom_t, het_t, het_f):
+def iter_raw_seqz_lines(args, regions):
+    yield '\t'.join(map(str, seqz_header())) + '\n'
+    qlimit = parse_qlimit(args.qlimit, args.qformat)
+    with ExitStack() as stack:
+        normal = stack.enter_context(open_pileup(args.normal, args.tabix, regions))
+        tumor = stack.enter_context(open_pileup(args.tumor, args.tabix, regions))
+        for line in _raw_seqz_lines_cpp(
+                normal,
+                tumor,
+                args.gc_data,
+                depth_sum=args.n,
+                qlimit=qlimit,
+                hom_t=args.hom,
+                het_t=args.het,
+                het_f=args.het_f,
+                gc_window=args.gc_window):
+            yield line
+
+
+def seqz_lines_python(input_zip, depth_sum, qlimit, hom_t, het_t, het_f):
     for coordinate, data in input_zip:
         chromosome, position = coordinate
         seqz_line = do_seqz(

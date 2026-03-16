@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <exception>
 #include <string>
 #include <vector>
@@ -10,6 +11,7 @@
 static char module_doc[] = "Native seqz compute kernel for sequenza-utils redesign";
 static char do_seqz_doc[] = "Compute one seqz row from parsed normal/tumor pileup records";
 static char binned_seqz_doc[] = "Bin seqz text rows into windowed seqz output";
+static char raw_seqz_lines_doc[] = "Convert normal/tumor pileup iterators plus GC windows into raw seqz text rows";
 
 namespace {
 
@@ -66,6 +68,21 @@ struct BinnedWindowState {
         gc_sum = 0.0;
         row_count = 0;
     }
+};
+
+struct PileupRow {
+    std::string chromosome;
+    int position = 0;
+    char ref = 'N';
+    int depth = 0;
+    std::string pileup;
+    std::string quality;
+};
+
+struct GCData {
+    std::string chromosome;
+    std::vector<int> starts;
+    std::vector<int> values;
 };
 
 PyObject* new_ref(PyObject* obj) {
@@ -342,6 +359,180 @@ bool parse_binned_row_text(const std::string& raw_line, BinnedRow* out) {
     return true;
 }
 
+bool parse_pileup_row_text(const std::string& raw_line, PileupRow* out) {
+    std::vector<std::string> fields = split_tabs(strip_trailing_newline(raw_line));
+    if (fields.size() != 6) {
+        PyErr_Format(PyExc_ValueError,
+                     "pileup row must have exactly 6 tab-separated fields (got %zu)",
+                     fields.size());
+        return false;
+    }
+    if (fields[2].empty()) {
+        PyErr_SetString(PyExc_ValueError, "pileup reference base must not be empty");
+        return false;
+    }
+    try {
+        out->chromosome = fields[0];
+        out->position = std::stoi(fields[1]);
+        out->ref = static_cast<char>(std::toupper(
+            static_cast<unsigned char>(fields[2][0])));
+        out->depth = std::stoi(fields[3]);
+        out->pileup = fields[4];
+        out->quality = fields[5];
+    } catch (const std::exception&) {
+        PyErr_SetString(PyExc_ValueError, "failed to parse pileup row fields");
+        return false;
+    }
+    return true;
+}
+
+bool parse_gc_data(PyObject* data_obj, GCData* out) {
+    if (!PyTuple_Check(data_obj) || PyTuple_Size(data_obj) != 3) {
+        PyErr_SetString(PyExc_TypeError,
+                        "gc_data must be a 3-tuple: (chromosome, starts, values)");
+        return false;
+    }
+
+    PyObject* chromosome_obj = PyObject_Str(PyTuple_GetItem(data_obj, 0));
+    if (chromosome_obj == nullptr) {
+        return false;
+    }
+    bool ok = unicode_to_string(chromosome_obj, &out->chromosome);
+    Py_DECREF(chromosome_obj);
+    if (!ok) {
+        return false;
+    }
+
+    PyObject* starts_seq = PySequence_Fast(
+        PyTuple_GetItem(data_obj, 1),
+        "gc_data starts must be a sequence");
+    PyObject* values_seq = PySequence_Fast(
+        PyTuple_GetItem(data_obj, 2),
+        "gc_data values must be a sequence");
+    if (starts_seq == nullptr || values_seq == nullptr) {
+        Py_XDECREF(starts_seq);
+        Py_XDECREF(values_seq);
+        return false;
+    }
+
+    Py_ssize_t starts_len = PySequence_Fast_GET_SIZE(starts_seq);
+    Py_ssize_t values_len = PySequence_Fast_GET_SIZE(values_seq);
+    if (starts_len != values_len) {
+        Py_DECREF(starts_seq);
+        Py_DECREF(values_seq);
+        PyErr_SetString(PyExc_ValueError,
+                        "gc_data starts and values must have equal length");
+        return false;
+    }
+
+    out->starts.clear();
+    out->values.clear();
+    out->starts.reserve(static_cast<size_t>(starts_len));
+    out->values.reserve(static_cast<size_t>(values_len));
+
+    for (Py_ssize_t i = 0; i < starts_len; ++i) {
+        int start = 0;
+        int value = 0;
+        if (!coerce_int(PySequence_Fast_GET_ITEM(starts_seq, i), &start) ||
+            !coerce_int(PySequence_Fast_GET_ITEM(values_seq, i), &value)) {
+            Py_DECREF(starts_seq);
+            Py_DECREF(values_seq);
+            return false;
+        }
+        out->starts.push_back(start);
+        out->values.push_back(value);
+    }
+
+    Py_DECREF(starts_seq);
+    Py_DECREF(values_seq);
+    return true;
+}
+
+bool next_pileup_row(PyObject* iterator, PileupRow* out, bool* has_value) {
+    PyObject* line_obj = PyIter_Next(iterator);
+    if (line_obj == nullptr) {
+        if (PyErr_Occurred()) {
+            return false;
+        }
+        *has_value = false;
+        return true;
+    }
+
+    std::string raw_line;
+    bool ok = unicode_to_string(line_obj, &raw_line);
+    Py_DECREF(line_obj);
+    if (!ok) {
+        return false;
+    }
+    if (!parse_pileup_row_text(raw_line, out)) {
+        return false;
+    }
+    *has_value = true;
+    return true;
+}
+
+int interval_relation(int position, int start, int end) {
+    if (position < start) {
+        return -1;
+    }
+    if (position >= end) {
+        return 1;
+    }
+    return 0;
+}
+
+bool set_region_spec_error(const std::string& message) {
+    PyObject* misc_module = PyImport_ImportModule("sequenza.misc");
+    if (misc_module == nullptr) {
+        return false;
+    }
+    PyObject* exc_type = PyObject_GetAttrString(misc_module, "RegionSpecificationError");
+    Py_DECREF(misc_module);
+    if (exc_type == nullptr) {
+        return false;
+    }
+    PyErr_SetString(exc_type, message.c_str());
+    Py_DECREF(exc_type);
+    return false;
+}
+
+bool append_seqz_text_line(PyObject* out,
+                           const std::string& chromosome,
+                           int position,
+                           PyObject* seqz_row) {
+    PyObject* row_seq = PySequence_Fast(
+        seqz_row,
+        "seqz row must be a sequence");
+    if (row_seq == nullptr) {
+        return false;
+    }
+
+    std::string line = chromosome + "\t" + std::to_string(position);
+    Py_ssize_t row_len = PySequence_Fast_GET_SIZE(row_seq);
+    for (Py_ssize_t i = 0; i < row_len; ++i) {
+        PyObject* item = PySequence_Fast_GET_ITEM(row_seq, i);
+        PyObject* text = PyObject_Str(item);
+        if (text == nullptr) {
+            Py_DECREF(row_seq);
+            return false;
+        }
+        const char* text_c = PyUnicode_AsUTF8(text);
+        if (text_c == nullptr) {
+            Py_DECREF(text);
+            Py_DECREF(row_seq);
+            return false;
+        }
+        line.push_back('\t');
+        line += text_c;
+        Py_DECREF(text);
+    }
+    Py_DECREF(row_seq);
+    line.push_back('\n');
+    return append_owned(
+        out,
+        PyUnicode_FromStringAndSize(line.c_str(), static_cast<Py_ssize_t>(line.size())));
+}
+
 bool row_is_variant(const BinnedRow& row) {
     return row.genotype == "het" || row.alleles_tumor != ".";
 }
@@ -568,17 +759,12 @@ PyObject* build_heteroz_output(const std::array<double, 4>& tumor_freq,
     return out;
 }
 
-PyObject* do_seqz_impl(PyObject* data_obj,
-                       int depth_sum,
-                       int qlimit,
-                       double hom_t,
-                       double het_t,
-                       double het_f) {
-    SeqzInput input;
-    if (!parse_input(data_obj, &input)) {
-        return nullptr;
-    }
-
+PyObject* do_seqz_from_input(const SeqzInput& input,
+                             int depth_sum,
+                             int qlimit,
+                             double hom_t,
+                             double het_t,
+                             double het_f) {
     if (input.normal_depth + input.tumor_depth < depth_sum) {
         Py_RETURN_NONE;
     }
@@ -632,6 +818,19 @@ PyObject* do_seqz_impl(PyObject* data_obj,
     return build_heteroz_output(tumor_freq, allele_a, allele_b,
                                 input.normal_depth, input.tumor_depth,
                                 tumor.sum, input.ref, input.gc);
+}
+
+PyObject* do_seqz_impl(PyObject* data_obj,
+                       int depth_sum,
+                       int qlimit,
+                       double hom_t,
+                       double het_t,
+                       double het_f) {
+    SeqzInput input;
+    if (!parse_input(data_obj, &input)) {
+        return nullptr;
+    }
+    return do_seqz_from_input(input, depth_sum, qlimit, hom_t, het_t, het_f);
 }
 
 }  // namespace
@@ -730,6 +929,201 @@ static PyObject* module_binned_seqz(PyObject* module, PyObject* args, PyObject* 
     return out;
 }
 
+static PyObject* module_raw_seqz_lines(PyObject* module, PyObject* args, PyObject* kwargs) {
+    (void)module;
+    static char* kwlist[] = {
+        (char*)"normal_iter",
+        (char*)"tumor_iter",
+        (char*)"gc_data",
+        (char*)"depth_sum",
+        (char*)"qlimit",
+        (char*)"hom_t",
+        (char*)"het_t",
+        (char*)"het_f",
+        (char*)"gc_window",
+        nullptr,
+    };
+
+    PyObject* normal_obj = nullptr;
+    PyObject* tumor_obj = nullptr;
+    PyObject* gc_data_obj = nullptr;
+    int depth_sum = 20;
+    int qlimit = 53;
+    double hom_t = 0.85;
+    double het_t = 0.35;
+    double het_f = -0.1;
+    int gc_window = 50;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "OOO|iidddi", kwlist,
+                                     &normal_obj, &tumor_obj, &gc_data_obj,
+                                     &depth_sum, &qlimit, &hom_t,
+                                     &het_t, &het_f, &gc_window)) {
+        return nullptr;
+    }
+
+    PyObject* normal_iter = PyObject_GetIter(normal_obj);
+    PyObject* tumor_iter = PyObject_GetIter(tumor_obj);
+    if (normal_iter == nullptr || tumor_iter == nullptr) {
+        Py_XDECREF(normal_iter);
+        Py_XDECREF(tumor_iter);
+        return nullptr;
+    }
+
+    GCData gc_data;
+    if (!parse_gc_data(gc_data_obj, &gc_data)) {
+        Py_DECREF(normal_iter);
+        Py_DECREF(tumor_iter);
+        return nullptr;
+    }
+
+    PyObject* out = PyList_New(0);
+    if (out == nullptr) {
+        Py_DECREF(normal_iter);
+        Py_DECREF(tumor_iter);
+        return nullptr;
+    }
+
+    PileupRow normal_row;
+    PileupRow tumor_row;
+    bool has_normal = false;
+    bool has_tumor = false;
+    if (!next_pileup_row(normal_iter, &normal_row, &has_normal) ||
+        !next_pileup_row(tumor_iter, &tumor_row, &has_tumor)) {
+        Py_DECREF(normal_iter);
+        Py_DECREF(tumor_iter);
+        Py_DECREF(out);
+        return nullptr;
+    }
+    if (!has_normal || !has_tumor || gc_data.starts.empty()) {
+        Py_DECREF(normal_iter);
+        Py_DECREF(tumor_iter);
+        return out;
+    }
+
+    for (size_t gc_idx = 0; gc_idx < gc_data.starts.size(); ++gc_idx) {
+        int g_start = gc_data.starts[gc_idx];
+        int g_end = g_start + gc_window;
+        int g_value = gc_data.values[gc_idx];
+
+        while (has_normal) {
+            if (normal_row.chromosome != gc_data.chromosome) {
+                set_region_spec_error(
+                    "zip_coordinates expects normal pileup rows only from " +
+                    gc_data.chromosome + "; saw " + normal_row.chromosome);
+                Py_DECREF(normal_iter);
+                Py_DECREF(tumor_iter);
+                Py_DECREF(out);
+                return nullptr;
+            }
+
+            int normal_vs_gc = interval_relation(normal_row.position, g_start, g_end);
+            if (normal_vs_gc < 0) {
+                if (!next_pileup_row(normal_iter, &normal_row, &has_normal)) {
+                    Py_DECREF(normal_iter);
+                    Py_DECREF(tumor_iter);
+                    Py_DECREF(out);
+                    return nullptr;
+                }
+                continue;
+            }
+            if (normal_vs_gc > 0) {
+                break;
+            }
+
+            while (has_tumor) {
+                if (tumor_row.chromosome != gc_data.chromosome) {
+                    set_region_spec_error(
+                        "zip_coordinates expects tumor pileup rows only from " +
+                        gc_data.chromosome + "; saw " + tumor_row.chromosome);
+                    Py_DECREF(normal_iter);
+                    Py_DECREF(tumor_iter);
+                    Py_DECREF(out);
+                    return nullptr;
+                }
+
+                int normal_vs_tumor = interval_relation(
+                    normal_row.position,
+                    tumor_row.position,
+                    tumor_row.position + 1);
+                if (normal_vs_tumor > 0) {
+                    if (!next_pileup_row(tumor_iter, &tumor_row, &has_tumor)) {
+                        Py_DECREF(normal_iter);
+                        Py_DECREF(tumor_iter);
+                        Py_DECREF(out);
+                        return nullptr;
+                    }
+                    continue;
+                }
+                if (normal_vs_tumor < 0) {
+                    break;
+                }
+
+                PyObject* gc_obj = PyLong_FromLong(g_value);
+                if (gc_obj == nullptr) {
+                    Py_DECREF(normal_iter);
+                    Py_DECREF(tumor_iter);
+                    Py_DECREF(out);
+                    return nullptr;
+                }
+
+                SeqzInput input;
+                input.ref = normal_row.ref;
+                input.normal_depth = normal_row.depth;
+                input.tumor_depth = tumor_row.depth;
+                input.normal_pileup = normal_row.pileup;
+                input.normal_quality = normal_row.quality;
+                input.tumor_pileup = tumor_row.pileup;
+                input.tumor_quality = tumor_row.quality;
+                input.gc = gc_obj;
+
+                PyObject* seqz_row = do_seqz_from_input(
+                    input, depth_sum, qlimit, hom_t, het_t, het_f);
+                Py_DECREF(gc_obj);
+                if (seqz_row == nullptr) {
+                    Py_DECREF(normal_iter);
+                    Py_DECREF(tumor_iter);
+                    Py_DECREF(out);
+                    return nullptr;
+                }
+                if (seqz_row != Py_None &&
+                    !append_seqz_text_line(
+                        out,
+                        normal_row.chromosome,
+                        normal_row.position,
+                        seqz_row)) {
+                    Py_DECREF(seqz_row);
+                    Py_DECREF(normal_iter);
+                    Py_DECREF(tumor_iter);
+                    Py_DECREF(out);
+                    return nullptr;
+                }
+                Py_DECREF(seqz_row);
+                break;
+            }
+
+            if (!has_tumor) {
+                Py_DECREF(normal_iter);
+                Py_DECREF(tumor_iter);
+                return out;
+            }
+            if (!next_pileup_row(normal_iter, &normal_row, &has_normal)) {
+                Py_DECREF(normal_iter);
+                Py_DECREF(tumor_iter);
+                Py_DECREF(out);
+                return nullptr;
+            }
+        }
+
+        if (!has_normal) {
+            break;
+        }
+    }
+
+    Py_DECREF(normal_iter);
+    Py_DECREF(tumor_iter);
+    return out;
+}
+
 static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwargs) {
     (void)module;
     static char* kwlist[] = {
@@ -758,6 +1152,12 @@ static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwar
 }
 
 static PyMethodDef module_methods[] = {
+    {
+        "raw_seqz_lines",
+        (PyCFunction)module_raw_seqz_lines,
+        METH_VARARGS | METH_KEYWORDS,
+        raw_seqz_lines_doc,
+    },
     {
         "binned_seqz",
         (PyCFunction)module_binned_seqz,

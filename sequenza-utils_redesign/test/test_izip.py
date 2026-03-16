@@ -1,6 +1,8 @@
 import unittest
 import os
+import shutil
 from array import array
+from types import SimpleNamespace
 from sequenza import misc
 from sequenza import mpile2seqz_binning as mpile2seqz
 from test import ensure_test_data_cache, file_required_for_tests
@@ -141,6 +143,40 @@ class TestIzip(unittest.TestCase):
         out = self.run_three_way_zip(normal_coords, tumor_coords, gc_coords)
         self.assertEqual([(c[0], c[1]) for c, _ in out], [('chr1', 15)])
         self.assertEqual([x[1][2] for x in out], [62])
+
+    def test_iter_raw_seqz_lines_cpp_matches_python_reference(self):
+        ensure_test_data_cache()
+        if shutil.which('tabix') is None:
+            self.skipTest('tabix not available')
+
+        normal_path = file_required_for_tests('mpileup', 'testnorm.pileup.gz')
+        tumor_path = file_required_for_tests('mpileup', 'testtum.pileup.gz')
+        fasta_path = file_required_for_tests('fasta', 'subset.fa.gz')
+        required = [normal_path, tumor_path, fasta_path]
+        missing = [p for p in required if not os.path.isfile(p)]
+        if missing:
+            self.skipTest('missing test fixtures: %s' % ', '.join(missing))
+
+        region = mpile2seqz.RegionSpec(query='12', chromosome='chr12')
+        gc_windows = mpile2seqz.build_gc_windows_for_regions(
+            fasta_path, 50, [region])
+        args = SimpleNamespace(
+            normal=normal_path,
+            tumor=tumor_path,
+            tabix='tabix',
+            n=20,
+            qlimit=20,
+            qformat='sanger',
+            hom=0.85,
+            het=0.35,
+            het_f=-0.1,
+            gc_data=mpile2seqz.gc_data_for_region(gc_windows, region),
+            gc_window=50,
+        )
+
+        py_lines = list(mpile2seqz.iter_raw_seqz_lines_python(args, [region.query]))
+        cpp_lines = list(mpile2seqz.iter_raw_seqz_lines(args, [region.query]))
+        self.assertEqual(cpp_lines, py_lines)
 
     def run_three_way_zip(self, normal_coords, tumor_coords, gc_coords):
         normal_by_chr = {}
