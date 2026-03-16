@@ -28,6 +28,7 @@ from sequenza.misc import (
 )
 from sequenza.c_seqz import (
     build_gc_windows_for_regions as _build_gc_windows_for_regions_cpp,
+    cleanup_partition_outputs as _cleanup_partition_outputs_cpp,
     raw_seqz_lines as _raw_seqz_lines_cpp,
 )
 from sequenza.seqz import binned_seqz, do_seqz, seqz_header
@@ -375,16 +376,7 @@ def output_part_path(prefix, chromosome_label):
 
 
 def cleanup_partition_outputs(prefix):
-    out_dir = os.path.dirname(prefix) or '.'
-    base = os.path.basename(prefix) + '_chr'
-    if not os.path.isdir(out_dir):
-        return
-    for name in os.listdir(out_dir):
-        if not name.startswith(base):
-            continue
-        path = os.path.join(out_dir, name)
-        if os.path.isfile(path):
-            os.remove(path)
+    _cleanup_partition_outputs_cpp(prefix)
 
 
 def build_region_tasks(args, regions):

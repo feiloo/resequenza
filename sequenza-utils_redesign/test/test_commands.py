@@ -4,6 +4,7 @@ import os
 import glob
 import io
 import time
+import tempfile
 import multiprocessing as mp
 from contextlib import redirect_stderr
 import sequenza.main
@@ -157,6 +158,29 @@ class TestCommands(unittest.TestCase):
         part_file = self._seqz_part(self.seqz_pipe_bin200, '12')
         header = self._wait_for_part_file(part_file)
         self.assertTrue(header.startswith('chromosome\tposition'))
+
+    def test_cleanup_partition_outputs(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            prefix = os.path.join(tmpdir, 'sample.small.seqz')
+            matching = [
+                prefix + '_chr1',
+                prefix + '_chr2',
+            ]
+            nonmatching = [
+                prefix,
+                prefix + '.log',
+                os.path.join(tmpdir, 'other.small.seqz_chr1'),
+            ]
+            for path in matching + nonmatching:
+                with open(path, 'wt') as fh:
+                    fh.write('x\n')
+
+            sequenza.mpile2seqz_binning.cleanup_partition_outputs(prefix)
+
+            for path in matching:
+                self.assertFalse(os.path.exists(path))
+            for path in nonmatching:
+                self.assertTrue(os.path.exists(path))
 
     def test_mpile2seqz_binning_parallel(self):
         # Serial and parallel merged-mode outputs must be identical.

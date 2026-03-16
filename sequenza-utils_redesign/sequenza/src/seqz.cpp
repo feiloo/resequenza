@@ -5,9 +5,13 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cerrno>
 #include <exception>
 #include <cstring>
+#include <dirent.h>
 #include <string>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
 
 static char module_doc[] = "Native seqz compute kernel for sequenza-utils redesign";
@@ -15,6 +19,7 @@ static char do_seqz_doc[] = "Compute one seqz row from parsed normal/tumor pileu
 static char binned_seqz_doc[] = "Bin seqz text rows into windowed seqz output";
 static char raw_seqz_lines_doc[] = "Convert normal/tumor pileup iterators plus GC windows into raw seqz text rows";
 static char build_gc_windows_doc[] = "Build GC windows for selected regions directly from a FASTA file";
+static char cleanup_partition_outputs_doc[] = "Remove per-chromosome partition files for an output prefix";
 
 namespace {
 
@@ -688,6 +693,25 @@ bool gz_getline(gzFile handle, std::string* out) {
         }
     }
     return true;
+}
+
+std::string dirname_of(const std::string& path) {
+    size_t slash = path.find_last_of('/');
+    if (slash == std::string::npos) {
+        return ".";
+    }
+    if (slash == 0) {
+        return "/";
+    }
+    return path.substr(0, slash);
+}
+
+std::string basename_of(const std::string& path) {
+    size_t slash = path.find_last_of('/');
+    if (slash == std::string::npos) {
+        return path;
+    }
+    return path.substr(slash + 1);
 }
 
 bool row_is_variant(const BinnedRow& row) {
@@ -1404,6 +1428,87 @@ static PyObject* module_build_gc_windows_for_regions(PyObject* module, PyObject*
     return out;
 }
 
+static PyObject* module_cleanup_partition_outputs(PyObject* module, PyObject* args, PyObject* kwargs) {
+    (void)module;
+    static char* kwlist[] = {
+        (char*)"prefix",
+        nullptr,
+    };
+
+    const char* prefix_c = nullptr;
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "s", kwlist, &prefix_c)) {
+        return nullptr;
+    }
+
+    std::string prefix(prefix_c);
+    std::string out_dir = dirname_of(prefix);
+    std::string base = basename_of(prefix) + "_chr";
+
+    struct stat out_dir_stat;
+    if (stat(out_dir.c_str(), &out_dir_stat) != 0) {
+        if (errno == ENOENT) {
+            Py_RETURN_NONE;
+        }
+        return PyErr_SetFromErrnoWithFilename(PyExc_OSError, out_dir.c_str());
+    }
+    if (!S_ISDIR(out_dir_stat.st_mode)) {
+        Py_RETURN_NONE;
+    }
+
+    DIR* dir = opendir(out_dir.c_str());
+    if (dir == nullptr) {
+        return PyErr_SetFromErrnoWithFilename(PyExc_OSError, out_dir.c_str());
+    }
+
+    errno = 0;
+    while (true) {
+        struct dirent* entry = readdir(dir);
+        if (entry == nullptr) {
+            if (errno != 0) {
+                int saved_errno = errno;
+                closedir(dir);
+                errno = saved_errno;
+                return PyErr_SetFromErrnoWithFilename(PyExc_OSError, out_dir.c_str());
+            }
+            break;
+        }
+
+        std::string name(entry->d_name);
+        if (name.compare(0, base.size(), base) != 0) {
+            continue;
+        }
+
+        std::string path = out_dir;
+        if (!path.empty() && path.back() != '/') {
+            path.push_back('/');
+        }
+        path += name;
+
+        struct stat path_stat;
+        if (stat(path.c_str(), &path_stat) != 0) {
+            if (errno == ENOENT) {
+                continue;
+            }
+            int saved_errno = errno;
+            closedir(dir);
+            errno = saved_errno;
+            return PyErr_SetFromErrnoWithFilename(PyExc_OSError, path.c_str());
+        }
+        if (!S_ISREG(path_stat.st_mode)) {
+            continue;
+        }
+        if (unlink(path.c_str()) != 0 && errno != ENOENT) {
+            int saved_errno = errno;
+            closedir(dir);
+            errno = saved_errno;
+            return PyErr_SetFromErrnoWithFilename(PyExc_OSError, path.c_str());
+        }
+    }
+
+    closedir(dir);
+    Py_RETURN_NONE;
+}
+
 static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwargs) {
     (void)module;
     static char* kwlist[] = {
@@ -1432,6 +1537,12 @@ static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwar
 }
 
 static PyMethodDef module_methods[] = {
+    {
+        "cleanup_partition_outputs",
+        (PyCFunction)module_cleanup_partition_outputs,
+        METH_VARARGS | METH_KEYWORDS,
+        cleanup_partition_outputs_doc,
+    },
     {
         "build_gc_windows_for_regions",
         (PyCFunction)module_build_gc_windows_for_regions,
