@@ -1,0 +1,62 @@
+#!/bin/sh
+set -eu
+
+srcdir=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
+
+default_core_root=
+if [ -d "$srcdir/../sequenza-utils_redesign/sequenza_core/include" ]; then
+    default_core_root=$(CDPATH= cd -- "$srcdir/../sequenza-utils_redesign" && pwd -P)
+fi
+
+default_core_build=
+if [ -f "$srcdir/../ephemeral_build_testdata/sequenza_utils_redesign_core_build/libsequenza_core.a" ]; then
+    default_core_build=$(CDPATH= cd -- "$srcdir/../ephemeral_build_testdata/sequenza_utils_redesign_core_build" && pwd -P)
+fi
+
+SEQUENZA_CORE_ROOT=${SEQUENZA_CORE_ROOT:-$default_core_root}
+SEQUENZA_CORE_BUILD_DIR=${SEQUENZA_CORE_BUILD_DIR:-$default_core_build}
+SEQUENZA_CORE_INCLUDE_DIR=${SEQUENZA_CORE_INCLUDE_DIR:-}
+SEQUENZA_CORE_LIB=${SEQUENZA_CORE_LIB:-}
+
+if [ -z "$SEQUENZA_CORE_INCLUDE_DIR" ] && [ -n "$SEQUENZA_CORE_ROOT" ]; then
+    SEQUENZA_CORE_INCLUDE_DIR="$SEQUENZA_CORE_ROOT/sequenza_core/include"
+fi
+
+if [ -z "$SEQUENZA_CORE_LIB" ] && [ -n "$SEQUENZA_CORE_BUILD_DIR" ]; then
+    SEQUENZA_CORE_LIB="$SEQUENZA_CORE_BUILD_DIR/libsequenza_core.a"
+fi
+
+if [ -z "$SEQUENZA_CORE_INCLUDE_DIR" ]; then
+    echo "configure: error: sequenza_core headers not found." 1>&2
+    echo "Set SEQUENZA_CORE_INCLUDE_DIR or SEQUENZA_CORE_ROOT." 1>&2
+    echo "Expected default sibling path: ../sequenza-utils_redesign/sequenza_core/include" 1>&2
+    exit 1
+fi
+
+if [ -z "$SEQUENZA_CORE_LIB" ]; then
+    echo "configure: error: libsequenza_core.a not found." 1>&2
+    echo "Build sequenza_core first with:" 1>&2
+    echo "  cd ../sequenza-utils_redesign && cmake --preset sequenza-core && cmake --build --preset sequenza-core" 1>&2
+    echo "Or set SEQUENZA_CORE_LIB / SEQUENZA_CORE_BUILD_DIR." 1>&2
+    exit 1
+fi
+
+if [ ! -d "$SEQUENZA_CORE_INCLUDE_DIR" ]; then
+    echo "configure: error: missing include directory: $SEQUENZA_CORE_INCLUDE_DIR" 1>&2
+    exit 1
+fi
+
+if [ ! -f "$SEQUENZA_CORE_LIB" ]; then
+    echo "configure: error: missing static library: $SEQUENZA_CORE_LIB" 1>&2
+    exit 1
+fi
+
+sed \
+    -e "s|@SEQUENZA_CORE_INCLUDE_DIR@|$SEQUENZA_CORE_INCLUDE_DIR|g" \
+    -e "s|@SEQUENZA_CORE_LIB@|$SEQUENZA_CORE_LIB|g" \
+    "$srcdir/src/Makevars.in" > "$srcdir/src/Makevars"
+
+cat <<EOF
+configure: using sequenza_core include dir: $SEQUENZA_CORE_INCLUDE_DIR
+configure: using sequenza_core static lib:  $SEQUENZA_CORE_LIB
+EOF

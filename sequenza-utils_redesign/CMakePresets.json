@@ -1,0 +1,27 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 20,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "sequenza-core",
+      "displayName": "sequenza_core out-of-tree build",
+      "description": "Build the pure C++ sequenza_core library under ephemeral_build_testdata.",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/../ephemeral_build_testdata/sequenza_utils_redesign_core_build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "sequenza-core",
+      "configurePreset": "sequenza-core",
+      "jobs": 0
+    }
+  ]
+}

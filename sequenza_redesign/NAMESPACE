@@ -1,3 +1,5 @@
+useDynLib(sequenza, .registration = TRUE)
+
 export(
     baf.bayes,
     baf.model.fit,

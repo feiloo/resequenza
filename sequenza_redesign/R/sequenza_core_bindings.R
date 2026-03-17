@@ -1,0 +1,40 @@
+sequenza_core_run_mpile2seqz_binning <- function(
+    normal,
+    tumor,
+    out_prefix,
+    reference,
+    tabix = "tabix",
+    regions = character(),
+    verbose = FALSE,
+    ignore_nonchr_contigs = FALSE,
+    chromosome_selection = c("intersection", "canonical24"),
+    nproc = 1L,
+    depth_sum = 20L,
+    qlimit = 53L,
+    hom_t = 0.85,
+    het_t = 0.35,
+    het_f = -0.1,
+    window = 50L,
+    gc_window = 50L) {
+  chromosome_selection <- match.arg(chromosome_selection)
+  .Call(
+    `_sequenza_sequenza_core_run_mpile2seqz_binning`,
+    as.character(normal),
+    as.character(tumor),
+    as.character(tabix),
+    as.character(out_prefix),
+    as.character(reference),
+    as.character(regions),
+    as.logical(verbose),
+    as.logical(ignore_nonchr_contigs),
+    as.character(chromosome_selection),
+    as.integer(nproc),
+    as.integer(depth_sum),
+    as.integer(qlimit),
+    as.double(hom_t),
+    as.double(het_t),
+    as.double(het_f),
+    as.integer(window),
+    as.integer(gc_window)
+  )
+}
