@@ -359,6 +359,29 @@ bool parse_pileup_text(PyObject* obj, std::string* out) {
     return unicode_to_string(obj, out);
 }
 
+bool collect_unicode_iterable(PyObject* iterable_obj,
+                              std::vector<std::string>* out) {
+    out->clear();
+    PyObject* iterator = PyObject_GetIter(iterable_obj);
+    if (iterator == nullptr) {
+        return false;
+    }
+
+    PyObject* item = nullptr;
+    while ((item = PyIter_Next(iterator)) != nullptr) {
+        std::string text;
+        if (!unicode_to_string(item, &text)) {
+            Py_DECREF(item);
+            Py_DECREF(iterator);
+            return false;
+        }
+        out->push_back(text);
+        Py_DECREF(item);
+    }
+    Py_DECREF(iterator);
+    return PyErr_Occurred() == nullptr;
+}
+
 bool parse_input(PyObject* data_obj, SeqzInput* out) {
     if (!PyTuple_Check(data_obj) || PyTuple_Size(data_obj) != 3) {
         PyErr_SetString(PyExc_TypeError,
@@ -424,6 +447,52 @@ bool parse_input(PyObject* data_obj, SeqzInput* out) {
     }
 
     return true;
+}
+
+PyObject* build_do_seqz_output(const std::vector<std::string>& fields,
+                               PyObject* gc_obj) {
+    if (fields.size() != 12) {
+        PyErr_Format(
+            PyExc_RuntimeError,
+            "native do_seqz returned %zu fields instead of 12",
+            fields.size());
+        return nullptr;
+    }
+
+    try {
+        PyObject* out = PyList_New(0);
+        if (out == nullptr) {
+            return nullptr;
+        }
+
+        const bool is_het = fields[6] == "het";
+        const bool ok =
+            append_owned(out, PyUnicode_FromString(fields[0].c_str())) &&
+            append_owned(out, PyLong_FromLong(std::stol(fields[1]))) &&
+            append_owned(out, PyLong_FromLong(std::stol(fields[2]))) &&
+            append_owned(out, is_het
+                ? PyUnicode_FromString(fields[3].c_str())
+                : PyFloat_FromDouble(std::stod(fields[3]))) &&
+            append_owned(out, PyFloat_FromDouble(std::stod(fields[4]))) &&
+            append_owned(out, is_het
+                ? PyFloat_FromDouble(std::stod(fields[5]))
+                : PyLong_FromLong(std::stol(fields[5]))) &&
+            append_owned(out, PyUnicode_FromString(fields[6].c_str())) &&
+            append_owned(out, new_ref(gc_obj)) &&
+            append_owned(out, PyLong_FromLong(std::stol(fields[8]))) &&
+            append_owned(out, PyUnicode_FromString(fields[9].c_str())) &&
+            append_owned(out, PyUnicode_FromString(fields[10].c_str())) &&
+            append_owned(out, PyUnicode_FromString(fields[11].c_str()));
+
+        if (!ok) {
+            Py_DECREF(out);
+            return nullptr;
+        }
+        return out;
+    } catch (const std::exception&) {
+        PyErr_SetString(PyExc_RuntimeError, "failed to convert native do_seqz output");
+        return nullptr;
+    }
 }
 
 bool parse_binned_row_text(const std::string& raw_line, BinnedRow* out) {
@@ -3188,83 +3257,32 @@ static PyObject* module_binned_seqz(PyObject* module, PyObject* args, PyObject* 
         return nullptr;
     }
 
-    PyObject* input_iter = PyObject_GetIter(seqz_file);
-    if (input_iter == nullptr) {
+    std::vector<std::string> input_lines;
+    if (!collect_unicode_iterable(seqz_file, &input_lines)) {
+        return nullptr;
+    }
+
+    std::vector<std::string> chunks;
+    NativeError error;
+    if (!sequenza_core::binned_seqz(input_lines, window, &chunks, &error)) {
+        raise_native_error(error);
         return nullptr;
     }
 
     PyObject* out = PyList_New(0);
     if (out == nullptr) {
-        Py_DECREF(input_iter);
         return nullptr;
     }
-
-    BinnedWindowState state;
-    std::vector<std::string> buffered_variant_lines;
-    PyObject* line_obj = nullptr;
-    while ((line_obj = PyIter_Next(input_iter)) != nullptr) {
-        std::string raw_line;
-        if (!unicode_to_string(line_obj, &raw_line)) {
-            Py_DECREF(line_obj);
-            Py_DECREF(input_iter);
-            Py_DECREF(out);
-            return nullptr;
-        }
-
-        if (raw_line.rfind("chromosome", 0) == 0) {
-            if (!append_owned(out, new_ref(line_obj))) {
-                Py_DECREF(line_obj);
-                Py_DECREF(input_iter);
-                Py_DECREF(out);
-                return nullptr;
-            }
-            Py_DECREF(line_obj);
-            continue;
-        }
-
-        BinnedRow row;
-        if (!parse_binned_row_text(raw_line, &row)) {
-            Py_DECREF(line_obj);
-            Py_DECREF(input_iter);
-            Py_DECREF(out);
-            return nullptr;
-        }
-
-        if (row_is_variant(row)) {
-            buffered_variant_lines.push_back(row.raw);
-        }
-        if (state.is_empty()) {
-            state.chromosome = row.chromosome;
-            state.start = row.position;
-        }
-        if (should_start_new_window(state, row, window)) {
-            if (!append_owned(out, format_window_output(state, buffered_variant_lines))) {
-                Py_DECREF(line_obj);
-                Py_DECREF(input_iter);
-                Py_DECREF(out);
-                return nullptr;
-            }
-            buffered_variant_lines.clear();
-            state.reset();
-        }
-
-        append_row(&state, row);
-        Py_DECREF(line_obj);
-    }
-
-    Py_DECREF(input_iter);
-    if (PyErr_Occurred()) {
-        Py_DECREF(out);
-        return nullptr;
-    }
-
-    if (!state.is_empty()) {
-        if (!append_owned(out, format_window_output(state, buffered_variant_lines))) {
+    for (const std::string& chunk : chunks) {
+        if (!append_owned(
+                out,
+                PyUnicode_FromStringAndSize(
+                    chunk.c_str(),
+                    static_cast<Py_ssize_t>(chunk.size())))) {
             Py_DECREF(out);
             return nullptr;
         }
     }
-
     return out;
 }
 
@@ -3300,159 +3318,52 @@ static PyObject* module_raw_seqz_lines(PyObject* module, PyObject* args, PyObjec
         return nullptr;
     }
 
-    PyObject* normal_iter = PyObject_GetIter(normal_obj);
-    PyObject* tumor_iter = PyObject_GetIter(tumor_obj);
-    if (normal_iter == nullptr || tumor_iter == nullptr) {
-        Py_XDECREF(normal_iter);
-        Py_XDECREF(tumor_iter);
+    GCData gc_data;
+    if (!parse_gc_data(gc_data_obj, &gc_data)) {
+        return nullptr;
+    }
+    std::vector<std::string> normal_lines;
+    std::vector<std::string> tumor_lines;
+    if (!collect_unicode_iterable(normal_obj, &normal_lines) ||
+        !collect_unicode_iterable(tumor_obj, &tumor_lines)) {
         return nullptr;
     }
 
-    GCData gc_data;
-    if (!parse_gc_data(gc_data_obj, &gc_data)) {
-        Py_DECREF(normal_iter);
-        Py_DECREF(tumor_iter);
+    sequenza_core::SeqzConfig config;
+    config.depth_sum = depth_sum;
+    config.qlimit = qlimit;
+    config.hom_t = hom_t;
+    config.het_t = het_t;
+    config.het_f = het_f;
+
+    std::vector<std::string> out_lines;
+    NativeError error;
+    if (!sequenza_core::raw_seqz_lines(
+            normal_lines,
+            tumor_lines,
+            gc_data,
+            config,
+            gc_window,
+            &out_lines,
+            &error)) {
+        raise_native_error(error);
         return nullptr;
     }
 
     PyObject* out = PyList_New(0);
     if (out == nullptr) {
-        Py_DECREF(normal_iter);
-        Py_DECREF(tumor_iter);
         return nullptr;
     }
-
-    PileupRow normal_row;
-    PileupRow tumor_row;
-    bool has_normal = false;
-    bool has_tumor = false;
-    if (!next_pileup_row(normal_iter, &normal_row, &has_normal) ||
-        !next_pileup_row(tumor_iter, &tumor_row, &has_tumor)) {
-        Py_DECREF(normal_iter);
-        Py_DECREF(tumor_iter);
-        Py_DECREF(out);
-        return nullptr;
-    }
-    if (!has_normal || !has_tumor || gc_data.starts.empty()) {
-        Py_DECREF(normal_iter);
-        Py_DECREF(tumor_iter);
-        return out;
-    }
-
-    for (size_t gc_idx = 0; gc_idx < gc_data.starts.size(); ++gc_idx) {
-        int g_start = gc_data.starts[gc_idx];
-        int g_end = g_start + gc_window;
-        int g_value = gc_data.values[gc_idx];
-
-        while (has_normal) {
-            if (normal_row.chromosome != gc_data.chromosome) {
-                set_misc_error(
-                    "RegionSpecificationError",
-                    "zip_coordinates expects normal pileup rows only from " +
-                    gc_data.chromosome + "; saw " + normal_row.chromosome);
-                Py_DECREF(normal_iter);
-                Py_DECREF(tumor_iter);
-                Py_DECREF(out);
-                return nullptr;
-            }
-
-            int normal_vs_gc = interval_relation(normal_row.position, g_start, g_end);
-            if (normal_vs_gc < 0) {
-                if (!next_pileup_row(normal_iter, &normal_row, &has_normal)) {
-                    Py_DECREF(normal_iter);
-                    Py_DECREF(tumor_iter);
-                    Py_DECREF(out);
-                    return nullptr;
-                }
-                continue;
-            }
-            if (normal_vs_gc > 0) {
-                break;
-            }
-
-            while (has_tumor) {
-                if (tumor_row.chromosome != gc_data.chromosome) {
-                    set_misc_error(
-                        "RegionSpecificationError",
-                        "zip_coordinates expects tumor pileup rows only from " +
-                        gc_data.chromosome + "; saw " + tumor_row.chromosome);
-                    Py_DECREF(normal_iter);
-                    Py_DECREF(tumor_iter);
-                    Py_DECREF(out);
-                    return nullptr;
-                }
-
-                int normal_vs_tumor = interval_relation(
-                    normal_row.position,
-                    tumor_row.position,
-                    tumor_row.position + 1);
-                if (normal_vs_tumor > 0) {
-                    if (!next_pileup_row(tumor_iter, &tumor_row, &has_tumor)) {
-                        Py_DECREF(normal_iter);
-                        Py_DECREF(tumor_iter);
-                        Py_DECREF(out);
-                        return nullptr;
-                    }
-                    continue;
-                }
-                if (normal_vs_tumor < 0) {
-                    break;
-                }
-
-                RegionTask task;
-                task.depth_sum = depth_sum;
-                task.qlimit = qlimit;
-                task.hom_t = hom_t;
-                task.het_t = het_t;
-                task.het_f = het_f;
-                std::string raw_line;
-                NativeError error;
-                if (!compute_seqz_line_text(
-                        task, normal_row, tumor_row, g_value, &raw_line, &error)) {
-                    if (error.type_name == "ValueError") {
-                        PyErr_SetString(PyExc_ValueError, error.message.c_str());
-                    } else {
-                        PyErr_SetString(PyExc_RuntimeError, error.message.c_str());
-                    }
-                    Py_DECREF(normal_iter);
-                    Py_DECREF(tumor_iter);
-                    Py_DECREF(out);
-                    return nullptr;
-                }
-                if (!raw_line.empty() &&
-                    !append_owned(
-                        out,
-                        PyUnicode_FromStringAndSize(
-                            raw_line.c_str(),
-                            static_cast<Py_ssize_t>(raw_line.size())))) {
-                    Py_DECREF(normal_iter);
-                    Py_DECREF(tumor_iter);
-                    Py_DECREF(out);
-                    return nullptr;
-                }
-                break;
-            }
-
-            if (!has_tumor) {
-                Py_DECREF(normal_iter);
-                Py_DECREF(tumor_iter);
-                return out;
-            }
-            if (!next_pileup_row(normal_iter, &normal_row, &has_normal)) {
-                Py_DECREF(normal_iter);
-                Py_DECREF(tumor_iter);
-                Py_DECREF(out);
-                return nullptr;
-            }
-        }
-
-        if (!has_normal) {
-            break;
+    for (const std::string& line : out_lines) {
+        if (!append_owned(
+                out,
+                PyUnicode_FromStringAndSize(
+                    line.c_str(),
+                    static_cast<Py_ssize_t>(line.size())))) {
+            Py_DECREF(out);
+            return nullptr;
         }
     }
-
-    Py_DECREF(normal_iter);
-    Py_DECREF(tumor_iter);
     return out;
 }
 
@@ -3478,65 +3389,19 @@ static PyObject* module_build_gc_windows_for_regions(PyObject* module, PyObject*
         return nullptr;
     }
 
-    std::vector<GCData> gc_windows(needed.size());
-    for (size_t i = 0; i < needed.size(); ++i) {
-        gc_windows[i].chromosome = needed[i];
-    }
-
-    gzFile fasta = gzopen(reference_path, "rb");
-    if (fasta == nullptr) {
-        PyErr_Format(PyExc_OSError,
-                     "failed to open FASTA: %s",
-                     reference_path);
+    std::vector<GCData> gc_windows;
+    NativeError error;
+    if (!sequenza_core::build_gc_windows_for_regions(
+            reference_path, window, needed, &gc_windows, &error)) {
+        raise_native_error(error);
         return nullptr;
     }
 
-    std::string chrom;
-    int start = 1;
-    std::string buffer;
-    std::string raw_line;
-    while (gz_getline(fasta, &raw_line)) {
-        std::string line = strip_trailing_newline(raw_line);
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        if (line.empty()) {
-            continue;
-        }
-        if (line[0] == '>') {
-            if (!flush_gc_windows(chrom, &start, &buffer, window, needed, &gc_windows)) {
-                gzclose(fasta);
-                return nullptr;
-            }
-            size_t header_end = line.find_first_of(" \t", 1);
-            chrom = line.substr(1, header_end == std::string::npos
-                                   ? std::string::npos
-                                   : header_end - 1);
-            start = 1;
-            buffer.clear();
-            continue;
-        }
-        for (char& ch : line) {
-            ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-        }
-        buffer += line;
-        if (!flush_gc_windows(chrom, &start, &buffer, window, needed, &gc_windows)) {
-            gzclose(fasta);
-            return nullptr;
-        }
-    }
-    gzclose(fasta);
-
-    std::vector<std::string> missing;
     PyObject* out = PyDict_New();
     if (out == nullptr) {
         return nullptr;
     }
     for (const GCData& gc_data : gc_windows) {
-        if (gc_data.starts.empty()) {
-            missing.push_back(gc_data.chromosome);
-            continue;
-        }
         PyObject* starts_array = build_array_from_ints("I", gc_data.starts);
         PyObject* values_array = build_array_from_ints("B", gc_data.values);
         PyObject* value_tuple = nullptr;
@@ -3559,21 +3424,6 @@ static PyObject* module_build_gc_windows_for_regions(PyObject* module, PyObject*
         }
         Py_DECREF(value_tuple);
     }
-
-    if (!missing.empty()) {
-        std::sort(missing.begin(), missing.end());
-        std::string message = "Missing GC windows for chromosomes from FASTA: ";
-        for (size_t i = 0; i < missing.size(); ++i) {
-            if (i != 0) {
-                message += ", ";
-            }
-            message += missing[i];
-        }
-        Py_DECREF(out);
-        set_misc_error("GCWindowError", message);
-        return nullptr;
-    }
-
     return out;
 }
 
@@ -3589,72 +3439,11 @@ static PyObject* module_cleanup_partition_outputs(PyObject* module, PyObject* ar
         return nullptr;
     }
 
-    std::string prefix(prefix_c);
-    std::string out_dir = dirname_of(prefix);
-    std::string base = basename_of(prefix) + "_chr";
-
-    struct stat out_dir_stat;
-    if (stat(out_dir.c_str(), &out_dir_stat) != 0) {
-        if (errno == ENOENT) {
-            Py_RETURN_NONE;
-        }
-        return PyErr_SetFromErrnoWithFilename(PyExc_OSError, out_dir.c_str());
+    NativeError error;
+    if (!sequenza_core::cleanup_partition_outputs(prefix_c, &error)) {
+        raise_native_error(error);
+        return nullptr;
     }
-    if (!S_ISDIR(out_dir_stat.st_mode)) {
-        Py_RETURN_NONE;
-    }
-
-    DIR* dir = opendir(out_dir.c_str());
-    if (dir == nullptr) {
-        return PyErr_SetFromErrnoWithFilename(PyExc_OSError, out_dir.c_str());
-    }
-
-    errno = 0;
-    while (true) {
-        struct dirent* entry = readdir(dir);
-        if (entry == nullptr) {
-            if (errno != 0) {
-                int saved_errno = errno;
-                closedir(dir);
-                errno = saved_errno;
-                return PyErr_SetFromErrnoWithFilename(PyExc_OSError, out_dir.c_str());
-            }
-            break;
-        }
-
-        std::string name(entry->d_name);
-        if (name.compare(0, base.size(), base) != 0) {
-            continue;
-        }
-
-        std::string path = out_dir;
-        if (!path.empty() && path.back() != '/') {
-            path.push_back('/');
-        }
-        path += name;
-
-        struct stat path_stat;
-        if (stat(path.c_str(), &path_stat) != 0) {
-            if (errno == ENOENT) {
-                continue;
-            }
-            int saved_errno = errno;
-            closedir(dir);
-            errno = saved_errno;
-            return PyErr_SetFromErrnoWithFilename(PyExc_OSError, path.c_str());
-        }
-        if (!S_ISREG(path_stat.st_mode)) {
-            continue;
-        }
-        if (unlink(path.c_str()) != 0 && errno != ENOENT) {
-            int saved_errno = errno;
-            closedir(dir);
-            errno = saved_errno;
-            return PyErr_SetFromErrnoWithFilename(PyExc_OSError, path.c_str());
-        }
-    }
-
-    closedir(dir);
     Py_RETURN_NONE;
 }
 
@@ -3673,22 +3462,8 @@ static PyObject* module_tabix_index_pileup(PyObject* module, PyObject* args, PyO
     }
 
     NativeError error;
-    CommandResult result;
-    if (!run_tabix_command_native(
-            tabix_c,
-            {"-f", "-s", "1", "-b", "2", "-e", "2"},
-            file_name_c,
-            "index",
-            false,
-            &result,
-            &error)) {
-        if (error.type_name == "DependencyError") {
-            set_misc_error("DependencyError", error.message);
-        } else if (error.type_name == "TabixError") {
-            set_misc_error("TabixError", error.message);
-        } else {
-            PyErr_SetString(PyExc_OSError, error.message.c_str());
-        }
+    if (!sequenza_core::tabix_index_pileup(tabix_c, file_name_c, &error)) {
+        raise_native_error(error);
         return nullptr;
     }
 
@@ -3709,47 +3484,14 @@ static PyObject* module_tabix_list_chromosomes(PyObject* module, PyObject* args,
         return nullptr;
     }
 
+    std::vector<std::string> chromosomes;
     NativeError error;
-    CommandResult result;
-    if (!run_tabix_command_native(
-            tabix_c,
-            {"-l"},
-            file_name_c,
-            "list",
-            true,
-            &result,
-            &error)) {
-        if (error.type_name == "DependencyError") {
-            set_misc_error("DependencyError", error.message);
-        } else if (error.type_name == "TabixError") {
-            set_misc_error("TabixError", error.message);
-        } else {
-            PyErr_SetString(PyExc_OSError, error.message.c_str());
-        }
+    if (!sequenza_core::tabix_list_chromosomes(
+            tabix_c, file_name_c, &chromosomes, &error)) {
+        raise_native_error(error);
         return nullptr;
     }
-
-    PyObject* out = PyList_New(0);
-    if (out == nullptr) {
-        return nullptr;
-    }
-    std::istringstream stream(result.stdout_text);
-    std::string line;
-    while (std::getline(stream, line)) {
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        if (line.empty()) {
-            continue;
-        }
-        if (!append_owned(
-                out,
-                PyUnicode_FromStringAndSize(line.c_str(), static_cast<Py_ssize_t>(line.size())))) {
-            Py_DECREF(out);
-            return nullptr;
-        }
-    }
-    return out;
+    return build_string_list(chromosomes);
 }
 
 static PyObject* module_prepare_parallel_prerequisites(PyObject* module, PyObject* args, PyObject* kwargs) {
@@ -3776,66 +3518,14 @@ static PyObject* module_prepare_parallel_prerequisites(PyObject* module, PyObjec
             &files)) {
         return nullptr;
     }
-    files = unique_strings_preserve_order(files);
-    if (files.empty()) {
-        Py_RETURN_NONE;
-    }
-
-    int worker_count = nproc > 0 ? nproc : static_cast<int>(files.size());
-    worker_count = std::max(1, std::min(worker_count, static_cast<int>(files.size())));
-
-    std::atomic<size_t> next_idx(0);
-    std::atomic<bool> failed(false);
-    std::mutex error_mutex;
-    NativeError first_error;
-
-    auto worker = [&]() {
-        while (true) {
-            if (failed.load()) {
-                return;
-            }
-            size_t file_idx = next_idx.fetch_add(1);
-            if (file_idx >= files.size()) {
-                return;
-            }
-            CommandResult result;
-            NativeError error;
-            if (!run_tabix_command_native(
-                    tabix_c,
-                    {"-f", "-s", "1", "-b", "2", "-e", "2"},
-                    files[file_idx],
-                    "index",
-                    false,
-                    &result,
-                    &error)) {
-                std::lock_guard<std::mutex> lock(error_mutex);
-                if (!failed.exchange(true)) {
-                    first_error = error;
-                }
-                return;
-            }
-        }
-    };
-
+    NativeError error;
     PyThreadState* save = PyEval_SaveThread();
-    std::vector<std::thread> threads;
-    threads.reserve(static_cast<size_t>(worker_count));
-    for (int i = 0; i < worker_count; ++i) {
-        threads.emplace_back(worker);
-    }
-    for (std::thread& thread : threads) {
-        thread.join();
-    }
+    bool ok = sequenza_core::prepare_parallel_prerequisites(
+        tabix_c, files, nproc, &error);
     PyEval_RestoreThread(save);
 
-    if (failed.load()) {
-        if (first_error.type_name == "DependencyError") {
-            set_misc_error("DependencyError", first_error.message);
-        } else if (first_error.type_name == "TabixError") {
-            set_misc_error("TabixError", first_error.message);
-        } else {
-            PyErr_SetString(PyExc_OSError, first_error.message.c_str());
-        }
+    if (!ok) {
+        raise_native_error(error);
         return nullptr;
     }
 
@@ -3868,7 +3558,7 @@ static PyObject* module_filter_auto_regions(PyObject* module, PyObject* args, Py
     std::vector<std::string> kept;
     std::vector<std::string> ignored_noncanonical_chr;
     std::vector<std::string> ignored_nonchr;
-    filter_auto_regions_native(
+    sequenza_core::filter_auto_regions(
         region_names,
         ignore_nonchr_contigs != 0,
         &kept,
@@ -3923,11 +3613,14 @@ static PyObject* module_parse_region_specs(PyObject* module, PyObject* args, PyO
     }
 
     std::vector<ParsedRegion> parsed;
-    if (!parse_region_specs_native(
+    NativeError error;
+    if (!sequenza_core::parse_region_specs(
             regions,
             source_label_c,
             require_chr_prefix != 0,
-            &parsed)) {
+            &parsed,
+            &error)) {
+        raise_native_error(error);
         return nullptr;
     }
     return build_region_list(parsed);
@@ -3969,12 +3662,20 @@ static PyObject* module_resolve_region_selection(PyObject* module, PyObject* arg
         return nullptr;
     }
 
-    return resolve_region_selection_native(
-        normal_regions,
-        tumor_regions,
-        chromosome_selection_c,
-        normal_label_c,
-        tumor_label_c);
+    std::vector<ParsedRegion> resolved;
+    NativeError error;
+    if (!sequenza_core::resolve_region_selection(
+            normal_regions,
+            tumor_regions,
+            chromosome_selection_c,
+            normal_label_c,
+            tumor_label_c,
+            &resolved,
+            &error)) {
+        raise_native_error(error);
+        return nullptr;
+    }
+    return build_region_list(resolved);
 }
 
 static PyObject* module_run_mpile2seqz_binning(PyObject* module, PyObject* args, PyObject* kwargs) {
@@ -4120,56 +3821,13 @@ static PyObject* module_write_binned_seqz(PyObject* module, PyObject* args, PyOb
         return nullptr;
     }
 
-    int worker_count = std::max(1, std::min(nproc, static_cast<int>(tasks.size())));
-    std::atomic<size_t> next_idx(0);
-    std::atomic<bool> failed(false);
-    std::mutex error_mutex;
-    NativeError first_error;
-
-    auto worker = [&]() {
-        while (true) {
-            if (failed.load()) {
-                return;
-            }
-            size_t task_idx = next_idx.fetch_add(1);
-            if (task_idx >= tasks.size()) {
-                return;
-            }
-            NativeError error;
-            if (!process_region_task(tasks[task_idx], &error)) {
-                std::lock_guard<std::mutex> lock(error_mutex);
-                if (!failed.exchange(true)) {
-                    first_error = error;
-                }
-                return;
-            }
-        }
-    };
-
+    NativeError error;
     PyThreadState* save = PyEval_SaveThread();
-    std::vector<std::thread> threads;
-    threads.reserve(static_cast<size_t>(worker_count));
-    for (int i = 0; i < worker_count; ++i) {
-        threads.emplace_back(worker);
-    }
-    for (std::thread& thread : threads) {
-        thread.join();
-    }
+    bool ok = sequenza_core::write_binned_seqz(tasks, nproc, &error);
     PyEval_RestoreThread(save);
 
-    if (failed.load()) {
-        if (first_error.type_name == "RegionSpecificationError" ||
-            first_error.type_name == "GCWindowError") {
-            set_misc_error(first_error.type_name.c_str(), first_error.message);
-        } else if (first_error.type_name == "DependencyError") {
-            set_misc_error("DependencyError", first_error.message);
-        } else if (first_error.type_name == "TabixError") {
-            set_misc_error("TabixError", first_error.message);
-        } else if (first_error.type_name == "OSError") {
-            PyErr_SetString(PyExc_OSError, first_error.message.c_str());
-        } else {
-            PyErr_SetString(PyExc_RuntimeError, first_error.message.c_str());
-        }
+    if (!ok) {
+        raise_native_error(error);
         return nullptr;
     }
 
@@ -4200,7 +3858,47 @@ static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwar
                                      &hom_t, &het_t, &het_f)) {
         return nullptr;
     }
-    return do_seqz_impl(data_obj, depth_sum, qlimit, hom_t, het_t, het_f);
+    SeqzInput input;
+    if (!parse_input(data_obj, &input)) {
+        return nullptr;
+    }
+
+    int gc_value = 0;
+    if (!coerce_int(input.gc, &gc_value)) {
+        return nullptr;
+    }
+
+    sequenza_core::PileupRecord normal;
+    normal.ref = input.ref;
+    normal.depth = input.normal_depth;
+    normal.pileup = input.normal_pileup;
+    normal.quality = input.normal_quality;
+
+    sequenza_core::PileupRecord tumor;
+    tumor.ref = input.ref;
+    tumor.depth = input.tumor_depth;
+    tumor.pileup = input.tumor_pileup;
+    tumor.quality = input.tumor_quality;
+
+    sequenza_core::SeqzConfig config;
+    config.depth_sum = depth_sum;
+    config.qlimit = qlimit;
+    config.hom_t = hom_t;
+    config.het_t = het_t;
+    config.het_f = het_f;
+
+    std::vector<std::string> fields;
+    bool has_output = false;
+    NativeError error;
+    if (!sequenza_core::do_seqz(
+            normal, tumor, gc_value, config, &fields, &has_output, &error)) {
+        raise_native_error(error);
+        return nullptr;
+    }
+    if (!has_output) {
+        Py_RETURN_NONE;
+    }
+    return build_do_seqz_output(fields, input.gc);
 }
 
 static PyMethodDef module_methods[] = {

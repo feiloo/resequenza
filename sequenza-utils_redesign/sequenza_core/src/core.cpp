@@ -82,14 +82,7 @@ struct BinnedWindowState {
     }
 };
 
-struct PileupRow {
-    std::string chromosome;
-    int position = 0;
-    char ref = 'N';
-    int depth = 0;
-    std::string pileup;
-    std::string quality;
-};
+using PileupRow = PileupRecord;
 
 std::string join_strings(const std::vector<std::string>& items,
                          const std::string& sep);
@@ -2026,6 +2019,304 @@ bool process_region_task(const RegionTask& task, NativeError* error) {
 }
 
 }  // namespace
+
+bool do_seqz(const PileupRecord& normal,
+             const PileupRecord& tumor,
+             int gc_value,
+             const SeqzConfig& config,
+             std::vector<std::string>* fields,
+             bool* has_output,
+             NativeError* error) {
+    fields->clear();
+    *has_output = false;
+
+    RegionTask task;
+    task.depth_sum = config.depth_sum;
+    task.qlimit = config.qlimit;
+    task.hom_t = config.hom_t;
+    task.het_t = config.het_t;
+    task.het_f = config.het_f;
+
+    std::string raw_line;
+    if (!compute_seqz_line_text(task, normal, tumor, gc_value, &raw_line, error)) {
+        return false;
+    }
+    if (raw_line.empty()) {
+        return true;
+    }
+
+    std::vector<std::string> parsed = split_tabs(strip_trailing_newline(raw_line));
+    if (parsed.size() != 14) {
+        error->type_name = "RuntimeError";
+        error->message = "native do_seqz produced " +
+            std::to_string(parsed.size()) + " fields instead of 14";
+        return false;
+    }
+    fields->assign(parsed.begin() + 2, parsed.end());
+    *has_output = true;
+    return true;
+}
+
+bool raw_seqz_lines(const std::vector<std::string>& normal_lines,
+                    const std::vector<std::string>& tumor_lines,
+                    const GCData& gc_data,
+                    const SeqzConfig& config,
+                    int gc_window,
+                    std::vector<std::string>* out_lines,
+                    NativeError* error) {
+    out_lines->clear();
+    if (normal_lines.empty() || tumor_lines.empty() || gc_data.starts.empty()) {
+        return true;
+    }
+
+    size_t normal_idx = 0;
+    size_t tumor_idx = 0;
+    PileupRow normal_row;
+    PileupRow tumor_row;
+    if (!parse_pileup_row_text_native(normal_lines[normal_idx], &normal_row, error) ||
+        !parse_pileup_row_text_native(tumor_lines[tumor_idx], &tumor_row, error)) {
+        return false;
+    }
+
+    auto advance_normal = [&](bool* has_normal) -> bool {
+        ++normal_idx;
+        if (normal_idx >= normal_lines.size()) {
+            *has_normal = false;
+            return true;
+        }
+        return parse_pileup_row_text_native(normal_lines[normal_idx], &normal_row, error);
+    };
+    auto advance_tumor = [&](bool* has_tumor) -> bool {
+        ++tumor_idx;
+        if (tumor_idx >= tumor_lines.size()) {
+            *has_tumor = false;
+            return true;
+        }
+        return parse_pileup_row_text_native(tumor_lines[tumor_idx], &tumor_row, error);
+    };
+
+    bool has_normal = true;
+    bool has_tumor = true;
+    RegionTask task;
+    task.depth_sum = config.depth_sum;
+    task.qlimit = config.qlimit;
+    task.hom_t = config.hom_t;
+    task.het_t = config.het_t;
+    task.het_f = config.het_f;
+
+    for (size_t gc_idx = 0; gc_idx < gc_data.starts.size(); ++gc_idx) {
+        int g_start = gc_data.starts[gc_idx];
+        int g_end = g_start + gc_window;
+        int g_value = gc_data.values[gc_idx];
+
+        while (has_normal) {
+            if (normal_row.chromosome != gc_data.chromosome) {
+                error->type_name = "RegionSpecificationError";
+                error->message = "zip_coordinates expects normal pileup rows only from " +
+                    gc_data.chromosome + "; saw " + normal_row.chromosome;
+                return false;
+            }
+
+            int normal_vs_gc = interval_relation(normal_row.position, g_start, g_end);
+            if (normal_vs_gc < 0) {
+                if (!advance_normal(&has_normal)) {
+                    return false;
+                }
+                continue;
+            }
+            if (normal_vs_gc > 0) {
+                break;
+            }
+
+            while (has_tumor) {
+                if (tumor_row.chromosome != gc_data.chromosome) {
+                    error->type_name = "RegionSpecificationError";
+                    error->message = "zip_coordinates expects tumor pileup rows only from " +
+                        gc_data.chromosome + "; saw " + tumor_row.chromosome;
+                    return false;
+                }
+
+                int normal_vs_tumor = interval_relation(
+                    normal_row.position, tumor_row.position, tumor_row.position + 1);
+                if (normal_vs_tumor > 0) {
+                    if (!advance_tumor(&has_tumor)) {
+                        return false;
+                    }
+                    continue;
+                }
+                if (normal_vs_tumor < 0) {
+                    break;
+                }
+
+                std::string raw_line;
+                if (!compute_seqz_line_text(task, normal_row, tumor_row, g_value, &raw_line, error)) {
+                    return false;
+                }
+                if (!raw_line.empty()) {
+                    out_lines->push_back(raw_line);
+                }
+                break;
+            }
+
+            if (!has_tumor) {
+                return true;
+            }
+            if (!advance_normal(&has_normal)) {
+                return false;
+            }
+        }
+
+        if (!has_normal) {
+            break;
+        }
+    }
+
+    return true;
+}
+
+bool binned_seqz(const std::vector<std::string>& input_lines,
+                 int window,
+                 std::vector<std::string>* out_chunks,
+                 NativeError* error) {
+    out_chunks->clear();
+    BinnedWindowState state;
+    std::vector<std::string> buffered_variant_lines;
+
+    for (const std::string& raw_line : input_lines) {
+        if (raw_line.rfind("chromosome", 0) == 0) {
+            out_chunks->push_back(raw_line);
+            continue;
+        }
+
+        BinnedRow row;
+        if (!parse_binned_row_text_native(raw_line, &row, error)) {
+            return false;
+        }
+
+        if (row_is_variant(row)) {
+            buffered_variant_lines.push_back(row.raw);
+        }
+        if (state.is_empty()) {
+            state.chromosome = row.chromosome;
+            state.start = row.position;
+        }
+        if (should_start_new_window(state, row, window)) {
+            std::string flushed;
+            if (!format_window_text_native(state, buffered_variant_lines, &flushed, error)) {
+                return false;
+            }
+            out_chunks->push_back(flushed);
+            buffered_variant_lines.clear();
+            state.reset();
+        }
+
+        append_row(&state, row);
+    }
+
+    if (!state.is_empty()) {
+        std::string flushed;
+        if (!format_window_text_native(state, buffered_variant_lines, &flushed, error)) {
+            return false;
+        }
+        out_chunks->push_back(flushed);
+    }
+    return true;
+}
+
+bool build_gc_windows_for_regions(const std::string& reference_path,
+                                  int window,
+                                  const std::vector<std::string>& regions,
+                                  std::vector<GCData>* gc_windows,
+                                  NativeError* error) {
+    std::vector<ParsedRegion> parsed;
+    parsed.reserve(regions.size());
+    for (const std::string& region : regions) {
+        parsed.push_back({region, region});
+    }
+    return build_gc_windows_checked(reference_path, window, parsed, gc_windows, error);
+}
+
+bool cleanup_partition_outputs(const std::string& prefix,
+                               NativeError* error) {
+    return cleanup_partition_outputs_checked(prefix, error);
+}
+
+bool tabix_index_pileup(const std::string& tabix_bin,
+                        const std::string& file_name,
+                        NativeError* error) {
+    CommandResult result;
+    return run_tabix_command_native(
+        tabix_bin,
+        {"-f", "-s", "1", "-b", "2", "-e", "2"},
+        file_name,
+        "index",
+        false,
+        &result,
+        error);
+}
+
+bool tabix_list_chromosomes(const std::string& tabix_bin,
+                            const std::string& file_name,
+                            std::vector<std::string>* chromosomes,
+                            NativeError* error) {
+    return list_tabix_chromosomes_checked(tabix_bin, file_name, chromosomes, error);
+}
+
+bool prepare_parallel_prerequisites(const std::string& tabix_bin,
+                                    const std::vector<std::string>& files,
+                                    int nproc,
+                                    NativeError* error) {
+    return prepare_parallel_prerequisites_checked(tabix_bin, files, nproc, error);
+}
+
+void filter_auto_regions(const std::vector<std::string>& region_names,
+                         bool ignore_nonchr_contigs,
+                         std::vector<std::string>* kept,
+                         std::vector<std::string>* ignored_noncanonical_chr,
+                         std::vector<std::string>* ignored_nonchr) {
+    filter_auto_regions_native(
+        region_names,
+        ignore_nonchr_contigs,
+        kept,
+        ignored_noncanonical_chr,
+        ignored_nonchr);
+}
+
+bool parse_region_specs(const std::vector<std::string>& regions,
+                        const std::string& source_label,
+                        bool require_chr_prefix,
+                        std::vector<ParsedRegion>* parsed,
+                        NativeError* error) {
+    return parse_region_specs_checked(
+        regions,
+        source_label,
+        require_chr_prefix,
+        parsed,
+        error);
+}
+
+bool resolve_region_selection(const std::vector<ParsedRegion>& normal_regions,
+                              const std::vector<ParsedRegion>& tumor_regions,
+                              const std::string& chromosome_selection,
+                              const std::string& normal_label,
+                              const std::string& tumor_label,
+                              std::vector<ParsedRegion>* resolved,
+                              NativeError* error) {
+    return resolve_region_selection_checked(
+        normal_regions,
+        tumor_regions,
+        chromosome_selection,
+        normal_label,
+        tumor_label,
+        resolved,
+        error);
+}
+
+bool write_binned_seqz(const std::vector<RegionTask>& tasks,
+                       int nproc,
+                       NativeError* error) {
+    return run_region_tasks_checked(tasks, nproc, error);
+}
 
 bool run_mpile2seqz_binning(const RunMpile2SeqzConfig& config,
                             NativeLogger* logger,
