@@ -13,7 +13,6 @@ Options:
   --testdata-cache DIR   Cache dir for generated unit-test fixtures
                          (default: ./ephemeral_build_testdata/sequenza_utils_redesign_testdata)
   --skip-fixtures        Do not try to generate mpileup/BAM test fixtures
-  --strict-c-extension   Fail if c_pileup is unstable (no Python fallback)
   -h, --help             Show this help
 USAGE
 }
@@ -22,7 +21,6 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 sequtils_dir="${script_dir}/sequenza-utils_redesign"
 testdata_cache="${script_dir}/ephemeral_build_testdata/sequenza_utils_redesign_testdata"
 skip_fixtures=0
-strict_c_extension=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -32,8 +30,6 @@ while [[ $# -gt 0 ]]; do
       testdata_cache="$2"; shift 2 ;;
     --skip-fixtures)
       skip_fixtures=1; shift ;;
-    --strict-c-extension)
-      strict_c_extension=1; shift ;;
     -h|--help)
       usage; exit 0 ;;
     *)
@@ -57,7 +53,7 @@ if [[ ! -d "$sequtils_dir" ]]; then
   echo "Error: sequenza-utils_redesign directory not found: $sequtils_dir" >&2
   exit 1
 fi
-if [[ ! -f "${sequtils_dir}/sequenza/src/parsers.c" || ! -f "${sequtils_dir}/sequenza/src/pileup.c" ]]; then
+if [[ ! -f "${sequtils_dir}/sequenza/src/parsers.cpp" || ! -f "${sequtils_dir}/sequenza/src/pileup.cpp" ]]; then
   echo "Error: c_pileup sources missing in $sequtils_dir" >&2
   exit 1
 fi
@@ -85,17 +81,19 @@ if importlib.util.find_spec("sequenza.c_pileup"):
     print("[INFO] c_pileup extension already importable.")
     raise SystemExit(0)
 
-src_parsers = root / "sequenza" / "src" / "parsers.c"
-src_pileup = root / "sequenza" / "src" / "pileup.c"
+src_parsers = root / "sequenza" / "src" / "parsers.cpp"
+src_pileup = root / "sequenza" / "src" / "pileup.cpp"
 ext_suffix = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
 out_file = root / "sequenza" / ("c_pileup" + ext_suffix)
 
-cc = os.environ.get("CC")
+cc = os.environ.get("CXX")
 if not cc:
-    cc_cfg = (sysconfig.get_config_var("CC") or "cc").strip()
+    cc_cfg = (sysconfig.get_config_var("CXX") or "c++").strip()
     cc = shlex.split(cc_cfg)[0]
 
-ldshared = sysconfig.get_config_var("LDSHARED")
+ldshared = sysconfig.get_config_var("LDCXXSHARED")
+if not ldshared:
+    ldshared = sysconfig.get_config_var("LDSHARED")
 if ldshared:
     cmd = shlex.split(ldshared)
 else:
@@ -108,9 +106,13 @@ if include:
 if platinclude and platinclude != include:
     cmd.append(f"-I{platinclude}")
 
-cflags = (sysconfig.get_config_var("CFLAGS") or "").strip()
+cflags = (sysconfig.get_config_var("CXXFLAGS") or "").strip()
+if not cflags:
+    cflags = (sysconfig.get_config_var("CFLAGS") or "").strip()
 if cflags:
     cmd.extend(shlex.split(cflags))
+if "-fPIC" not in cmd:
+    cmd.append("-fPIC")
 
 cmd.extend([str(src_parsers), str(src_pileup), "-o", str(out_file)])
 
@@ -162,7 +164,6 @@ PY
 fi
 
 echo "[INFO] Validating c_pileup runtime stability"
-c_ext_ok=1
 if ! python3 - <<'PY'
 from sequenza import c_pileup
 
@@ -178,55 +179,18 @@ c_pileup.acgt(pileup=t[2], quality=t[3], depth=int(t[1]), reference=t[0])
 print("[INFO] c_pileup runtime smoke check passed.")
 PY
 then
-  c_ext_ok=0
-fi
-
-restore_c_ext() {
-  if [[ -n "${disabled_c_ext_path:-}" && -f "${disabled_c_ext_path}.disabled" ]]; then
-    mv -f "${disabled_c_ext_path}.disabled" "${disabled_c_ext_path}"
-  fi
-}
-trap restore_c_ext EXIT
-
-if [[ "$c_ext_ok" -eq 0 ]]; then
-  if [[ "$strict_c_extension" -eq 1 ]]; then
-    echo "Error: c_pileup runtime smoke check failed and --strict-c-extension is set." >&2
-    exit 1
-  fi
-
-  disabled_c_ext_path="$(python3 - <<'PY'
-import importlib.util
-spec = importlib.util.find_spec("sequenza.c_pileup")
-print(spec.origin if spec and spec.origin else "")
-PY
-)"
-  if [[ -n "$disabled_c_ext_path" && -f "$disabled_c_ext_path" ]]; then
-    mv -f "$disabled_c_ext_path" "${disabled_c_ext_path}.disabled"
-    echo "[WARN] c_pileup is unstable in this environment; running tests with Python fallback parser."
-  else
-    echo "[WARN] c_pileup smoke check failed and extension path could not be disabled; continuing."
-  fi
+  echo "Error: c_pileup runtime smoke check failed." >&2
+  exit 1
 fi
 
 echo "[INFO] Running sequenza-utils_redesign unit tests"
 (
   cd "$sequtils_dir"
-  if [[ "$c_ext_ok" -eq 1 ]]; then
-    python3 -m unittest \
-      test.test_commands \
-      test.test_fasta \
-      test.test_izip \
-      test.test_misc \
-      test.test_pileup \
-      test.test_seqz \
-      test.test_wig
-  else
-    python3 -m unittest \
-      test.test_commands \
-      test.test_fasta \
-      test.test_izip \
-      test.test_misc \
-      test.test_seqz \
-      test.test_wig
-  fi
+  python3 -m unittest \
+    test.test_commands \
+    test.test_fasta \
+    test.test_izip \
+    test.test_misc \
+    test.test_pileup \
+    test.test_seqz
 )

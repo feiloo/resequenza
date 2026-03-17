@@ -1,7 +1,7 @@
 import unittest
 import os
 from sequenza.misc import xopen
-from sequenza import c_pileup, pileup
+from sequenza import c_pileup
 from test import ensure_test_data_cache, file_required_for_tests
 
 
@@ -22,24 +22,6 @@ class TestPileup(unittest.TestCase):
         self.test_mut = self.test_mut.split('\t')
 
     def test_pileup_parser(self):
-        test = pileup.acgt(pileup=self.test_het[4], quality=self.test_het[5],
-                           depth=int(self.test_het[3]),
-                           reference=self.test_het[2])
-        self.assertEqual(test['Z'], [0, 29, 42, 0])
-        self.assertEqual(test['A'], 0)
-        self.assertEqual(test['C'], 36)
-        self.assertEqual(test['G'], 44)
-        self.assertEqual(test['T'], 0)
-
-        test = pileup.acgt(pileup=self.test_mut[4], quality=self.test_mut[5],
-                           depth=int(self.test_mut[3]),
-                           reference=self.test_mut[2])
-        self.assertEqual(test['Z'], [0, 2, 0, 1])
-        self.assertEqual(test['A'], 0)
-        self.assertEqual(test['C'], 16)
-        self.assertEqual(test['G'], 0)
-        self.assertEqual(test['T'], 13)
-
         test = c_pileup.acgt(pileup=self.test_het[4], quality=self.test_het[5],
                              depth=int(self.test_het[3]),
                              reference=self.test_het[2])

@@ -2,7 +2,7 @@
 #include "parsers.h"
 
 static char module_doc[] = "This is a simple, module "
-    "wrapping a C pileup parser";
+    "wrapping a C++ pileup parser";
 static char pileup_doc[] = "This function parse the quality and "
     "pileup string to return a python dictionary";
 
@@ -10,13 +10,13 @@ static PyObject *main_parser(PyObject *module, PyObject *args,
     PyObject *kwargs) {
 
     static char *kwlist[] = {
-        "pileup",
-        "quality",
-        "depth",
-        "reference",
-        "qlimit",
-        "noend",
-        "nostart",
+        (char *)"pileup",
+        (char *)"quality",
+        (char *)"depth",
+        (char *)"reference",
+        (char *)"qlimit",
+        (char *)"noend",
+        (char *)"nostart",
         NULL
     };
 

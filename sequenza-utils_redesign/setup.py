@@ -28,7 +28,7 @@ classifier_text = """
     Intended Audience :: Healthcare Industry
     Operating System :: OS Independent
     License :: OSI Approved :: GNU General Public License v3 (GPLv3)
-    Programming Language :: C
+    Programming Language :: C++
     Programming Language :: Python
     Programming Language :: Python :: 2.7
     Programming Language :: Python :: 3.4
@@ -50,14 +50,15 @@ setup(
     author_email=__version__.EMAIL,
     url=__version__.WEBSITE,
     license='GPLv3',
-    packages=['sequenza', 'sequenza.programs'],
+    packages=['sequenza'],
     ext_modules=[Extension('sequenza.c_pileup',
-                           sources=['sequenza/src/parsers.c',
-                                    'sequenza/src/pileup.c'])
+                           sources=['sequenza/src/parsers.cpp',
+                                    'sequenza/src/pileup.cpp'],
+                           language='c++')
                  ],
     test_suite='test',
     entry_points={
-        'console_scripts': ['sequenza-utils = sequenza.commands:main']
+        'console_scripts': ['sequenza-utils = sequenza.main:main']
     },
     install_requires=install_requires,
     classifiers=list(list_lines(classifier_text)),

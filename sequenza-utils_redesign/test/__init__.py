@@ -13,9 +13,7 @@ import shutil
 import subprocess
 from typing import Iterable
 
-from sequenza.fasta import Fasta
 from sequenza.misc import countN, xopen
-from sequenza.wig import Wiggle
 
 
 def _abspath(path: str) -> str:
@@ -66,6 +64,47 @@ def _run(cmd: Iterable[str]) -> None:
         raise RuntimeError("Command failed: %s" % " ".join(cmd))
 
 
+def iter_fasta_windows(fa_file, window):
+    window = int(window)
+    chromosome = None
+    start = 1
+    buffer = ""
+
+    for raw_line in fa_file:
+        line = raw_line.strip()
+        if line == "":
+            continue
+        if line.startswith(">"):
+            if chromosome is not None:
+                while len(buffer) >= window:
+                    yield (
+                        chromosome, start, start + window - 1, buffer[:window]
+                    )
+                    buffer = buffer[window:]
+                    start += window
+                if buffer != "":
+                    yield (
+                        chromosome, start, start + len(buffer) - 1, buffer
+                    )
+            chromosome = line.lstrip(">").split()[0]
+            start = 1
+            buffer = ""
+            continue
+
+        buffer += line.upper()
+        while len(buffer) >= window:
+            yield (
+                chromosome, start, start + window - 1, buffer[:window]
+            )
+            buffer = buffer[window:]
+            start += window
+
+    if chromosome is not None and buffer != "":
+        yield (
+            chromosome, start, start + len(buffer) - 1, buffer
+        )
+
+
 def _ensure_seed_inputs() -> None:
     # Seed FASTA
     _copy_if_missing(
@@ -114,16 +153,19 @@ def _ensure_gc_wiggle() -> None:
         return
     _ensure_dir(os.path.dirname(gc_wig))
     with xopen(ref_fasta, "rt") as fa_file, xopen(gc_wig, "wt") as wig_out:
-        stream_fasta = Fasta(fa_file, 50)
-        wiggle = Wiggle(wig_out)
-        for seq in stream_fasta:
-            if seq:
-                nucleotides = seq[3]
-                ns_pct = countN(nucleotides, "N")
-                if ns_pct < 50 and (seq[2] - seq[1] + 1) == 50:
-                    gc = int(round(countN(nucleotides, "G"), 0) +
-                             round(countN(nucleotides, "C"), 0))
-                    wiggle.write((seq[0], seq[1], (seq[2] + 1), gc))
+        current_chrom = None
+        for chromosome, start, end, nucleotides in iter_fasta_windows(
+                fa_file, 50):
+            ns_pct = countN(nucleotides, "N")
+            if ns_pct < 50 and (end - start + 1) == 50:
+                gc = int(round(countN(nucleotides, "G"), 0) +
+                         round(countN(nucleotides, "C"), 0))
+                if chromosome != current_chrom:
+                    current_chrom = chromosome
+                    wig_out.write(
+                        "variableStep chrom=%s span=50\n" % current_chrom
+                    )
+                wig_out.write("%s\t%s\n" % (start, gc))
     _ensure_dir(os.path.dirname(fasta_gc))
     shutil.copy2(gc_wig, fasta_gc)
 

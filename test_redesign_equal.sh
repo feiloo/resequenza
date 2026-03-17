@@ -33,7 +33,9 @@ Options:
   --copynumber-src DIR   Legacy alias: set both old/new copynumber source dirs
   --old-r-lib DIR        R library for baseline run (default: ephemeral_build_testdata/r_libs/old_sequenza_300)
   --new-r-lib DIR        R library for redesign run (default: ephemeral_build_testdata/r_libs/redesign_sequenza_300)
-  --wipe-caches          Remove cached seqz/results/pileup artifacts before running
+  --wipe-cache           Remove cached seqz/results artifacts before running
+  --wipe-caches          Alias of --wipe-cache
+  --wipe-pileups         Also remove cached normal/tumor pileups
   --deps-only            Install deps + sequenza in old/new libs, then exit
   --force                Re-run all steps even if cached outputs exist
   -h, --help             Show this help
@@ -42,7 +44,9 @@ Behavior:
   - Installs missing R deps separately for old and redesign libs.
   - Pins old/reference iotools to 0.3-2 for sequenza 3.0.0 compatibility.
   - Reuses cached package dirs from --cache-r-lib when available.
-  - When --wipe-caches (or --force) is set, removes cached run artifacts first.
+  - --wipe-cache/--wipe-caches removes cached run artifacts (not pileups).
+  - --wipe-pileups additionally removes cached pileup artifacts.
+  - --force re-runs steps even if cached outputs exist.
   - With --deps-only, skips pipeline execution after dependency install.
   - Installs sequenza from each source dir into its corresponding lib.
   - Runs old pipeline from BAM inputs.
@@ -78,6 +82,7 @@ old_iotools_pin="0.3-2"
 old_r_lib="${data_root}/r_libs/old_sequenza_300"
 new_r_lib="${data_root}/r_libs/redesign_sequenza_300"
 wipe_caches=0
+wipe_pileups=0
 deps_only=0
 force=0
 
@@ -119,8 +124,10 @@ while [[ $# -gt 0 ]]; do
       old_r_lib="$2"; shift 2 ;;
     --new-r-lib)
       new_r_lib="$2"; shift 2 ;;
-    --wipe-caches)
+    --wipe-cache|--wipe-caches)
       wipe_caches=1; shift ;;
+    --wipe-pileups)
+      wipe_pileups=1; shift ;;
     --deps-only)
       deps_only=1; shift ;;
     --force)
@@ -164,6 +171,7 @@ wipe_run_cache() {
   rm -f "$gc_file"
   rm -f "${outdir}/seqz/${sid}.seqz.gz" "${outdir}/seqz/${sid}.seqz.gz.tbi" "${outdir}/seqz/${sid}.seqz.gz.csi"
   rm -f "${outdir}/seqz/${sid}.small.seqz.gz" "${outdir}/seqz/${sid}.small.seqz.gz.tbi" "${outdir}/seqz/${sid}.small.seqz.gz.csi"
+  rm -f "${outdir}/seqz/${sid}.small.seqz"_chr*
   rm -f "${outdir}/seqz/${sid}.parallel"*.seqz.gz "${outdir}/seqz/${sid}.parallel"*.seqz.gz.tbi "${outdir}/seqz/${sid}.parallel"*.seqz.gz.csi
   rm -f "${outdir}/results/${sid}_"*
 }
@@ -191,7 +199,7 @@ check_file "$old_script"
 check_file "$new_script"
 check_file "${old_sequenza_src}/DESCRIPTION"
 check_file "${new_sequenza_src}/DESCRIPTION"
-check_file "${new_sequenza_utils_src}/sequenza/commands.py"
+check_file "${new_sequenza_utils_src}/sequenza/main.py"
 check_file "$tumor_bam"
 check_file "$normal_bam"
 check_file "$reference"
@@ -214,6 +222,9 @@ mkdir -p "$old_r_lib" "$new_r_lib" "$tmpdir" "$old_outdir" "$new_outdir"
 if [[ "$wipe_caches" -eq 1 || "$force" -eq 1 ]]; then
   wipe_run_cache "$old_outdir" "$sample_id"
   wipe_run_cache "$new_outdir" "$sample_id"
+fi
+
+if [[ "$wipe_pileups" -eq 1 ]]; then
   wipe_pileup_cache "$tmpdir" "$sample_id"
 fi
 
@@ -736,6 +747,8 @@ ensure_sequenza_in_lib() {
     need_install=1
   elif [[ ! -f "$marker" ]] || [[ "$(cat "$marker")" != "$src_abs" ]]; then
     need_install=1
+  elif find "$src_dir" -type f \( -name '*.R' -o -name 'DESCRIPTION' -o -name 'NAMESPACE' \) -newer "$marker" | grep -q .; then
+    need_install=1
   fi
 
   if [[ "$need_install" -eq 1 ]]; then
@@ -751,14 +764,15 @@ ensure_sequenza_in_lib() {
 build_pileup() {
   local bam="$1"
   local out="$2"
-  local io_threads="${3:-1}"
-  local bgzip_threads="${4:-1}"
+  local thread_budget="${3:-1}"
+  local mpileup_threads=1
+  local bgzip_threads=1
+  local bgzip_level=0
+  local pv_label
+  local use_pv=0
 
-  if [[ "$io_threads" -lt 1 ]]; then
-    io_threads=1
-  fi
-  if [[ "$bgzip_threads" -lt 1 ]]; then
-    bgzip_threads=1
+  if [[ "$thread_budget" -lt 1 ]]; then
+    thread_budget=1
   fi
 
   if [[ "$force" -eq 0 && -s "$out" ]] && has_index "$out"; then
@@ -766,11 +780,34 @@ build_pileup() {
     return
   fi
 
+  # Throughput-tuned split (via pv profiling): ~80% mpileup, ~20% bgzip.
+  # Example: budget 10 -> mpileup 8 / bgzip 2, budget 20 -> 16 / 4.
+  if [[ "$thread_budget" -ge 5 ]]; then
+    bgzip_threads=$((thread_budget / 5))
+    if [[ "$bgzip_threads" -lt 1 ]]; then
+      bgzip_threads=1
+    fi
+  fi
+  mpileup_threads=$((thread_budget - bgzip_threads))
+  if [[ "$mpileup_threads" -lt 1 ]]; then
+    mpileup_threads=1
+  fi
+
+  if command -v pv >/dev/null 2>&1; then
+    use_pv=1
+  fi
+  pv_label="$(basename "$out")"
+
   mkdir -p "$(dirname "$out")"
-  echo "[INFO] Building pileup: $out (io_threads=${io_threads}, bgzip_threads=${bgzip_threads})"
-  samtools view -@ "$io_threads" -u "$bam" \
-    | samtools mpileup -f "$reference" -q 20 -Q 20 - \
-    | bgzip -@ "$bgzip_threads" -c > "$out"
+  echo "[INFO] Building pileup: $out (thread_budget=${thread_budget}, mpileup_threads=${mpileup_threads}, bgzip_threads=${bgzip_threads}, bgzip_level=${bgzip_level}, pv=${use_pv})"
+  if [[ "$use_pv" -eq 1 ]]; then
+    samtools mpileup --input-fmt-option "nthreads=${mpileup_threads}" -f "$reference" -q 20 -Q 20 "$bam" \
+      | pv -f -rab -i 5 -N "$pv_label" \
+      | bgzip -@ "$bgzip_threads" -l "$bgzip_level" -c > "$out"
+  else
+    samtools mpileup --input-fmt-option "nthreads=${mpileup_threads}" -f "$reference" -q 20 -Q 20 "$bam" \
+      | bgzip -@ "$bgzip_threads" -l "$bgzip_level" -c > "$out"
+  fi
   tabix -f -s 1 -b 2 -e 2 "$out"
 }
 
@@ -779,23 +816,47 @@ build_pair_pileups() {
   local normal_out="$2"
   local tumor_bam_in="$3"
   local tumor_out="$4"
-  local jobs=1
+  local normal_needed=1
+  local tumor_needed=1
+  local jobs_needed=0
+  local parallel_jobs=1
   local threads_per_job=1
 
-  if [[ "$threads" -ge 2 ]]; then
-    jobs=2
+  if [[ "$force" -eq 0 && -s "$normal_out" ]] && has_index "$normal_out"; then
+    normal_needed=0
   fi
-  threads_per_job=$((threads / jobs))
+  if [[ "$force" -eq 0 && -s "$tumor_out" ]] && has_index "$tumor_out"; then
+    tumor_needed=0
+  fi
+
+  jobs_needed=$((normal_needed + tumor_needed))
+  if [[ "$jobs_needed" -eq 0 ]]; then
+    echo "[INFO] Reusing cached pileups: $normal_out and $tumor_out"
+    return
+  fi
+
+  parallel_jobs="$jobs_needed"
+  if [[ "$parallel_jobs" -gt 2 ]]; then
+    parallel_jobs=2
+  fi
+  if [[ "$threads" -lt "$parallel_jobs" ]]; then
+    parallel_jobs="$threads"
+  fi
+  if [[ "$parallel_jobs" -lt 1 ]]; then
+    parallel_jobs=1
+  fi
+
+  threads_per_job=$((threads / parallel_jobs))
   if [[ "$threads_per_job" -lt 1 ]]; then
     threads_per_job=1
   fi
 
-  if [[ "$jobs" -eq 2 ]]; then
+  if [[ "$parallel_jobs" -ge 2 && "$normal_needed" -eq 1 && "$tumor_needed" -eq 1 ]]; then
     local fail=0
-    echo "[INFO] Building normal and tumor pileups concurrently (${threads_per_job} threads per pileup job)"
-    build_pileup "$normal_bam_in" "$normal_out" "$threads_per_job" "$threads_per_job" &
+    echo "[INFO] Building pileups concurrently (parallel_jobs=${parallel_jobs}, threads_per_job=${threads_per_job})"
+    build_pileup "$normal_bam_in" "$normal_out" "$threads_per_job" &
     local pid_normal=$!
-    build_pileup "$tumor_bam_in" "$tumor_out" "$threads_per_job" "$threads_per_job" &
+    build_pileup "$tumor_bam_in" "$tumor_out" "$threads_per_job" &
     local pid_tumor=$!
 
     wait "$pid_normal" || fail=1
@@ -805,8 +866,17 @@ build_pair_pileups() {
       exit 1
     fi
   else
-    build_pileup "$normal_bam_in" "$normal_out" "$threads_per_job" "$threads_per_job"
-    build_pileup "$tumor_bam_in" "$tumor_out" "$threads_per_job" "$threads_per_job"
+    echo "[INFO] Building pileups serially (parallel_jobs=${parallel_jobs}, threads_per_job=${threads_per_job})"
+    if [[ "$normal_needed" -eq 1 ]]; then
+      build_pileup "$normal_bam_in" "$normal_out" "$threads_per_job"
+    else
+      echo "[INFO] Reusing cached pileup: $normal_out"
+    fi
+    if [[ "$tumor_needed" -eq 1 ]]; then
+      build_pileup "$tumor_bam_in" "$tumor_out" "$threads_per_job"
+    else
+      echo "[INFO] Reusing cached pileup: $tumor_out"
+    fi
   fi
 }
 
@@ -873,6 +943,49 @@ assert_seqz_scope_ok() {
   fi
 }
 
+canonical_seqz_partition_chromosomes() {
+  for chr in {1..22} X Y; do
+    printf 'chr%s\n' "$chr"
+  done
+}
+
+list_missing_seqz_partitions() {
+  local prefix="$1"
+  local chr
+  local f
+  for chr in $(canonical_seqz_partition_chromosomes); do
+    f="${prefix}_${chr}"
+    if [[ ! -s "$f" ]]; then
+      printf '%s\n' "$chr"
+    fi
+  done
+}
+
+assert_seqz_partition_scope_ok() {
+  local prefix="$1"
+  local label="$2"
+  local present=()
+  local missing=()
+  local chr
+
+  for chr in $(canonical_seqz_partition_chromosomes); do
+    if [[ -s "${prefix}_${chr}" ]]; then
+      present+=("$chr")
+    else
+      missing+=("$chr")
+    fi
+  done
+
+  echo "[INFO] ${label} partition chromosome count: ${#present[@]} (${present[*]})"
+  if [[ "${#missing[@]}" -gt 0 ]]; then
+    echo "Error: missing partitioned seqz files for ${label}: ${missing[*]}" >&2
+    echo "Error: expected pattern: ${prefix}_chrXX" >&2
+    echo "Error: rerun with cache wipe:" >&2
+    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+    exit 1
+  fi
+}
+
 list_gc_wig_canonical_chroms() {
   local gc_file="$1"
   gzip -dc "$gc_file" \
@@ -931,7 +1044,7 @@ run_baseline_if_needed() {
 run_redesign_if_needed() {
   local normal_pileup="$1"
   local tumor_pileup="$2"
-  local gc_wig="$3"
+  local reference_fasta="$3"
   local new_segments="${new_outdir}/results/${sample_id}_segments.txt"
 
   if [[ "$force" -eq 0 && -s "$new_segments" ]]; then
@@ -944,7 +1057,7 @@ run_redesign_if_needed() {
     "$new_script" \
       --normal-pileup "$normal_pileup" \
       --tumor-pileup "$tumor_pileup" \
-      --gc-wig "$gc_wig" \
+      --reference "$reference_fasta" \
       --sequenza-src "$new_sequenza_src" \
       --sequenza-utils-src "$new_sequenza_utils_src" \
       --sample-id "$sample_id" \
@@ -991,12 +1104,16 @@ normal_pileup="${pileup_dir}/${sample_id}.normal.pileup.gz"
 tumor_pileup="${pileup_dir}/${sample_id}.tumor.pileup.gz"
 
 build_pair_pileups "$normal_bam" "$normal_pileup" "$tumor_bam" "$tumor_pileup"
-run_redesign_if_needed "$normal_pileup" "$tumor_pileup" "$gc_wig"
+run_redesign_if_needed "$normal_pileup" "$tumor_pileup" "$reference"
 
 assert_seqz_scope_ok "${old_outdir}/seqz/${sample_id}.seqz.gz" "old raw seqz"
 assert_seqz_scope_ok "${old_outdir}/seqz/${sample_id}.small.seqz.gz" "old binned seqz"
-assert_seqz_scope_ok "${new_outdir}/seqz/${sample_id}.seqz.gz" "redesign raw seqz"
-assert_seqz_scope_ok "${new_outdir}/seqz/${sample_id}.small.seqz.gz" "redesign binned seqz"
+if [[ -s "${new_outdir}/seqz/${sample_id}.seqz.gz" ]]; then
+  assert_seqz_scope_ok "${new_outdir}/seqz/${sample_id}.seqz.gz" "redesign raw seqz"
+else
+  echo "[INFO] Redesign raw seqz not present (merged preprocessing default); skipping raw seqz scope check"
+fi
+assert_seqz_partition_scope_ok "${new_outdir}/seqz/${sample_id}.small.seqz" "redesign binned seqz partitions"
 
 old_results="${old_outdir}/results"
 new_results="${new_outdir}/results"
