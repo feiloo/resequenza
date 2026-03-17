@@ -1,6 +1,9 @@
 import unittest
 import os
 import shutil
+import subprocess
+import tempfile
+import gzip
 from array import array
 from types import SimpleNamespace
 from sequenza import misc
@@ -177,6 +180,68 @@ class TestIzip(unittest.TestCase):
         py_lines = list(mpile2seqz.iter_raw_seqz_lines_python(args, [region.query]))
         cpp_lines = list(mpile2seqz.iter_raw_seqz_lines(args, [region.query]))
         self.assertEqual(cpp_lines, py_lines)
+
+    def test_iter_raw_seqz_lines_cpp_matches_python_rounding_tie(self):
+        bgzip = shutil.which('bgzip')
+        tabix = shutil.which('tabix')
+        if bgzip is None or tabix is None:
+            self.skipTest('bgzip/tabix not available')
+
+        normal_line = (
+            'chr1\t1\tC\t83\t'
+            '.,,,,..,...,,....,,,.,.,......,..,...,.,,...,.,.,,......,,.,..,...,,,..,..,,.,..,^].^<,\t'
+            'qGIGGoqodooIIoqmIIAooIIoqImqoooIoqogIgooIGIqoqqoGqIIIqGIGoGIGIAIIIqGoIGgImAqGGGAGEk\n'
+        )
+        tumor_line = (
+            'chr1\t1\tC\t80\t'
+            ',,.,,,,,.,.,.,..,..,,..,.,,.,.,...,....,,.,..,,...A.,,.,..,..,,..,,.,,,..,,,,,,.\t'
+            'GIGIIIGIIIIGqImIGoIIIoGoqIGqIGIqIoqqoqoGqGIiqgqqoIGIqoImIIqImqqIIoGGmmoGGGGmmomG\n'
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            normal_txt = os.path.join(tmpdir, 'normal.pileup')
+            tumor_txt = os.path.join(tmpdir, 'tumor.pileup')
+            normal_gz = normal_txt + '.gz'
+            tumor_gz = tumor_txt + '.gz'
+            fasta_gz = os.path.join(tmpdir, 'subset.fa.gz')
+
+            with open(normal_txt, 'w') as handle:
+                handle.write(normal_line)
+            with open(tumor_txt, 'w') as handle:
+                handle.write(tumor_line)
+            with gzip.open(fasta_gz, 'wt') as handle:
+                handle.write('>chr1\n')
+                handle.write('C' * 60 + '\n')
+
+            with open(normal_gz, 'wb') as out_handle:
+                subprocess.check_call([bgzip, '-c', normal_txt], stdout=out_handle)
+            with open(tumor_gz, 'wb') as out_handle:
+                subprocess.check_call([bgzip, '-c', tumor_txt], stdout=out_handle)
+            subprocess.check_call([tabix, '-f', '-s', '1', '-b', '2', '-e', '2', normal_gz])
+            subprocess.check_call([tabix, '-f', '-s', '1', '-b', '2', '-e', '2', tumor_gz])
+
+            region = mpile2seqz.RegionSpec(query='chr1', chromosome='chr1')
+            gc_windows = mpile2seqz.build_gc_windows_for_regions(
+                fasta_gz, 50, [region])
+            args = SimpleNamespace(
+                normal=normal_gz,
+                tumor=tumor_gz,
+                tabix=tabix,
+                n=20,
+                qlimit=20,
+                qformat='sanger',
+                hom=0.9,
+                het=0.25,
+                het_f=-0.2,
+                gc_data=mpile2seqz.gc_data_for_region(gc_windows, region),
+                gc_window=50,
+            )
+
+            py_lines = list(mpile2seqz.iter_raw_seqz_lines_python(args, [region.query]))
+            cpp_lines = list(mpile2seqz.iter_raw_seqz_lines(args, [region.query]))
+            self.assertEqual(cpp_lines, py_lines)
+            fields = cpp_lines[1].rstrip('\n').split('\t')
+            self.assertEqual(fields[12], 'A0.013')
 
     def run_three_way_zip(self, normal_coords, tumor_coords, gc_coords):
         normal_by_chr = {}

@@ -1708,24 +1708,42 @@ bool round_decimal_text(const std::string& decimal_text,
     return true;
 }
 
+bool format_with_fixed_precision_native(double value,
+                                        int digits,
+                                        bool trim_trailing_zeros,
+                                        std::string* out) {
+    char format[16];
+    char buffer[128];
+    if (std::snprintf(format, sizeof(format), "%%.%df", digits) < 0 ||
+        std::snprintf(buffer, sizeof(buffer), format, value) < 0) {
+        return false;
+    }
+    *out = buffer;
+    if (digits == 0) {
+        *out += ".0";
+        return true;
+    }
+    if (!trim_trailing_zeros) {
+        return true;
+    }
+    while (!out->empty() && out->back() == '0') {
+        out->pop_back();
+    }
+    if (!out->empty() && out->back() == '.') {
+        out->push_back('0');
+    }
+    return true;
+}
+
 bool rounded_to_string_native(double value, int digits, std::string* out) {
-    // Keep worker-path formatting identical to the Python reference path.
-    PyGILState_STATE gil = PyGILState_Ensure();
-    bool ok = rounded_to_string(value, digits, out);
-    PyGILState_Release(gil);
-    return ok;
+    // Match the Python reference by rounding the binary float directly with
+    // fixed-precision formatting, then trimming trailing zeros like str(round()).
+    return format_with_fixed_precision_native(
+        value, digits, true, out);
 }
 
 bool format_fixed_3_native(double value, std::string* out) {
-    PyGILState_STATE gil = PyGILState_Ensure();
-    PyObject* formatted = format_fixed_3(value);
-    bool ok = false;
-    if (formatted != nullptr) {
-        ok = pyobject_to_string(formatted, out);
-        Py_DECREF(formatted);
-    }
-    PyGILState_Release(gil);
-    return ok;
+    return format_with_fixed_precision_native(value, 3, false, out);
 }
 
 bool base_plus_rounded_native(char base, double value, std::string* out) {
