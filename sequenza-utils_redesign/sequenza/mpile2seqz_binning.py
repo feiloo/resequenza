@@ -29,6 +29,7 @@ from sequenza.c_seqz import (
     prepare_parallel_prerequisites as _prepare_parallel_prerequisites_cpp,
     raw_seqz_lines as _raw_seqz_lines_cpp,
     resolve_region_selection as _resolve_region_selection_cpp,
+    run_mpile2seqz_binning as _run_mpile2seqz_binning_cpp,
     tabix_index_pileup as _tabix_index_pileup_cpp,
     tabix_list_chromosomes as _tabix_list_chromosomes_cpp,
     write_binned_seqz as _write_binned_seqz_cpp,
@@ -221,19 +222,25 @@ def parse_region_specs(regions, source_label, require_chr_prefix):
 def run_mpile2seqz_binning(args, log=None):
     if log is not None:
         log.info('Start mpile2seqz_binning')
-    if args.out == '-':
-        raise OutputConfigurationError(
-            'mpile2seqz_binning requires --output prefix; STDOUT is not '
-            'supported when emitting per-chromosome files.')
-
-    prepare_parallel_prerequisites(args)
-    regions = resolve_regions_for_parallel(args, log=log)
-    args.gc_windows = build_gc_windows_for_regions(
+    del log
+    _run_mpile2seqz_binning_cpp(
+        normal=args.normal,
+        tumor=args.tumor,
+        tabix=args.tabix,
+        out_prefix=args.out,
         reference=args.reference,
-        window=args.gc_window,
-        regions=regions)
-    cleanup_partition_outputs(args.out)
-    write_binned_seqz(args, regions, log=log)
+        regions=list(args.chr or []),
+        ignore_nonchr_contigs=args.ignore_nonchr_contigs,
+        chromosome_selection=args.chromosome_selection,
+        nproc=args.nproc,
+        depth_sum=args.n,
+        qlimit=parse_qlimit(args.qlimit, args.qformat),
+        hom_t=args.hom,
+        het_t=args.het,
+        het_f=args.het_f,
+        window=args.window,
+        gc_window=args.gc_window,
+    )
 
 
 def resolve_regions_for_parallel(args, log=None):

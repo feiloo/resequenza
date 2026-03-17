@@ -18,6 +18,7 @@
 #include <fstream>
 #include <thread>
 #include <string>
+#include <unordered_map>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -38,6 +39,7 @@ static char prepare_parallel_prerequisites_doc[] = "Index prerequisite pileup in
 static char filter_auto_regions_doc[] = "Filter auto-discovered region names and return kept/ignored buckets";
 static char parse_region_specs_doc[] = "Parse and normalize whole-chromosome region labels";
 static char resolve_region_selection_doc[] = "Resolve canonical chromosome selection from parsed normal/tumor regions";
+static char run_mpile2seqz_binning_doc[] = "Run the full mpile2seqz_binning preprocessing pipeline natively";
 
 namespace {
 
@@ -147,11 +149,40 @@ struct ParsedRegion {
     std::string chromosome;
 };
 
+struct RunMpile2SeqzConfig {
+    std::string normal_path;
+    std::string tumor_path;
+    std::string tabix_bin;
+    std::string out_prefix;
+    std::string reference_path;
+    std::vector<std::string> explicit_regions;
+    std::string chromosome_selection = "intersection";
+    bool ignore_nonchr_contigs = false;
+    int nproc = 1;
+    int depth_sum = 20;
+    int qlimit = 53;
+    double hom_t = 0.85;
+    double het_t = 0.35;
+    double het_f = -0.1;
+    int window = 50;
+    int gc_window = 50;
+};
+
 std::string join_strings(const std::vector<std::string>& items,
                          const std::string& sep);
 bool round_half_even_to_long(double value, int digits, long* out);
 std::string read_fd_all(int fd);
 bool starts_with(const std::string& text, const std::string& prefix);
+bool gz_getline(gzFile handle, std::string* out);
+std::string dirname_of(const std::string& path);
+std::string basename_of(const std::string& path);
+bool flush_gc_windows(const std::string& chrom,
+                      int* start,
+                      std::string* buffer,
+                      int window,
+                      const std::vector<std::string>& needed,
+                      std::vector<GCData>* gc_windows);
+bool process_region_task(const RegionTask& task, NativeError* error);
 PyObject* format_window_output(
     const BinnedWindowState& state,
     const std::vector<std::string>& buffered_variant_lines);
@@ -1344,6 +1375,606 @@ PyObject* resolve_region_selection_native(const std::vector<ParsedRegion>& norma
         return nullptr;
     }
     return build_region_list(resolved);
+}
+
+bool parse_region_specs_checked(const std::vector<std::string>& regions,
+                                const std::string& source_label,
+                                bool require_chr_prefix,
+                                std::vector<ParsedRegion>* out,
+                                NativeError* error) {
+    std::set<std::string> seen;
+    std::vector<std::string> nonprefixed;
+    out->clear();
+    out->reserve(regions.size());
+
+    for (const std::string& region : regions) {
+        if (region.find(':') != std::string::npos) {
+            error->type_name = "RegionSpecificationError";
+            error->message =
+                source_label + " contains coordinate region \"" + region +
+                "\". Only whole chromosomes are supported (chr1..chr22, chrX, "
+                "chrY, or 1..22, X, Y).";
+            return false;
+        }
+
+        std::string query = region;
+        std::string suffix;
+        if (starts_with(query, "chr")) {
+            suffix = query.substr(3);
+        } else {
+            suffix = query;
+            if (require_chr_prefix && is_canonical_suffix(suffix)) {
+                nonprefixed.push_back(query);
+                continue;
+            }
+        }
+
+        if (!is_canonical_suffix(suffix)) {
+            error->type_name = "RegionSpecificationError";
+            error->message =
+                "Unsupported chromosome label \"" + region + "\" in " +
+                source_label + ". Use canonical chromosomes: chr1..chr22, "
+                "chrX, chrY (or 1..22, X, Y).";
+            return false;
+        }
+
+        std::string normalized = "chr" + suffix;
+        if (!seen.insert(normalized).second) {
+            error->type_name = "RegionSpecificationError";
+            error->message =
+                "Duplicate chromosome after normalization in " + source_label +
+                ": " + normalized;
+            return false;
+        }
+        out->push_back({query, normalized});
+    }
+
+    if (!nonprefixed.empty()) {
+        error->type_name = "ChromosomeNamingError";
+        error->message =
+            "Detected non-chr chromosome naming in " + source_label + ": " +
+            join_strings(nonprefixed, ", ") + ". This workflow requires "
+            "chr-prefixed canonical chromosomes (chr1..chr22, chrX, chrY). "
+            "Please regenerate/reheader inputs to chr naming.";
+        return false;
+    }
+    return true;
+}
+
+bool resolve_region_selection_checked(const std::vector<ParsedRegion>& normal_regions,
+                                      const std::vector<ParsedRegion>& tumor_regions,
+                                      const std::string& chromosome_selection,
+                                      const std::string& normal_label,
+                                      const std::string& tumor_label,
+                                      std::vector<ParsedRegion>* resolved,
+                                      NativeError* error) {
+    std::set<std::string> normal_set;
+    std::set<std::string> tumor_set;
+    for (const ParsedRegion& region : normal_regions) {
+        normal_set.insert(region.chromosome);
+    }
+    for (const ParsedRegion& region : tumor_regions) {
+        tumor_set.insert(region.chromosome);
+    }
+
+    resolved->clear();
+    if (chromosome_selection == "canonical24") {
+        std::vector<std::string> missing;
+        std::vector<std::string> missing_normal;
+        std::vector<std::string> missing_tumor;
+        for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
+            std::string value(chromosome);
+            if (normal_set.find(value) == normal_set.end()) {
+                missing_normal.push_back(value);
+            }
+            if (tumor_set.find(value) == tumor_set.end()) {
+                missing_tumor.push_back(value);
+            }
+        }
+        if (!missing_normal.empty()) {
+            missing.push_back(normal_label + " missing: " + join_strings(missing_normal, ", "));
+        }
+        if (!missing_tumor.empty()) {
+            missing.push_back(tumor_label + " missing: " + join_strings(missing_tumor, ", "));
+        }
+        if (!missing.empty()) {
+            error->type_name = "ChromosomeSelectionError";
+            error->message =
+                "chromosome-selection=canonical24 requires all canonical "
+                "chr-prefixed chromosomes in every input. " +
+                join_strings(missing, " | ");
+            return false;
+        }
+        for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
+            resolved->push_back({chromosome, chromosome});
+        }
+        return true;
+    }
+
+    for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
+        std::string value(chromosome);
+        if (normal_set.find(value) != normal_set.end() &&
+            tumor_set.find(value) != tumor_set.end()) {
+            resolved->push_back({value, value});
+        }
+    }
+    if (resolved->empty()) {
+        error->type_name = "ChromosomeSelectionError";
+        error->message =
+            "No canonical chr-prefixed chromosome intersection found across "
+            "inputs. normal=" + normal_label + " tumor=" + tumor_label;
+        return false;
+    }
+    return true;
+}
+
+void split_lines_nonempty(const std::string& text, std::vector<std::string>* out) {
+    out->clear();
+    std::istringstream stream(text);
+    std::string line;
+    while (std::getline(stream, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (!line.empty()) {
+            out->push_back(line);
+        }
+    }
+}
+
+std::vector<std::string> sorted_unique_strings(const std::vector<std::string>& items) {
+    std::set<std::string> dedup(items.begin(), items.end());
+    return std::vector<std::string>(dedup.begin(), dedup.end());
+}
+
+bool list_tabix_chromosomes_checked(const std::string& tabix_bin,
+                                    const std::string& file_name,
+                                    std::vector<std::string>* out,
+                                    NativeError* error) {
+    CommandResult result;
+    if (!run_tabix_command_native(
+            tabix_bin,
+            {"-l"},
+            file_name,
+            "list",
+            true,
+            &result,
+            error)) {
+        return false;
+    }
+    split_lines_nonempty(result.stdout_text, out);
+    return true;
+}
+
+bool build_gc_windows_checked(const std::string& reference_path,
+                              int window,
+                              const std::vector<ParsedRegion>& regions,
+                              std::vector<GCData>* gc_windows,
+                              NativeError* error) {
+    std::vector<std::string> needed;
+    needed.reserve(regions.size());
+    for (const ParsedRegion& region : regions) {
+        needed.push_back(region.query);
+    }
+
+    gc_windows->assign(needed.size(), GCData{});
+    for (size_t i = 0; i < needed.size(); ++i) {
+        (*gc_windows)[i].chromosome = needed[i];
+    }
+
+    gzFile fasta = gzopen(reference_path.c_str(), "rb");
+    if (fasta == nullptr) {
+        error->type_name = "OSError";
+        error->message = "failed to open FASTA: " + reference_path;
+        return false;
+    }
+
+    std::string chrom;
+    int start = 1;
+    std::string buffer;
+    std::string raw_line;
+    while (gz_getline(fasta, &raw_line)) {
+        std::string line = strip_trailing_newline(raw_line);
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.empty()) {
+            continue;
+        }
+        if (line[0] == '>') {
+            if (!flush_gc_windows(chrom, &start, &buffer, window, needed, gc_windows)) {
+                gzclose(fasta);
+                error->type_name = "RuntimeError";
+                error->message = "failed building GC windows";
+                return false;
+            }
+            size_t header_end = line.find_first_of(" \t", 1);
+            chrom = line.substr(1, header_end == std::string::npos
+                                   ? std::string::npos
+                                   : header_end - 1);
+            start = 1;
+            buffer.clear();
+            continue;
+        }
+        for (char& ch : line) {
+            ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        }
+        buffer += line;
+        if (!flush_gc_windows(chrom, &start, &buffer, window, needed, gc_windows)) {
+            gzclose(fasta);
+            error->type_name = "RuntimeError";
+            error->message = "failed building GC windows";
+            return false;
+        }
+    }
+    gzclose(fasta);
+
+    std::vector<std::string> missing;
+    for (const GCData& gc_data : *gc_windows) {
+        if (gc_data.starts.empty()) {
+            missing.push_back(gc_data.chromosome);
+        }
+    }
+    if (!missing.empty()) {
+        std::sort(missing.begin(), missing.end());
+        error->type_name = "GCWindowError";
+        error->message =
+            "Missing GC windows for chromosomes from FASTA: " +
+            join_strings(missing, ", ");
+        return false;
+    }
+    return true;
+}
+
+bool cleanup_partition_outputs_checked(const std::string& prefix,
+                                       NativeError* error) {
+    std::string out_dir = dirname_of(prefix);
+    std::string base = basename_of(prefix) + "_chr";
+
+    struct stat out_dir_stat;
+    if (stat(out_dir.c_str(), &out_dir_stat) != 0) {
+        if (errno == ENOENT) {
+            return true;
+        }
+        error->type_name = "OSError";
+        error->message = "failed to stat output directory " + out_dir + ": " + std::strerror(errno);
+        return false;
+    }
+    if (!S_ISDIR(out_dir_stat.st_mode)) {
+        return true;
+    }
+
+    DIR* dir = opendir(out_dir.c_str());
+    if (dir == nullptr) {
+        error->type_name = "OSError";
+        error->message = "failed to open output directory " + out_dir + ": " + std::strerror(errno);
+        return false;
+    }
+
+    errno = 0;
+    while (true) {
+        struct dirent* entry = readdir(dir);
+        if (entry == nullptr) {
+            if (errno != 0) {
+                error->type_name = "OSError";
+                error->message = "failed reading output directory " + out_dir + ": " + std::strerror(errno);
+                closedir(dir);
+                return false;
+            }
+            break;
+        }
+
+        std::string name(entry->d_name);
+        if (name.compare(0, base.size(), base) != 0) {
+            continue;
+        }
+
+        std::string path = out_dir;
+        if (!path.empty() && path.back() != '/') {
+            path.push_back('/');
+        }
+        path += name;
+
+        struct stat path_stat;
+        if (stat(path.c_str(), &path_stat) != 0) {
+            if (errno == ENOENT) {
+                continue;
+            }
+            error->type_name = "OSError";
+            error->message = "failed to stat partition file " + path + ": " + std::strerror(errno);
+            closedir(dir);
+            return false;
+        }
+        if (!S_ISREG(path_stat.st_mode)) {
+            continue;
+        }
+        if (unlink(path.c_str()) != 0 && errno != ENOENT) {
+            error->type_name = "OSError";
+            error->message = "failed to remove partition file " + path + ": " + std::strerror(errno);
+            closedir(dir);
+            return false;
+        }
+    }
+
+    closedir(dir);
+    return true;
+}
+
+bool build_region_tasks_checked(const RunMpile2SeqzConfig& config,
+                                const std::vector<ParsedRegion>& regions,
+                                const std::vector<GCData>& gc_windows,
+                                std::vector<RegionTask>* tasks,
+                                NativeError* error) {
+    std::unordered_map<std::string, size_t> gc_index;
+    for (size_t i = 0; i < gc_windows.size(); ++i) {
+        gc_index[gc_windows[i].chromosome] = i;
+    }
+
+    tasks->clear();
+    tasks->reserve(regions.size());
+    for (const ParsedRegion& region : regions) {
+        auto gc_it = gc_index.find(region.query);
+        if (gc_it == gc_index.end()) {
+            error->type_name = "GCWindowError";
+            error->message = "Missing GC windows for chromosome from FASTA: " + region.query;
+            return false;
+        }
+
+        RegionTask task;
+        task.normal_path = config.normal_path;
+        task.tumor_path = config.tumor_path;
+        task.tabix_bin = config.tabix_bin;
+        task.region_query = region.query;
+        task.region_chromosome = region.chromosome;
+        task.out_path = config.out_prefix + "_" + region.chromosome;
+        task.gc_data = gc_windows[gc_it->second];
+        task.depth_sum = config.depth_sum;
+        task.qlimit = config.qlimit;
+        task.hom_t = config.hom_t;
+        task.het_t = config.het_t;
+        task.het_f = config.het_f;
+        task.window = config.window;
+        task.gc_window = config.gc_window;
+        tasks->push_back(task);
+    }
+    return true;
+}
+
+bool run_region_tasks_checked(const std::vector<RegionTask>& tasks,
+                              int nproc,
+                              NativeError* error) {
+    if (tasks.empty()) {
+        return true;
+    }
+
+    int worker_count = std::max(1, std::min(nproc, static_cast<int>(tasks.size())));
+    std::atomic<size_t> next_idx(0);
+    std::atomic<bool> failed(false);
+    std::mutex error_mutex;
+    NativeError first_error;
+
+    auto worker = [&]() {
+        while (true) {
+            if (failed.load()) {
+                return;
+            }
+            size_t task_idx = next_idx.fetch_add(1);
+            if (task_idx >= tasks.size()) {
+                return;
+            }
+            NativeError task_error;
+            if (!process_region_task(tasks[task_idx], &task_error)) {
+                std::lock_guard<std::mutex> lock(error_mutex);
+                if (!failed.exchange(true)) {
+                    first_error = task_error;
+                }
+                return;
+            }
+        }
+    };
+
+    std::vector<std::thread> threads;
+    threads.reserve(static_cast<size_t>(worker_count));
+    for (int i = 0; i < worker_count; ++i) {
+        threads.emplace_back(worker);
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+
+    if (failed.load()) {
+        *error = first_error;
+        return false;
+    }
+    return true;
+}
+
+bool prepare_parallel_prerequisites_checked(const std::string& tabix_bin,
+                                            const std::vector<std::string>& raw_files,
+                                            int nproc,
+                                            NativeError* error) {
+    std::vector<std::string> files = unique_strings_preserve_order(raw_files);
+    if (files.empty()) {
+        return true;
+    }
+
+    int worker_count = nproc > 0 ? nproc : static_cast<int>(files.size());
+    worker_count = std::max(1, std::min(worker_count, static_cast<int>(files.size())));
+
+    std::atomic<size_t> next_idx(0);
+    std::atomic<bool> failed(false);
+    std::mutex error_mutex;
+    NativeError first_error;
+
+    auto worker = [&]() {
+        while (true) {
+            if (failed.load()) {
+                return;
+            }
+            size_t file_idx = next_idx.fetch_add(1);
+            if (file_idx >= files.size()) {
+                return;
+            }
+            CommandResult result;
+            NativeError task_error;
+            if (!run_tabix_command_native(
+                    tabix_bin,
+                    {"-f", "-s", "1", "-b", "2", "-e", "2"},
+                    files[file_idx],
+                    "index",
+                    false,
+                    &result,
+                    &task_error)) {
+                std::lock_guard<std::mutex> lock(error_mutex);
+                if (!failed.exchange(true)) {
+                    first_error = task_error;
+                }
+                return;
+            }
+        }
+    };
+
+    std::vector<std::thread> threads;
+    threads.reserve(static_cast<size_t>(worker_count));
+    for (int i = 0; i < worker_count; ++i) {
+        threads.emplace_back(worker);
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+
+    if (failed.load()) {
+        *error = first_error;
+        return false;
+    }
+    return true;
+}
+
+bool resolve_regions_for_parallel_checked(const RunMpile2SeqzConfig& config,
+                                          std::vector<ParsedRegion>* regions,
+                                          std::vector<std::string>* warnings,
+                                          NativeError* error) {
+    warnings->clear();
+    if (!config.explicit_regions.empty()) {
+        return parse_region_specs_checked(
+            config.explicit_regions,
+            "--chromosome",
+            false,
+            regions,
+            error);
+    }
+
+    std::vector<std::string> normal_region_names;
+    std::vector<std::string> tumor_region_names;
+    if (!list_tabix_chromosomes_checked(
+            config.tabix_bin, config.normal_path, &normal_region_names, error) ||
+        !list_tabix_chromosomes_checked(
+            config.tabix_bin, config.tumor_path, &tumor_region_names, error)) {
+        return false;
+    }
+
+    std::vector<std::string> kept_normal;
+    std::vector<std::string> kept_tumor;
+    std::vector<std::string> ignored_noncanonical_chr;
+    std::vector<std::string> ignored_nonchr;
+    filter_auto_regions_native(
+        normal_region_names,
+        config.ignore_nonchr_contigs,
+        &kept_normal,
+        &ignored_noncanonical_chr,
+        &ignored_nonchr);
+    if (!ignored_noncanonical_chr.empty()) {
+        warnings->push_back(
+            "Ignoring noncanonical chr-prefixed contigs in " + config.normal_path +
+            " during automatic chromosome selection: " +
+            join_strings(sorted_unique_strings(ignored_noncanonical_chr), ", "));
+    }
+    if (!ignored_nonchr.empty()) {
+        warnings->push_back(
+            "Ignoring non-chr contigs in " + config.normal_path +
+            " during automatic chromosome selection because --ignore-nonchr-contigs is set: " +
+            join_strings(sorted_unique_strings(ignored_nonchr), ", "));
+    }
+
+    std::vector<std::string> tumor_ignored_noncanonical_chr;
+    std::vector<std::string> tumor_ignored_nonchr;
+    filter_auto_regions_native(
+        tumor_region_names,
+        config.ignore_nonchr_contigs,
+        &kept_tumor,
+        &tumor_ignored_noncanonical_chr,
+        &tumor_ignored_nonchr);
+    if (!tumor_ignored_noncanonical_chr.empty()) {
+        warnings->push_back(
+            "Ignoring noncanonical chr-prefixed contigs in " + config.tumor_path +
+            " during automatic chromosome selection: " +
+            join_strings(sorted_unique_strings(tumor_ignored_noncanonical_chr), ", "));
+    }
+    if (!tumor_ignored_nonchr.empty()) {
+        warnings->push_back(
+            "Ignoring non-chr contigs in " + config.tumor_path +
+            " during automatic chromosome selection because --ignore-nonchr-contigs is set: " +
+            join_strings(sorted_unique_strings(tumor_ignored_nonchr), ", "));
+    }
+
+    std::vector<ParsedRegion> normal_regions;
+    std::vector<ParsedRegion> tumor_regions;
+    if (!parse_region_specs_checked(
+            kept_normal, config.normal_path, true, &normal_regions, error) ||
+        !parse_region_specs_checked(
+            kept_tumor, config.tumor_path, true, &tumor_regions, error)) {
+        return false;
+    }
+
+    return resolve_region_selection_checked(
+        normal_regions,
+        tumor_regions,
+        config.chromosome_selection,
+        config.normal_path,
+        config.tumor_path,
+        regions,
+        error);
+}
+
+bool run_mpile2seqz_binning_checked(const RunMpile2SeqzConfig& config,
+                                    std::vector<std::string>* warnings,
+                                    NativeError* error) {
+    if (config.out_prefix == "-") {
+        error->type_name = "OutputConfigurationError";
+        error->message =
+            "mpile2seqz_binning requires --output prefix; STDOUT is not "
+            "supported when emitting per-chromosome files.";
+        return false;
+    }
+
+    if (!prepare_parallel_prerequisites_checked(
+            config.tabix_bin,
+            {config.normal_path, config.tumor_path},
+            2,
+            error)) {
+        return false;
+    }
+
+    std::vector<ParsedRegion> regions;
+    if (!resolve_regions_for_parallel_checked(config, &regions, warnings, error)) {
+        return false;
+    }
+
+    std::vector<GCData> gc_windows;
+    if (!build_gc_windows_checked(
+            config.reference_path, config.gc_window, regions, &gc_windows, error)) {
+        return false;
+    }
+
+    if (!cleanup_partition_outputs_checked(config.out_prefix, error)) {
+        return false;
+    }
+
+    std::vector<RegionTask> tasks;
+    if (!build_region_tasks_checked(config, regions, gc_windows, &tasks, error)) {
+        return false;
+    }
+    return run_region_tasks_checked(tasks, config.nproc, error);
 }
 
 bool parse_region_tasks(PyObject* regions_obj,
@@ -3319,6 +3950,109 @@ static PyObject* module_resolve_region_selection(PyObject* module, PyObject* arg
         tumor_label_c);
 }
 
+static PyObject* module_run_mpile2seqz_binning(PyObject* module, PyObject* args, PyObject* kwargs) {
+    (void)module;
+    static char* kwlist[] = {
+        (char*)"normal",
+        (char*)"tumor",
+        (char*)"tabix",
+        (char*)"out_prefix",
+        (char*)"reference",
+        (char*)"regions",
+        (char*)"ignore_nonchr_contigs",
+        (char*)"chromosome_selection",
+        (char*)"nproc",
+        (char*)"depth_sum",
+        (char*)"qlimit",
+        (char*)"hom_t",
+        (char*)"het_t",
+        (char*)"het_f",
+        (char*)"window",
+        (char*)"gc_window",
+        nullptr,
+    };
+
+    const char* normal_c = nullptr;
+    const char* tumor_c = nullptr;
+    const char* tabix_c = nullptr;
+    const char* out_prefix_c = nullptr;
+    const char* reference_c = nullptr;
+    PyObject* regions_obj = nullptr;
+    int ignore_nonchr_contigs = 0;
+    const char* chromosome_selection_c = "intersection";
+    int nproc = 1;
+    int depth_sum = 20;
+    int qlimit = 53;
+    double hom_t = 0.85;
+    double het_t = 0.35;
+    double het_f = -0.1;
+    int window = 50;
+    int gc_window = 50;
+
+    if (!PyArg_ParseTupleAndKeywords(
+            args, kwargs, "sssssO|psiiidddii", kwlist,
+            &normal_c, &tumor_c, &tabix_c, &out_prefix_c, &reference_c,
+            &regions_obj, &ignore_nonchr_contigs, &chromosome_selection_c,
+            &nproc, &depth_sum, &qlimit, &hom_t, &het_t, &het_f,
+            &window, &gc_window)) {
+        return nullptr;
+    }
+
+    RunMpile2SeqzConfig config;
+    config.normal_path = normal_c;
+    config.tumor_path = tumor_c;
+    config.tabix_bin = tabix_c;
+    config.out_prefix = out_prefix_c;
+    config.reference_path = reference_c;
+    config.ignore_nonchr_contigs = ignore_nonchr_contigs != 0;
+    config.chromosome_selection = chromosome_selection_c;
+    config.nproc = nproc;
+    config.depth_sum = depth_sum;
+    config.qlimit = qlimit;
+    config.hom_t = hom_t;
+    config.het_t = het_t;
+    config.het_f = het_f;
+    config.window = window;
+    config.gc_window = gc_window;
+    if (!parse_string_sequence(
+            regions_obj,
+            "regions must be a sequence of strings",
+            &config.explicit_regions)) {
+        return nullptr;
+    }
+
+    std::vector<std::string> warnings;
+    NativeError error;
+    PyThreadState* save = PyEval_SaveThread();
+    bool ok = run_mpile2seqz_binning_checked(config, &warnings, &error);
+    PyEval_RestoreThread(save);
+
+    if (!ok) {
+        if (error.type_name == "RegionSpecificationError" ||
+            error.type_name == "GCWindowError" ||
+            error.type_name == "ChromosomeNamingError" ||
+            error.type_name == "ChromosomeSelectionError" ||
+            error.type_name == "OutputConfigurationError") {
+            set_misc_error(error.type_name.c_str(), error.message);
+        } else if (error.type_name == "DependencyError") {
+            set_misc_error("DependencyError", error.message);
+        } else if (error.type_name == "TabixError") {
+            set_misc_error("TabixError", error.message);
+        } else if (error.type_name == "OSError") {
+            PyErr_SetString(PyExc_OSError, error.message.c_str());
+        } else {
+            PyErr_SetString(PyExc_RuntimeError, error.message.c_str());
+        }
+        return nullptr;
+    }
+
+    for (const std::string& warning : warnings) {
+        std::fprintf(stderr, "WARNING: %s\n", warning.c_str());
+    }
+
+    Py_RETURN_NONE;
+}
+
 static PyObject* module_write_binned_seqz(PyObject* module, PyObject* args, PyObject* kwargs) {
     (void)module;
     static char* kwlist[] = {
@@ -3455,6 +4189,12 @@ static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwar
 }
 
 static PyMethodDef module_methods[] = {
+    {
+        "run_mpile2seqz_binning",
+        (PyCFunction)module_run_mpile2seqz_binning,
+        METH_VARARGS | METH_KEYWORDS,
+        run_mpile2seqz_binning_doc,
+    },
     {
         "prepare_parallel_prerequisites",
         (PyCFunction)module_prepare_parallel_prerequisites,
