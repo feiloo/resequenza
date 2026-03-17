@@ -49,6 +49,8 @@ Behavior:
   - --force re-runs steps even if cached outputs exist.
   - With --deps-only, skips pipeline execution after dependency install.
   - Installs sequenza from each source dir into its corresponding lib.
+  - Builds redesign sequenza_core out-of-tree and links sequenza_redesign
+    against that external static library.
   - Runs old pipeline from BAM inputs.
   - Generates indexed normal/tumor pileups from BAMs.
   - Runs redesign pipeline from those pileups.
@@ -194,6 +196,7 @@ check_cmd tabix
 check_cmd Rscript
 check_cmd diff
 check_cmd curl
+check_cmd cmake
 
 old_script="${script_dir}/run_sequenza_cnv.sh"
 new_script="${script_dir}/run_sequenza_redesign.sh"
@@ -218,6 +221,10 @@ if ! grep -q '^Version:[[:space:]]*3\.0\.0' "${old_sequenza_src}/DESCRIPTION"; t
   echo "Error: ${old_sequenza_src}/DESCRIPTION is not version 3.0.0" >&2
   exit 1
 fi
+
+new_sequenza_utils_src_abs="$(cd "$new_sequenza_utils_src" && pwd)"
+new_sequenza_core_build_dir="$(dirname "$new_sequenza_utils_src_abs")/ephemeral_build_testdata/sequenza_utils_redesign_core_build"
+new_sequenza_core_static_lib="${new_sequenza_core_build_dir}/libsequenza_core.a"
 
 mkdir -p "$old_r_lib" "$new_r_lib" "$tmpdir" "$old_outdir" "$new_outdir"
 
@@ -737,12 +744,24 @@ ensure_sequenza_in_lib() {
   local local_copynumber_src="$5"
   local src_abs
   local marker
+  local core_marker
   local need_install=0
 
   src_abs="$(cd "$src_dir" && pwd)"
   marker="${lib_dir}/.sequenza_source_path"
+  core_marker="${lib_dir}/.sequenza_core_static_lib"
 
   ensure_r_deps_for_lib "$lib_dir" "$lib_label" "$src_dir" "$cache_r_lib" "$local_copynumber_src" "$old_iotools_pin"
+
+  if [[ "$lib_label" == "redesign" ]]; then
+    echo "[INFO] Building redesign sequenza_core static library"
+    (
+      cd "$new_sequenza_utils_src"
+      cmake --preset sequenza-core
+      cmake --build --preset sequenza-core
+    )
+    check_file "$new_sequenza_core_static_lib"
+  fi
 
   if ! R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
       Rscript -e "ok <- requireNamespace('sequenza', quietly=TRUE) && as.character(utils::packageVersion('sequenza')) == '${expected_version}'; quit(status=ifelse(ok, 0, 1))"; then
@@ -751,11 +770,24 @@ ensure_sequenza_in_lib() {
     need_install=1
   elif find "$src_dir" -type f \( -name '*.R' -o -name 'DESCRIPTION' -o -name 'NAMESPACE' \) -newer "$marker" | grep -q .; then
     need_install=1
+  elif [[ "$lib_label" == "redesign" ]] && {
+    [[ ! -f "$core_marker" ]] ||
+    [[ "$(cat "$core_marker")" != "$new_sequenza_core_static_lib" ]] ||
+    [[ "$new_sequenza_core_static_lib" -nt "$marker" ]];
+  }; then
+    need_install=1
   fi
 
   if [[ "$need_install" -eq 1 ]]; then
     echo "[INFO] Installing sequenza ${expected_version} into ${lib_label} lib: $lib_dir"
-    R_LIBS="$lib_dir" R_LIBS_SITE="" R CMD INSTALL --library="$lib_dir" "$src_dir"
+    if [[ "$lib_label" == "redesign" ]]; then
+      SEQUENZA_CORE_ROOT="$new_sequenza_utils_src_abs" \
+      SEQUENZA_CORE_BUILD_DIR="$new_sequenza_core_build_dir" \
+      R_LIBS="$lib_dir" R_LIBS_SITE="" R CMD INSTALL --library="$lib_dir" "$src_dir"
+      printf '%s\n' "$new_sequenza_core_static_lib" > "$core_marker"
+    else
+      R_LIBS="$lib_dir" R_LIBS_SITE="" R CMD INSTALL --library="$lib_dir" "$src_dir"
+    fi
     printf '%s\n' "$src_abs" > "$marker"
   fi
 

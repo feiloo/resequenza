@@ -146,6 +146,16 @@ check_cmd() {
   fi
 }
 
+ensure_sequenza_core_static_lib() {
+  local sequtils_root="$1"
+  echo "[INFO] Building redesign sequenza_core static library"
+  (
+    cd "$sequtils_root"
+    cmake --preset sequenza-core
+    cmake --build --preset sequenza-core
+  )
+}
+
 has_index() {
   local f="$1"
   [[ -f "${f}.tbi" || -f "${f}.csi" ]]
@@ -260,6 +270,11 @@ if [[ ! -f "${sequenza_utils_src}/sequenza/main.py" ]]; then
   exit 1
 fi
 check_cmd python3
+check_cmd cmake
+
+sequenza_utils_src_abs="$(cd "$sequenza_utils_src" && pwd)"
+sequenza_core_build_dir="$(dirname "$sequenza_utils_src_abs")/ephemeral_build_testdata/sequenza_utils_redesign_core_build"
+sequenza_core_static_lib="${sequenza_core_build_dir}/libsequenza_core.a"
 
 run_sequtils() {
   PYTHONPATH="${sequenza_utils_src}${PYTHONPATH:+:${PYTHONPATH}}" \
@@ -270,11 +285,12 @@ ensure_sequtils_c_extension() {
   local sequtils_root="$1"
   local label="$2"
   local setup_py="${sequtils_root}/setup.py"
-  local src_parsers="${sequtils_root}/sequenza/src/parsers.cpp"
-  local src_pileup="${sequtils_root}/sequenza/src/pileup.cpp"
-  local src_seqz="${sequtils_root}/sequenza/src/seqz.cpp"
+  local src_parsers="${sequtils_root}/sequenza_core/src/parsers.cpp"
+  local src_core="${sequtils_root}/sequenza_core/src/core.cpp"
+  local src_pileup="${sequtils_root}/bindings/python/c_pileup.cpp"
+  local src_seqz="${sequtils_root}/bindings/python/c_seqz.cpp"
 
-  if [[ ! -f "$setup_py" || ! -f "$src_parsers" || ! -f "$src_pileup" || ! -f "$src_seqz" ]]; then
+  if [[ ! -f "$setup_py" || ! -f "$src_parsers" || ! -f "$src_core" || ! -f "$src_pileup" || ! -f "$src_seqz" ]]; then
     echo "Error: ${label}: native extension sources not found." >&2
     return 1
   fi
@@ -402,9 +418,12 @@ RS
 check_cmd Rscript
 ensure_sequtils_c_extension "$sequenza_utils_src" "redesign sequenza-utils"
 ensure_sequenza_iotools_latest "$r_lib"
+ensure_sequenza_core_static_lib "$sequenza_utils_src"
+check_file "$sequenza_core_static_lib"
 
 sequenza_src_abs="$(cd "$sequenza_src" && pwd)"
 sequenza_marker="${r_lib}/.sequenza_source_path"
+sequenza_core_marker="${r_lib}/.sequenza_core_static_lib"
 need_install=0
 if ! Rscript -e "quit(status = ifelse(requireNamespace('sequenza', quietly = TRUE), 0, 1))"; then
   need_install=1
@@ -412,12 +431,17 @@ elif [[ ! -f "$sequenza_marker" ]] || [[ "$(cat "$sequenza_marker")" != "$sequen
   need_install=1
 elif find "$sequenza_src" -type f \( -name '*.R' -o -name 'DESCRIPTION' -o -name 'NAMESPACE' \) -newer "$sequenza_marker" | grep -q .; then
   need_install=1
+elif [[ ! -f "$sequenza_core_marker" ]] || [[ "$(cat "$sequenza_core_marker")" != "$sequenza_core_static_lib" ]] || [[ "$sequenza_core_static_lib" -nt "$sequenza_marker" ]]; then
+  need_install=1
 fi
 
 if [[ "$need_install" -eq 1 ]]; then
   echo "[INFO] Installing sequenza from redesign source: ${sequenza_src_abs}"
+  SEQUENZA_CORE_ROOT="$sequenza_utils_src_abs" \
+  SEQUENZA_CORE_BUILD_DIR="$sequenza_core_build_dir" \
   R CMD INSTALL --library="$r_lib" "$sequenza_src"
   printf '%s\n' "$sequenza_src_abs" > "$sequenza_marker"
+  printf '%s\n' "$sequenza_core_static_lib" > "$sequenza_core_marker"
 else
   echo "[INFO] Reusing cached sequenza install from redesign source: ${sequenza_src_abs}"
 fi
