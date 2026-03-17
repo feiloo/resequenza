@@ -25,7 +25,10 @@ from sequenza.misc import (
 from sequenza.c_seqz import (
     build_gc_windows_for_regions as _build_gc_windows_for_regions_cpp,
     cleanup_partition_outputs as _cleanup_partition_outputs_cpp,
+    filter_auto_regions as _filter_auto_regions_cpp,
+    parse_region_specs as _parse_region_specs_cpp,
     raw_seqz_lines as _raw_seqz_lines_cpp,
+    resolve_region_selection as _resolve_region_selection_cpp,
     tabix_index_pileup as _tabix_index_pileup_cpp,
     tabix_list_chromosomes as _tabix_list_chromosomes_cpp,
     write_binned_seqz as _write_binned_seqz_cpp,
@@ -53,26 +56,12 @@ def canonical_chr_list():
     return list(CANONICAL_CHROMOSOMES)
 
 
-def is_noncanonical_chr_label(chromosome):
-    chrom = str(chromosome)
-    if not chrom.startswith('chr'):
-        return False
-    return chrom[3:] not in CANONICAL_SUFFIXES
-
-
 def filter_auto_regions(region_names, source_label, log=None,
                         ignore_nonchr_contigs=False):
-    kept = []
-    ignored_noncanonical_chr = []
-    ignored_nonchr = []
-    for region in region_names:
-        region = str(region)
-        if is_noncanonical_chr_label(region):
-            ignored_noncanonical_chr.append(region)
-        elif ignore_nonchr_contigs and not region.startswith('chr'):
-            ignored_nonchr.append(region)
-        else:
-            kept.append(region)
+    kept, ignored_noncanonical_chr, ignored_nonchr = _filter_auto_regions_cpp(
+        region_names=region_names,
+        ignore_nonchr_contigs=ignore_nonchr_contigs,
+    )
 
     if ignored_noncanonical_chr:
         message = (
@@ -219,61 +208,14 @@ def zip_coordinates(normal_coords, tumor_coords, gc_data, gc_window):
 
 
 def parse_region_specs(regions, source_label, require_chr_prefix):
-    """
-    Parse whole-chromosome inputs into RegionSpec(query, chromosome).
-    `query` preserves the caller label for tabix lookups.
-    `chromosome` is always normalized to chr-prefixed canonical form.
-    """
-    seen = set()
-    parsed = []
-    nonprefixed = []
-
-    for raw_region in regions:
-        region = str(raw_region)
-        if ':' in region:
-            raise RegionSpecificationError(
-                '%s contains coordinate region "%s". '
-                'Only whole chromosomes are supported (chr1..chr22, chrX, '
-                'chrY, or 1..22, X, Y).'
-                % (source_label, region))
-
-        query = region
-        if query.startswith('chr'):
-            suffix = query[3:]
-        else:
-            # Explicit user-selected chromosomes are allowed to bypass the
-            # chr-prefix requirement as a small escape hatch. We are not yet
-            # assuming that all additional/auxiliary chromosomes would follow
-            # the same chr-prefixed naming convention.
-            suffix = query
-            if require_chr_prefix and suffix in CANONICAL_SUFFIXES:
-                nonprefixed.append(query)
-                continue
-
-        if suffix not in CANONICAL_SUFFIXES:
-            raise RegionSpecificationError(
-                'Unsupported chromosome label "%s" in %s. '
-                'Use canonical chromosomes: chr1..chr22, chrX, chrY '
-                '(or 1..22, X, Y).'
-                % (region, source_label))
-
-        normalized = 'chr%s' % suffix
-        if normalized in seen:
-            raise RegionSpecificationError(
-                'Duplicate chromosome after normalization in %s: %s'
-                % (source_label, normalized))
-        seen.add(normalized)
-        parsed.append(RegionSpec(query=query, chromosome=normalized))
-
-    if nonprefixed:
-        raise ChromosomeNamingError(
-            'Detected non-chr chromosome naming in %s: %s. '
-            'This workflow requires chr-prefixed canonical chromosomes '
-            '(chr1..chr22, chrX, chrY). '
-            'Please regenerate/reheader inputs to chr naming.'
-            % (source_label, ', '.join(nonprefixed)))
-
-    return parsed
+    return [
+        RegionSpec(query=query, chromosome=chromosome)
+        for query, chromosome in _parse_region_specs_cpp(
+            regions=regions,
+            source_label=source_label,
+            require_chr_prefix=require_chr_prefix,
+        )
+    ]
 
 
 def run_mpile2seqz_binning(args, log=None):
@@ -319,35 +261,20 @@ def resolve_regions_for_parallel(args, log=None):
         tumor_region_names,
         args.tumor,
         require_chr_prefix=True)
-    normal_set = {region.chromosome for region in normal_regions}
-    tumor_set = {region.chromosome for region in tumor_regions}
-
-    if args.chromosome_selection == 'canonical24':
-        missing = []
-        miss_normal = [c for c in CANONICAL_CHROMOSOMES if c not in normal_set]
-        miss_tumor = [c for c in CANONICAL_CHROMOSOMES if c not in tumor_set]
-        if miss_normal:
-            missing.append('%s missing: %s' % (args.normal, ', '.join(miss_normal)))
-        if miss_tumor:
-            missing.append('%s missing: %s' % (args.tumor, ', '.join(miss_tumor)))
-        if missing:
-            raise ChromosomeSelectionError(
-                'chromosome-selection=canonical24 requires all canonical '
-                'chr-prefixed chromosomes in every input. %s' %
-                ' | '.join(missing))
-        return [
-            RegionSpec(query=chromosome, chromosome=chromosome)
-            for chromosome in CANONICAL_CHROMOSOMES
-        ]
-
-    regions = [chrom for chrom in CANONICAL_CHROMOSOMES
-               if chrom in normal_set and chrom in tumor_set]
-    if len(regions) == 0:
-        raise ChromosomeSelectionError(
-            'No canonical chr-prefixed chromosome intersection found across '
-            'inputs. normal=%s tumor=%s' % (args.normal, args.tumor))
-    return [RegionSpec(query=chromosome, chromosome=chromosome)
-            for chromosome in regions]
+    return [
+        RegionSpec(query=query, chromosome=chromosome)
+        for query, chromosome in _resolve_region_selection_cpp(
+            normal_regions=[
+                (region.query, region.chromosome) for region in normal_regions
+            ],
+            tumor_regions=[
+                (region.query, region.chromosome) for region in tumor_regions
+            ],
+            chromosome_selection=args.chromosome_selection,
+            normal_label=args.normal,
+            tumor_label=args.tumor,
+        )
+    ]
 
 
 def write_binned_seqz_python(args, regions, log=None):

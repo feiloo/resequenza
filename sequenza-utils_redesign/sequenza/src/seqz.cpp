@@ -14,6 +14,7 @@
 #include <dirent.h>
 #include <mutex>
 #include <sstream>
+#include <set>
 #include <fstream>
 #include <thread>
 #include <string>
@@ -33,10 +34,22 @@ static char cleanup_partition_outputs_doc[] = "Remove per-chromosome partition f
 static char write_binned_seqz_doc[] = "Write per-chromosome binned seqz files using native worker threads";
 static char tabix_index_pileup_doc[] = "Index a bgzip-compressed pileup with tabix";
 static char tabix_list_chromosomes_doc[] = "List chromosome names from a tabix-indexed pileup";
+static char filter_auto_regions_doc[] = "Filter auto-discovered region names and return kept/ignored buckets";
+static char parse_region_specs_doc[] = "Parse and normalize whole-chromosome region labels";
+static char resolve_region_selection_doc[] = "Resolve canonical chromosome selection from parsed normal/tumor regions";
 
 namespace {
 
 constexpr std::array<char, 4> BASES = {'A', 'C', 'G', 'T'};
+constexpr std::array<const char*, 24> CANONICAL_SUFFIXES = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12",
+    "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "X", "Y",
+};
+constexpr std::array<const char*, 24> CANONICAL_CHROMOSOMES_NATIVE = {
+    "chr1", "chr2", "chr3", "chr4", "chr5", "chr6", "chr7", "chr8",
+    "chr9", "chr10", "chr11", "chr12", "chr13", "chr14", "chr15", "chr16",
+    "chr17", "chr18", "chr19", "chr20", "chr21", "chr22", "chrX", "chrY",
+};
 
 struct SeqzInput {
     char ref = 'N';
@@ -128,10 +141,16 @@ struct NativeError {
     std::string message;
 };
 
+struct ParsedRegion {
+    std::string query;
+    std::string chromosome;
+};
+
 std::string join_strings(const std::vector<std::string>& items,
                          const std::string& sep);
 bool round_half_even_to_long(double value, int digits, long* out);
 std::string read_fd_all(int fd);
+bool starts_with(const std::string& text, const std::string& prefix);
 PyObject* format_window_output(
     const BinnedWindowState& state,
     const std::vector<std::string>& buffered_variant_lines);
@@ -191,6 +210,40 @@ std::string join_tabs(const std::vector<std::string>& fields) {
         out += fields[i];
     }
     return out;
+}
+
+bool is_canonical_suffix(const std::string& suffix) {
+    for (const char* canonical : CANONICAL_SUFFIXES) {
+        if (suffix == canonical) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool is_noncanonical_chr_label_native(const std::string& chromosome) {
+    return starts_with(chromosome, "chr") &&
+           !is_canonical_suffix(chromosome.substr(3));
+}
+
+PyObject* region_tuple(const std::string& query, const std::string& chromosome) {
+    PyObject* tuple = PyTuple_New(2);
+    if (tuple == nullptr) {
+        return nullptr;
+    }
+    PyObject* query_obj = PyUnicode_FromStringAndSize(
+        query.c_str(), static_cast<Py_ssize_t>(query.size()));
+    PyObject* chromosome_obj = PyUnicode_FromStringAndSize(
+        chromosome.c_str(), static_cast<Py_ssize_t>(chromosome.size()));
+    if (query_obj == nullptr || chromosome_obj == nullptr) {
+        Py_XDECREF(query_obj);
+        Py_XDECREF(chromosome_obj);
+        Py_DECREF(tuple);
+        return nullptr;
+    }
+    PyTuple_SET_ITEM(tuple, 0, query_obj);
+    PyTuple_SET_ITEM(tuple, 1, chromosome_obj);
+    return tuple;
 }
 
 PyObject* builtin_round(double value, int digits) {
@@ -1030,6 +1083,254 @@ bool parse_region_queries(PyObject* regions_obj, std::vector<std::string>* out) 
 
     Py_DECREF(region_seq);
     return true;
+}
+
+bool parse_string_sequence(PyObject* seq_obj,
+                           const char* error_message,
+                           std::vector<std::string>* out) {
+    PyObject* seq = PySequence_Fast(seq_obj, error_message);
+    if (seq == nullptr) {
+        return false;
+    }
+    Py_ssize_t len = PySequence_Fast_GET_SIZE(seq);
+    out->clear();
+    out->reserve(static_cast<size_t>(len));
+    for (Py_ssize_t i = 0; i < len; ++i) {
+        PyObject* item = PySequence_Fast_GET_ITEM(seq, i);
+        PyObject* text = PyObject_Str(item);
+        if (text == nullptr) {
+            Py_DECREF(seq);
+            return false;
+        }
+        std::string value;
+        bool ok = unicode_to_string(text, &value);
+        Py_DECREF(text);
+        if (!ok) {
+            Py_DECREF(seq);
+            return false;
+        }
+        out->push_back(value);
+    }
+    Py_DECREF(seq);
+    return true;
+}
+
+bool parse_region_pair_sequence(PyObject* seq_obj,
+                                const char* error_message,
+                                std::vector<ParsedRegion>* out) {
+    PyObject* seq = PySequence_Fast(seq_obj, error_message);
+    if (seq == nullptr) {
+        return false;
+    }
+    Py_ssize_t len = PySequence_Fast_GET_SIZE(seq);
+    out->clear();
+    out->reserve(static_cast<size_t>(len));
+    for (Py_ssize_t i = 0; i < len; ++i) {
+        PyObject* item = PySequence_Fast_GET_ITEM(seq, i);
+        if (!PyTuple_Check(item) || PyTuple_Size(item) != 2) {
+            Py_DECREF(seq);
+            PyErr_SetString(
+                PyExc_TypeError,
+                "parsed regions must be 2-tuples: (query, chromosome)");
+            return false;
+        }
+        PyObject* query_text = PyObject_Str(PyTuple_GetItem(item, 0));
+        PyObject* chromosome_text = PyObject_Str(PyTuple_GetItem(item, 1));
+        if (query_text == nullptr || chromosome_text == nullptr) {
+            Py_XDECREF(query_text);
+            Py_XDECREF(chromosome_text);
+            Py_DECREF(seq);
+            return false;
+        }
+        ParsedRegion parsed;
+        bool ok =
+            unicode_to_string(query_text, &parsed.query) &&
+            unicode_to_string(chromosome_text, &parsed.chromosome);
+        Py_DECREF(query_text);
+        Py_DECREF(chromosome_text);
+        if (!ok) {
+            Py_DECREF(seq);
+            return false;
+        }
+        out->push_back(parsed);
+    }
+    Py_DECREF(seq);
+    return true;
+}
+
+PyObject* build_region_list(const std::vector<ParsedRegion>& regions) {
+    PyObject* out = PyList_New(0);
+    if (out == nullptr) {
+        return nullptr;
+    }
+    for (const ParsedRegion& region : regions) {
+        if (!append_owned(out, region_tuple(region.query, region.chromosome))) {
+            Py_DECREF(out);
+            return nullptr;
+        }
+    }
+    return out;
+}
+
+PyObject* build_string_list(const std::vector<std::string>& items) {
+    PyObject* out = PyList_New(0);
+    if (out == nullptr) {
+        return nullptr;
+    }
+    for (const std::string& item : items) {
+        if (!append_owned(
+                out,
+                PyUnicode_FromStringAndSize(
+                    item.c_str(),
+                    static_cast<Py_ssize_t>(item.size())))) {
+            Py_DECREF(out);
+            return nullptr;
+        }
+    }
+    return out;
+}
+
+bool parse_region_specs_native(const std::vector<std::string>& regions,
+                               const std::string& source_label,
+                               bool require_chr_prefix,
+                               std::vector<ParsedRegion>* out) {
+    std::set<std::string> seen;
+    std::vector<std::string> nonprefixed;
+    out->clear();
+    out->reserve(regions.size());
+
+    for (const std::string& region : regions) {
+        if (region.find(':') != std::string::npos) {
+            return set_misc_error(
+                "RegionSpecificationError",
+                source_label + " contains coordinate region \"" + region +
+                "\". Only whole chromosomes are supported (chr1..chr22, chrX, "
+                "chrY, or 1..22, X, Y).");
+        }
+
+        std::string query = region;
+        std::string suffix;
+        if (starts_with(query, "chr")) {
+            suffix = query.substr(3);
+        } else {
+            suffix = query;
+            if (require_chr_prefix && is_canonical_suffix(suffix)) {
+                nonprefixed.push_back(query);
+                continue;
+            }
+        }
+
+        if (!is_canonical_suffix(suffix)) {
+            return set_misc_error(
+                "RegionSpecificationError",
+                "Unsupported chromosome label \"" + region + "\" in " +
+                source_label + ". Use canonical chromosomes: chr1..chr22, "
+                "chrX, chrY (or 1..22, X, Y).");
+        }
+
+        std::string normalized = "chr" + suffix;
+        if (!seen.insert(normalized).second) {
+            return set_misc_error(
+                "RegionSpecificationError",
+                "Duplicate chromosome after normalization in " + source_label +
+                ": " + normalized);
+        }
+        out->push_back({query, normalized});
+    }
+
+    if (!nonprefixed.empty()) {
+        return set_misc_error(
+            "ChromosomeNamingError",
+            "Detected non-chr chromosome naming in " + source_label + ": " +
+            join_strings(nonprefixed, ", ") + ". This workflow requires "
+            "chr-prefixed canonical chromosomes (chr1..chr22, chrX, chrY). "
+            "Please regenerate/reheader inputs to chr naming.");
+    }
+    return true;
+}
+
+void filter_auto_regions_native(const std::vector<std::string>& region_names,
+                                bool ignore_nonchr_contigs,
+                                std::vector<std::string>* kept,
+                                std::vector<std::string>* ignored_noncanonical_chr,
+                                std::vector<std::string>* ignored_nonchr) {
+    kept->clear();
+    ignored_noncanonical_chr->clear();
+    ignored_nonchr->clear();
+    for (const std::string& region : region_names) {
+        if (is_noncanonical_chr_label_native(region)) {
+            ignored_noncanonical_chr->push_back(region);
+        } else if (ignore_nonchr_contigs && !starts_with(region, "chr")) {
+            ignored_nonchr->push_back(region);
+        } else {
+            kept->push_back(region);
+        }
+    }
+}
+
+PyObject* resolve_region_selection_native(const std::vector<ParsedRegion>& normal_regions,
+                                          const std::vector<ParsedRegion>& tumor_regions,
+                                          const std::string& chromosome_selection,
+                                          const std::string& normal_label,
+                                          const std::string& tumor_label) {
+    std::set<std::string> normal_set;
+    std::set<std::string> tumor_set;
+    for (const ParsedRegion& region : normal_regions) {
+        normal_set.insert(region.chromosome);
+    }
+    for (const ParsedRegion& region : tumor_regions) {
+        tumor_set.insert(region.chromosome);
+    }
+
+    std::vector<ParsedRegion> resolved;
+    if (chromosome_selection == "canonical24") {
+        std::vector<std::string> missing;
+        std::vector<std::string> missing_normal;
+        std::vector<std::string> missing_tumor;
+        for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
+            std::string value(chromosome);
+            if (normal_set.find(value) == normal_set.end()) {
+                missing_normal.push_back(value);
+            }
+            if (tumor_set.find(value) == tumor_set.end()) {
+                missing_tumor.push_back(value);
+            }
+        }
+        if (!missing_normal.empty()) {
+            missing.push_back(normal_label + " missing: " + join_strings(missing_normal, ", "));
+        }
+        if (!missing_tumor.empty()) {
+            missing.push_back(tumor_label + " missing: " + join_strings(missing_tumor, ", "));
+        }
+        if (!missing.empty()) {
+            set_misc_error(
+                "ChromosomeSelectionError",
+                "chromosome-selection=canonical24 requires all canonical "
+                "chr-prefixed chromosomes in every input. " +
+                join_strings(missing, " | "));
+            return nullptr;
+        }
+        for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
+            resolved.push_back({chromosome, chromosome});
+        }
+        return build_region_list(resolved);
+    }
+
+    for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
+        std::string value(chromosome);
+        if (normal_set.find(value) != normal_set.end() &&
+            tumor_set.find(value) != tumor_set.end()) {
+            resolved.push_back({value, value});
+        }
+    }
+    if (resolved.empty()) {
+        set_misc_error(
+            "ChromosomeSelectionError",
+            "No canonical chr-prefixed chromosome intersection found across "
+            "inputs. normal=" + normal_label + " tumor=" + tumor_label);
+        return nullptr;
+    }
+    return build_region_list(resolved);
 }
 
 bool parse_region_tasks(PyObject* regions_obj,
@@ -2770,6 +3071,141 @@ static PyObject* module_tabix_list_chromosomes(PyObject* module, PyObject* args,
     return out;
 }
 
+static PyObject* module_filter_auto_regions(PyObject* module, PyObject* args, PyObject* kwargs) {
+    (void)module;
+    static char* kwlist[] = {
+        (char*)"region_names",
+        (char*)"ignore_nonchr_contigs",
+        nullptr,
+    };
+
+    PyObject* region_names_obj = nullptr;
+    int ignore_nonchr_contigs = 0;
+    if (!PyArg_ParseTupleAndKeywords(
+            args, kwargs, "O|p", kwlist, &region_names_obj, &ignore_nonchr_contigs)) {
+        return nullptr;
+    }
+
+    std::vector<std::string> region_names;
+    if (!parse_string_sequence(
+            region_names_obj,
+            "region_names must be a sequence of strings",
+            &region_names)) {
+        return nullptr;
+    }
+
+    std::vector<std::string> kept;
+    std::vector<std::string> ignored_noncanonical_chr;
+    std::vector<std::string> ignored_nonchr;
+    filter_auto_regions_native(
+        region_names,
+        ignore_nonchr_contigs != 0,
+        &kept,
+        &ignored_noncanonical_chr,
+        &ignored_nonchr);
+
+    PyObject* out = PyTuple_New(3);
+    if (out == nullptr) {
+        return nullptr;
+    }
+    PyObject* kept_list = build_string_list(kept);
+    PyObject* ignored_noncanonical_list = build_string_list(ignored_noncanonical_chr);
+    PyObject* ignored_nonchr_list = build_string_list(ignored_nonchr);
+    if (kept_list == nullptr || ignored_noncanonical_list == nullptr ||
+        ignored_nonchr_list == nullptr) {
+        Py_XDECREF(kept_list);
+        Py_XDECREF(ignored_noncanonical_list);
+        Py_XDECREF(ignored_nonchr_list);
+        Py_DECREF(out);
+        return nullptr;
+    }
+    PyTuple_SET_ITEM(out, 0, kept_list);
+    PyTuple_SET_ITEM(out, 1, ignored_noncanonical_list);
+    PyTuple_SET_ITEM(out, 2, ignored_nonchr_list);
+    return out;
+}
+
+static PyObject* module_parse_region_specs(PyObject* module, PyObject* args, PyObject* kwargs) {
+    (void)module;
+    static char* kwlist[] = {
+        (char*)"regions",
+        (char*)"source_label",
+        (char*)"require_chr_prefix",
+        nullptr,
+    };
+
+    PyObject* regions_obj = nullptr;
+    const char* source_label_c = nullptr;
+    int require_chr_prefix = 0;
+    if (!PyArg_ParseTupleAndKeywords(
+            args, kwargs, "Osp", kwlist,
+            &regions_obj, &source_label_c, &require_chr_prefix)) {
+        return nullptr;
+    }
+
+    std::vector<std::string> regions;
+    if (!parse_string_sequence(
+            regions_obj,
+            "regions must be a sequence of strings",
+            &regions)) {
+        return nullptr;
+    }
+
+    std::vector<ParsedRegion> parsed;
+    if (!parse_region_specs_native(
+            regions,
+            source_label_c,
+            require_chr_prefix != 0,
+            &parsed)) {
+        return nullptr;
+    }
+    return build_region_list(parsed);
+}
+
+static PyObject* module_resolve_region_selection(PyObject* module, PyObject* args, PyObject* kwargs) {
+    (void)module;
+    static char* kwlist[] = {
+        (char*)"normal_regions",
+        (char*)"tumor_regions",
+        (char*)"chromosome_selection",
+        (char*)"normal_label",
+        (char*)"tumor_label",
+        nullptr,
+    };
+
+    PyObject* normal_regions_obj = nullptr;
+    PyObject* tumor_regions_obj = nullptr;
+    const char* chromosome_selection_c = nullptr;
+    const char* normal_label_c = nullptr;
+    const char* tumor_label_c = nullptr;
+    if (!PyArg_ParseTupleAndKeywords(
+            args, kwargs, "OOsss", kwlist,
+            &normal_regions_obj, &tumor_regions_obj, &chromosome_selection_c,
+            &normal_label_c, &tumor_label_c)) {
+        return nullptr;
+    }
+
+    std::vector<ParsedRegion> normal_regions;
+    std::vector<ParsedRegion> tumor_regions;
+    if (!parse_region_pair_sequence(
+            normal_regions_obj,
+            "normal_regions must be a sequence of (query, chromosome) tuples",
+            &normal_regions) ||
+        !parse_region_pair_sequence(
+            tumor_regions_obj,
+            "tumor_regions must be a sequence of (query, chromosome) tuples",
+            &tumor_regions)) {
+        return nullptr;
+    }
+
+    return resolve_region_selection_native(
+        normal_regions,
+        tumor_regions,
+        chromosome_selection_c,
+        normal_label_c,
+        tumor_label_c);
+}
+
 static PyObject* module_write_binned_seqz(PyObject* module, PyObject* args, PyObject* kwargs) {
     (void)module;
     static char* kwlist[] = {
@@ -2906,6 +3342,24 @@ static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwar
 }
 
 static PyMethodDef module_methods[] = {
+    {
+        "resolve_region_selection",
+        (PyCFunction)module_resolve_region_selection,
+        METH_VARARGS | METH_KEYWORDS,
+        resolve_region_selection_doc,
+    },
+    {
+        "parse_region_specs",
+        (PyCFunction)module_parse_region_specs,
+        METH_VARARGS | METH_KEYWORDS,
+        parse_region_specs_doc,
+    },
+    {
+        "filter_auto_regions",
+        (PyCFunction)module_filter_auto_regions,
+        METH_VARARGS | METH_KEYWORDS,
+        filter_auto_regions_doc,
+    },
     {
         "tabix_list_chromosomes",
         (PyCFunction)module_tabix_list_chromosomes,
