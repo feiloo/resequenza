@@ -36,6 +36,21 @@ python setup.py test
 python setup.py install
 ```
 
+**Build Native `sequenza_core`**
+
+The primary preprocessing core is available as a pure C++ static library. Build it out-of-tree under `../ephemeral_build_testdata/`:
+
+```bash
+cmake --preset sequenza-core
+cmake --build --preset sequenza-core
+```
+
+This produces:
+
+```bash
+../ephemeral_build_testdata/sequenza_utils_redesign_core_build/libsequenza_core.a
+```
+
 
 Docs
 ----
