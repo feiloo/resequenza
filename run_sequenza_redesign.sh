@@ -24,6 +24,9 @@ Optional:
   --chromosome-selection MODE
                          Chromosome selection for auto-selected regions:
                          intersection|canonical24 (default: intersection)
+  --ignore-nonchr-contigs
+                         In auto chromosome selection, ignore and warn on
+                         contigs that do not follow chr... naming. Default off.
   --bin-width N          seqz binning window (default: 50)
   --sequenza-src DIR     Redesign sequenza R source (default: ./sequenza_redesign)
   --sequenza-utils-src DIR
@@ -63,6 +66,7 @@ detect_default_threads() {
 }
 threads="$(detect_default_threads)"
 chromosome_selection="intersection"
+ignore_nonchr_contigs=0
 bin_width=50
 normal_pileup=""
 tumor_pileup=""
@@ -91,6 +95,8 @@ while [[ $# -gt 0 ]]; do
       threads="$2"; shift 2 ;;
     --chromosome-selection)
       chromosome_selection="$2"; shift 2 ;;
+    --ignore-nonchr-contigs)
+      ignore_nonchr_contigs=1; shift ;;
     --bin-width)
       bin_width="$2"; shift 2 ;;
     --sequenza-src)
@@ -263,91 +269,53 @@ run_sequtils() {
 ensure_sequtils_c_extension() {
   local sequtils_root="$1"
   local label="$2"
+  local setup_py="${sequtils_root}/setup.py"
   local src_parsers="${sequtils_root}/sequenza/src/parsers.cpp"
   local src_pileup="${sequtils_root}/sequenza/src/pileup.cpp"
+  local src_seqz="${sequtils_root}/sequenza/src/seqz.cpp"
 
-  if [[ ! -f "$src_parsers" || ! -f "$src_pileup" ]]; then
-    echo "[WARN] ${label}: c_pileup sources not found; using Python parser fallback."
-    return 0
+  if [[ ! -f "$setup_py" || ! -f "$src_parsers" || ! -f "$src_pileup" || ! -f "$src_seqz" ]]; then
+    echo "Error: ${label}: native extension sources not found." >&2
+    return 1
   fi
 
   if PYTHONPATH="${sequtils_root}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY' >/dev/null 2>&1
 import importlib.util
-raise SystemExit(0 if importlib.util.find_spec("sequenza.c_pileup") else 1)
+required = ("sequenza.c_pileup", "sequenza.c_seqz")
+missing = [name for name in required if importlib.util.find_spec(name) is None]
+raise SystemExit(0 if not missing else 1)
 PY
   then
-    echo "[INFO] ${label}: c_pileup extension already available."
+    echo "[INFO] ${label}: native extensions already available."
     return 0
   fi
 
-  echo "[INFO] Building ${label} c_pileup extension in-place"
+  echo "[INFO] Building ${label} native extensions in-place"
   if ! python3 - "$sequtils_root" <<'PY'
-import os
 import pathlib
-import shlex
 import subprocess
 import sys
-import sysconfig
 
 root = pathlib.Path(sys.argv[1]).resolve()
-src_parsers = root / "sequenza" / "src" / "parsers.cpp"
-src_pileup = root / "sequenza" / "src" / "pileup.cpp"
-ext_suffix = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
-out_file = root / "sequenza" / ("c_pileup" + ext_suffix)
-
-cc = os.environ.get("CXX")
-if not cc:
-  cc_cfg = (sysconfig.get_config_var("CXX") or "c++").strip()
-  cc = shlex.split(cc_cfg)[0]
-
-ldshared = sysconfig.get_config_var("LDCXXSHARED")
-if not ldshared:
-  ldshared = sysconfig.get_config_var("LDSHARED")
-if ldshared:
-  cmd = shlex.split(ldshared)
-else:
-  cmd = [cc, "-shared"]
-
-include = sysconfig.get_paths().get("include")
-platinclude = sysconfig.get_paths().get("platinclude")
-if include:
-  cmd.append(f"-I{include}")
-if platinclude and platinclude != include:
-  cmd.append(f"-I{platinclude}")
-
-cflags = (sysconfig.get_config_var("CXXFLAGS") or "").strip()
-if not cflags:
-  cflags = (sysconfig.get_config_var("CFLAGS") or "").strip()
-if cflags:
-  cmd.extend(shlex.split(cflags))
-if "-fPIC" not in cmd:
-  cmd.append("-fPIC")
-
-cmd.extend([str(src_parsers), str(src_pileup), "-o", str(out_file)])
-
-libs = " ".join(
-  (sysconfig.get_config_var(k) or "").strip()
-  for k in ("LDFLAGS", "LIBS", "SYSLIBS")
-).strip()
-if libs:
-  cmd.extend(shlex.split(libs))
-
-subprocess.check_call(cmd)
-print(out_file)
+cmd = [sys.executable, "setup.py", "build_ext", "--inplace"]
+subprocess.check_call(cmd, cwd=str(root))
 PY
   then
-    echo "[WARN] ${label}: failed to build c_pileup; using Python parser fallback."
-    return 0
+    echo "Error: ${label}: failed to build native extensions." >&2
+    return 1
   fi
 
   if PYTHONPATH="${sequtils_root}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY' >/dev/null 2>&1
 import importlib.util
-raise SystemExit(0 if importlib.util.find_spec("sequenza.c_pileup") else 1)
+required = ("sequenza.c_pileup", "sequenza.c_seqz")
+missing = [name for name in required if importlib.util.find_spec(name) is None]
+raise SystemExit(0 if not missing else 1)
 PY
   then
-    echo "[INFO] ${label}: c_pileup extension build complete."
+    echo "[INFO] ${label}: native extension build complete."
   else
-    echo "[WARN] ${label}: c_pileup build did not pass import check; using Python parser fallback."
+    echo "Error: ${label}: native extensions did not pass import check." >&2
+    return 1
   fi
 }
 
@@ -459,6 +427,10 @@ check_cmd tabix
 # sequenza-utils preprocessing (merged-only redesign workflow)
 binned_seqz_prefix="$outdir/seqz/${sample_id}.small.seqz"
 r_seqz_input="$binned_seqz_prefix"
+sequtils_extra_args=()
+if [[ "$ignore_nonchr_contigs" -eq 1 ]]; then
+  sequtils_extra_args+=(--ignore-nonchr-contigs)
+fi
 
 if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
   echo "[INFO] Running sequenza-utils mpile2seqz_binning"
@@ -472,6 +444,7 @@ if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
     --reference "$reference" \
     --parallel "$threads" \
     --chromosome-selection "$chromosome_selection" \
+    "${sequtils_extra_args[@]}" \
     -w "$bin_width" \
     --gc-window "$bin_width" \
     -o "$binned_seqz_prefix" >"$merged_log" 2>&1
@@ -488,6 +461,7 @@ if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
       --reference "$reference" \
       --parallel 1 \
       --chromosome-selection "$chromosome_selection" \
+      "${sequtils_extra_args[@]}" \
       -w "$bin_width" \
       --gc-window "$bin_width" \
       -o "$binned_seqz_prefix" >>"$merged_log" 2>&1

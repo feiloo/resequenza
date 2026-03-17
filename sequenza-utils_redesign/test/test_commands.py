@@ -3,9 +3,14 @@ import sys
 import os
 import glob
 import io
+import time
+import tempfile
 import multiprocessing as mp
+from types import SimpleNamespace
 from contextlib import redirect_stderr
 import sequenza.main
+import sequenza.misc
+import sequenza.mpile2seqz_binning
 from test import ensure_test_data_cache, file_required_for_tests
 
 
@@ -25,6 +30,19 @@ class TestCommands(unittest.TestCase):
             return False
         except PermissionError as exc:
             return getattr(exc, 'errno', None) == 13
+
+    @staticmethod
+    def _wait_for_part_file(path, timeout=2.0):
+        deadline = time.time() + timeout
+        last_header = ''
+        while time.time() < deadline:
+            if os.path.isfile(path):
+                with open(path, 'rt') as fh:
+                    last_header = fh.readline().strip()
+                if last_header:
+                    return last_header
+            time.sleep(0.05)
+        return last_header
 
     def setUp(self):
         ensure_test_data_cache()
@@ -66,8 +84,9 @@ class TestCommands(unittest.TestCase):
                     '-w', '200', '--parallel', '1', '-C', '12',
                     '-o', self.seqz_pipe_bin200]
         sequenza.main.main()
-        self.assertEqual(os.path.isfile(
-            self._seqz_part(self.seqz_pipe_bin200, '12')), True)
+        header = self._wait_for_part_file(
+            self._seqz_part(self.seqz_pipe_bin200, '12'))
+        self.assertTrue(header.startswith('chromosome\tposition'))
 
     def test_pileup_seqz_region(self):
         # Primary redesign workflow: combined in-memory conversion + binning.
@@ -75,8 +94,9 @@ class TestCommands(unittest.TestCase):
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
                     '-w', '50', '--parallel', '1', '-C', '12', '-o', self.seqz_pipe_bin_part12]
         sequenza.main.main()
-        self.assertEqual(os.path.isfile(
-            self._seqz_part(self.seqz_pipe_bin_part12, '12')), True)
+        header = self._wait_for_part_file(
+            self._seqz_part(self.seqz_pipe_bin_part12, '12'))
+        self.assertTrue(header.startswith('chromosome\tposition'))
 
     def test_seqz_binning(self):
         # Use the combined command instead of two-step preprocessing.
@@ -85,8 +105,9 @@ class TestCommands(unittest.TestCase):
                     '-w', '50', '--parallel', '1', '-C', '12',
                     '-o', self.seqz_pipe_bin50]
         sequenza.main.main()
-        self.assertEqual(os.path.isfile(
-            self._seqz_part(self.seqz_pipe_bin50, '12')), True)
+        header = self._wait_for_part_file(
+            self._seqz_part(self.seqz_pipe_bin50, '12'))
+        self.assertTrue(header.startswith('chromosome\tposition'))
 
     def test_mpile2seqz_binning_auto_requires_chr_prefix(self):
         # Test fixtures use numeric chromosome names (7/12/17). Automatic
@@ -98,6 +119,53 @@ class TestCommands(unittest.TestCase):
             rc = sequenza.main.main()
         self.assertEqual(rc, 20)
 
+    def test_filter_auto_regions_ignores_noncanonical_chr_contigs_with_warning(self):
+        with redirect_stderr(io.StringIO()) as stderr:
+            kept = sequenza.mpile2seqz_binning.filter_auto_regions(
+                ['chr1', 'chrM', 'chr2', 'chrMT', 'chrX',
+                 'chrUn_KI270442v1', 'chrEBV'],
+                'test.pileup.gz',
+                log=None,
+            )
+        self.assertEqual(kept, ['chr1', 'chr2', 'chrX'])
+        self.assertIn(
+            'Ignoring noncanonical chr-prefixed contigs',
+            stderr.getvalue(),
+        )
+        self.assertIn('chrEBV', stderr.getvalue())
+        self.assertIn('chrM', stderr.getvalue())
+        self.assertIn('chrMT', stderr.getvalue())
+        self.assertIn('chrUn_KI270442v1', stderr.getvalue())
+
+    def test_filter_auto_regions_optionally_ignores_nonchr_contigs_with_warning(self):
+        with redirect_stderr(io.StringIO()) as stderr:
+            kept = sequenza.mpile2seqz_binning.filter_auto_regions(
+                ['chr1', 'CMV', 'chr2', 'HPV16', 'chrX'],
+                'test.pileup.gz',
+                log=None,
+                ignore_nonchr_contigs=True,
+            )
+        self.assertEqual(kept, ['chr1', 'chr2', 'chrX'])
+        self.assertIn('Ignoring non-chr contigs', stderr.getvalue())
+        self.assertIn('CMV', stderr.getvalue())
+        self.assertIn('HPV16', stderr.getvalue())
+
+    def test_tabix_list_chromosomes_missing_binary_raises_dependency_error(self):
+        with self.assertRaises(sequenza.misc.DependencyError):
+            sequenza.mpile2seqz_binning.tabix_list_chromosomes(
+                '__definitely_missing_tabix_binary__',
+                self.mpn,
+            )
+
+    def test_prepare_parallel_prerequisites_missing_binary_raises_dependency_error(self):
+        args = SimpleNamespace(
+            tabix='__definitely_missing_tabix_binary__',
+            normal=self.mpn,
+            tumor=self.mpt,
+        )
+        with self.assertRaises(sequenza.misc.DependencyError):
+            sequenza.mpile2seqz_binning.prepare_parallel_prerequisites(args)
+
     def test_mpile2seqz_binning(self):
         sys.argv = ['main',
                     '--reference', self.ref_fasta, '-t', self.mpt, '-n', self.mpn,
@@ -106,10 +174,31 @@ class TestCommands(unittest.TestCase):
         sequenza.main.main()
 
         part_file = self._seqz_part(self.seqz_pipe_bin200, '12')
-        self.assertEqual(os.path.isfile(part_file), True)
-        with open(part_file, 'rt') as fh:
-            header = fh.readline().strip()
+        header = self._wait_for_part_file(part_file)
         self.assertTrue(header.startswith('chromosome\tposition'))
+
+    def test_cleanup_partition_outputs(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            prefix = os.path.join(tmpdir, 'sample.small.seqz')
+            matching = [
+                prefix + '_chr1',
+                prefix + '_chr2',
+            ]
+            nonmatching = [
+                prefix,
+                prefix + '.log',
+                os.path.join(tmpdir, 'other.small.seqz_chr1'),
+            ]
+            for path in matching + nonmatching:
+                with open(path, 'wt') as fh:
+                    fh.write('x\n')
+
+            sequenza.mpile2seqz_binning.cleanup_partition_outputs(prefix)
+
+            for path in matching:
+                self.assertFalse(os.path.exists(path))
+            for path in nonmatching:
+                self.assertTrue(os.path.exists(path))
 
     def test_mpile2seqz_binning_parallel(self):
         # Serial and parallel merged-mode outputs must be identical.
@@ -134,8 +223,12 @@ class TestCommands(unittest.TestCase):
         for region in regions:
             left_part = self._seqz_part(self.seqz_pipe_bin200, region)
             right_part = self._seqz_part(self.seqz_pipe_bin200_parallel, region)
-            self.assertEqual(os.path.isfile(left_part), True)
-            self.assertEqual(os.path.isfile(right_part), True)
+            self.assertTrue(
+                self._wait_for_part_file(left_part).startswith(
+                    'chromosome\tposition'))
+            self.assertTrue(
+                self._wait_for_part_file(right_part).startswith(
+                    'chromosome\tposition'))
             with open(left_part, 'rt') as left, open(right_part, 'rt') as right:
                 self.assertEqual(left.read(), right.read())
 

@@ -52,6 +52,8 @@ Behavior:
   - Runs old pipeline from BAM inputs.
   - Generates indexed normal/tumor pileups from BAMs.
   - Runs redesign pipeline from those pileups.
+  - Enables redesign auto-filtering of non-chr contigs to skip viral/extra
+    contigs in these WES test inputs.
   - Compares key text outputs:
       *_segments.txt
       *_mutations.txt
@@ -1058,6 +1060,7 @@ run_redesign_if_needed() {
       --normal-pileup "$normal_pileup" \
       --tumor-pileup "$tumor_pileup" \
       --reference "$reference_fasta" \
+      --ignore-nonchr-contigs \
       --sequenza-src "$new_sequenza_src" \
       --sequenza-utils-src "$new_sequenza_utils_src" \
       --sample-id "$sample_id" \

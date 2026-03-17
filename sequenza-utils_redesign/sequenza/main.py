@@ -106,6 +106,11 @@ def add_mpile2seqz_binning_args(parser):
               'intersection across inputs; "canonical24": use fixed '
               'chr1..chr22,chrX,chrY and require all to exist in inputs.'))
     parser_subset.add_argument(
+        '--ignore-nonchr-contigs', dest='ignore_nonchr_contigs',
+        action='store_true',
+        help=('When auto-selecting chromosomes, ignore and warn on contigs '
+              'that do not follow the chr... naming scheme. Default off.'))
+    parser_subset.add_argument(
         "-T", '--tabix', dest='tabix', type=str, default="tabix",
         help='Path of the tabix binary. Default "tabix"')
 
