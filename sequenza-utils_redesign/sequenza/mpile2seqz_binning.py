@@ -30,6 +30,7 @@ from sequenza.c_seqz import (
     build_gc_windows_for_regions as _build_gc_windows_for_regions_cpp,
     cleanup_partition_outputs as _cleanup_partition_outputs_cpp,
     raw_seqz_lines as _raw_seqz_lines_cpp,
+    write_binned_seqz as _write_binned_seqz_cpp,
 )
 from sequenza.seqz import binned_seqz, do_seqz, seqz_header
 
@@ -352,7 +353,7 @@ def resolve_regions_for_parallel(args, log=None):
             for chromosome in regions]
 
 
-def write_binned_seqz(args, regions, log=None):
+def write_binned_seqz_python(args, regions, log=None):
     tasks = build_region_tasks(args, regions)
     worker_count = max(1, min(args.nproc, len(tasks)))
     if worker_count < 2:
@@ -369,6 +370,26 @@ def write_binned_seqz(args, regions, log=None):
                    for task in tasks]
         for future in as_completed(futures):
             future.result()
+
+
+def write_binned_seqz(args, regions, log=None):
+    del log
+    _write_binned_seqz_cpp(
+        normal=args.normal,
+        tumor=args.tumor,
+        tabix=resolved_tabix_path(args.tabix),
+        out_prefix=args.out,
+        regions=regions,
+        gc_windows=args.gc_windows,
+        nproc=args.nproc,
+        depth_sum=args.n,
+        qlimit=parse_qlimit(args.qlimit, args.qformat),
+        hom_t=args.hom,
+        het_t=args.het,
+        het_f=args.het_f,
+        window=args.window,
+        gc_window=args.gc_window,
+    )
 
 
 def output_part_path(prefix, chromosome_label):
