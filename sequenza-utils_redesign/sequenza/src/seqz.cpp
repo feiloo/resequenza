@@ -34,6 +34,7 @@ static char cleanup_partition_outputs_doc[] = "Remove per-chromosome partition f
 static char write_binned_seqz_doc[] = "Write per-chromosome binned seqz files using native worker threads";
 static char tabix_index_pileup_doc[] = "Index a bgzip-compressed pileup with tabix";
 static char tabix_list_chromosomes_doc[] = "List chromosome names from a tabix-indexed pileup";
+static char prepare_parallel_prerequisites_doc[] = "Index prerequisite pileup inputs in parallel";
 static char filter_auto_regions_doc[] = "Filter auto-discovered region names and return kept/ignored buckets";
 static char parse_region_specs_doc[] = "Parse and normalize whole-chromosome region labels";
 static char resolve_region_selection_doc[] = "Resolve canonical chromosome selection from parsed normal/tumor regions";
@@ -1190,6 +1191,18 @@ PyObject* build_string_list(const std::vector<std::string>& items) {
     return out;
 }
 
+std::vector<std::string> unique_strings_preserve_order(const std::vector<std::string>& items) {
+    std::set<std::string> seen;
+    std::vector<std::string> unique;
+    unique.reserve(items.size());
+    for (const std::string& item : items) {
+        if (!item.empty() && seen.insert(item).second) {
+            unique.push_back(item);
+        }
+    }
+    return unique;
+}
+
 bool parse_region_specs_native(const std::vector<std::string>& regions,
                                const std::string& source_label,
                                bool require_chr_prefix,
@@ -1696,31 +1709,23 @@ bool round_decimal_text(const std::string& decimal_text,
 }
 
 bool rounded_to_string_native(double value, int digits, std::string* out) {
-    char buffer[128];
-    if (std::snprintf(buffer, sizeof(buffer), "%.17f", value) < 0 ||
-        !round_decimal_text(buffer, digits, out)) {
-        return false;
-    }
-    if (digits == 0) {
-        *out += ".0";
-        return true;
-    }
-    while (!out->empty() && out->back() == '0') {
-        out->pop_back();
-    }
-    if (!out->empty() && out->back() == '.') {
-        out->push_back('0');
-    }
-    return true;
+    // Keep worker-path formatting identical to the Python reference path.
+    PyGILState_STATE gil = PyGILState_Ensure();
+    bool ok = rounded_to_string(value, digits, out);
+    PyGILState_Release(gil);
+    return ok;
 }
 
 bool format_fixed_3_native(double value, std::string* out) {
-    char buffer[128];
-    if (std::snprintf(buffer, sizeof(buffer), "%.17f", value) < 0 ||
-        !round_decimal_text(buffer, 3, out)) {
-        return false;
+    PyGILState_STATE gil = PyGILState_Ensure();
+    PyObject* formatted = format_fixed_3(value);
+    bool ok = false;
+    if (formatted != nullptr) {
+        ok = pyobject_to_string(formatted, out);
+        Py_DECREF(formatted);
     }
-    return true;
+    PyGILState_Release(gil);
+    return ok;
 }
 
 bool base_plus_rounded_native(char base, double value, std::string* out) {
@@ -3071,6 +3076,96 @@ static PyObject* module_tabix_list_chromosomes(PyObject* module, PyObject* args,
     return out;
 }
 
+static PyObject* module_prepare_parallel_prerequisites(PyObject* module, PyObject* args, PyObject* kwargs) {
+    (void)module;
+    static char* kwlist[] = {
+        (char*)"tabix",
+        (char*)"files",
+        (char*)"nproc",
+        nullptr,
+    };
+
+    const char* tabix_c = nullptr;
+    PyObject* files_obj = nullptr;
+    int nproc = 0;
+    if (!PyArg_ParseTupleAndKeywords(
+            args, kwargs, "sO|i", kwlist, &tabix_c, &files_obj, &nproc)) {
+        return nullptr;
+    }
+
+    std::vector<std::string> files;
+    if (!parse_string_sequence(
+            files_obj,
+            "files must be a sequence of strings",
+            &files)) {
+        return nullptr;
+    }
+    files = unique_strings_preserve_order(files);
+    if (files.empty()) {
+        Py_RETURN_NONE;
+    }
+
+    int worker_count = nproc > 0 ? nproc : static_cast<int>(files.size());
+    worker_count = std::max(1, std::min(worker_count, static_cast<int>(files.size())));
+
+    std::atomic<size_t> next_idx(0);
+    std::atomic<bool> failed(false);
+    std::mutex error_mutex;
+    NativeError first_error;
+
+    auto worker = [&]() {
+        while (true) {
+            if (failed.load()) {
+                return;
+            }
+            size_t file_idx = next_idx.fetch_add(1);
+            if (file_idx >= files.size()) {
+                return;
+            }
+            CommandResult result;
+            NativeError error;
+            if (!run_tabix_command_native(
+                    tabix_c,
+                    {"-f", "-s", "1", "-b", "2", "-e", "2"},
+                    files[file_idx],
+                    "index",
+                    false,
+                    &result,
+                    &error)) {
+                std::lock_guard<std::mutex> lock(error_mutex);
+                if (!failed.exchange(true)) {
+                    first_error = error;
+                }
+                return;
+            }
+        }
+    };
+
+    PyThreadState* save = PyEval_SaveThread();
+    std::vector<std::thread> threads;
+    threads.reserve(static_cast<size_t>(worker_count));
+    for (int i = 0; i < worker_count; ++i) {
+        threads.emplace_back(worker);
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+    PyEval_RestoreThread(save);
+
+    if (failed.load()) {
+        if (first_error.type_name == "DependencyError") {
+            set_misc_error("DependencyError", first_error.message);
+        } else if (first_error.type_name == "TabixError") {
+            set_misc_error("TabixError", first_error.message);
+        } else {
+            PyErr_SetString(PyExc_OSError, first_error.message.c_str());
+        }
+        return nullptr;
+    }
+
+    Py_RETURN_NONE;
+}
+
 static PyObject* module_filter_auto_regions(PyObject* module, PyObject* args, PyObject* kwargs) {
     (void)module;
     static char* kwlist[] = {
@@ -3342,6 +3437,12 @@ static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwar
 }
 
 static PyMethodDef module_methods[] = {
+    {
+        "prepare_parallel_prerequisites",
+        (PyCFunction)module_prepare_parallel_prerequisites,
+        METH_VARARGS | METH_KEYWORDS,
+        prepare_parallel_prerequisites_doc,
+    },
     {
         "resolve_region_selection",
         (PyCFunction)module_resolve_region_selection,

@@ -1,6 +1,5 @@
 from contextlib import ExitStack
 from concurrent.futures import (
-    ThreadPoolExecutor,
     ProcessPoolExecutor,
     as_completed,
 )
@@ -27,6 +26,7 @@ from sequenza.c_seqz import (
     cleanup_partition_outputs as _cleanup_partition_outputs_cpp,
     filter_auto_regions as _filter_auto_regions_cpp,
     parse_region_specs as _parse_region_specs_cpp,
+    prepare_parallel_prerequisites as _prepare_parallel_prerequisites_cpp,
     raw_seqz_lines as _raw_seqz_lines_cpp,
     resolve_region_selection as _resolve_region_selection_cpp,
     tabix_index_pileup as _tabix_index_pileup_cpp,
@@ -440,13 +440,11 @@ def prepare_parallel_prerequisites(args):
     for file_name in [args.normal, args.tumor]:
         if file_name and file_name not in files:
             files.append(file_name)
-
-    workers = max(1, len(files))
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(tabix_index_pileup, args.tabix, file_name)
-                   for file_name in files]
-        for future in futures:
-            future.result()
+    _prepare_parallel_prerequisites_cpp(
+        tabix=args.tabix,
+        files=files,
+        nproc=len(files),
+    )
 
 
 def build_gc_windows_for_regions_python(reference, window, regions):

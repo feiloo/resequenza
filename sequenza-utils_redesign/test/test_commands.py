@@ -6,6 +6,7 @@ import io
 import time
 import tempfile
 import multiprocessing as mp
+from types import SimpleNamespace
 from contextlib import redirect_stderr
 import sequenza.main
 import sequenza.misc
@@ -155,6 +156,15 @@ class TestCommands(unittest.TestCase):
                 '__definitely_missing_tabix_binary__',
                 self.mpn,
             )
+
+    def test_prepare_parallel_prerequisites_missing_binary_raises_dependency_error(self):
+        args = SimpleNamespace(
+            tabix='__definitely_missing_tabix_binary__',
+            normal=self.mpn,
+            tumor=self.mpt,
+        )
+        with self.assertRaises(sequenza.misc.DependencyError):
+            sequenza.mpile2seqz_binning.prepare_parallel_prerequisites(args)
 
     def test_mpile2seqz_binning(self):
         sys.argv = ['main',
