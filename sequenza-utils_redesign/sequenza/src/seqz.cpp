@@ -31,6 +31,8 @@ static char raw_seqz_lines_doc[] = "Convert normal/tumor pileup iterators plus G
 static char build_gc_windows_doc[] = "Build GC windows for selected regions directly from a FASTA file";
 static char cleanup_partition_outputs_doc[] = "Remove per-chromosome partition files for an output prefix";
 static char write_binned_seqz_doc[] = "Write per-chromosome binned seqz files using native worker threads";
+static char tabix_index_pileup_doc[] = "Index a bgzip-compressed pileup with tabix";
+static char tabix_list_chromosomes_doc[] = "List chromosome names from a tabix-indexed pileup";
 
 namespace {
 
@@ -129,6 +131,7 @@ struct NativeError {
 std::string join_strings(const std::vector<std::string>& items,
                          const std::string& sep);
 bool round_half_even_to_long(double value, int digits, long* out);
+std::string read_fd_all(int fd);
 PyObject* format_window_output(
     const BinnedWindowState& state,
     const std::vector<std::string>& buffered_variant_lines);
@@ -634,6 +637,142 @@ struct TabixReader {
     int stderr_fd = -1;
 };
 
+struct CommandResult {
+    int exit_status = 0;
+    std::string stdout_text;
+    std::string stderr_text;
+};
+
+bool run_command_capture(const std::vector<std::string>& argv,
+                         bool capture_stdout,
+                         CommandResult* result,
+                         NativeError* error) {
+    int stdout_pipe[2] = {-1, -1};
+    int stderr_pipe[2] = {-1, -1};
+    if (capture_stdout && pipe(stdout_pipe) != 0) {
+        error->type_name = "OSError";
+        error->message = "failed to create stdout pipe: " + std::string(std::strerror(errno));
+        return false;
+    }
+    if (pipe(stderr_pipe) != 0) {
+        if (stdout_pipe[0] >= 0) {
+            close(stdout_pipe[0]);
+            close(stdout_pipe[1]);
+        }
+        error->type_name = "OSError";
+        error->message = "failed to create stderr pipe: " + std::string(std::strerror(errno));
+        return false;
+    }
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        if (stdout_pipe[0] >= 0) {
+            close(stdout_pipe[0]);
+            close(stdout_pipe[1]);
+        }
+        close(stderr_pipe[0]);
+        close(stderr_pipe[1]);
+        error->type_name = "OSError";
+        error->message = "failed to fork process: " + std::string(std::strerror(errno));
+        return false;
+    }
+
+    if (pid == 0) {
+        if (capture_stdout) {
+            dup2(stdout_pipe[1], STDOUT_FILENO);
+            close(stdout_pipe[0]);
+            close(stdout_pipe[1]);
+        } else {
+            int devnull = open("/dev/null", O_WRONLY);
+            if (devnull >= 0) {
+                dup2(devnull, STDOUT_FILENO);
+                close(devnull);
+            }
+        }
+        dup2(stderr_pipe[1], STDERR_FILENO);
+        close(stderr_pipe[0]);
+        close(stderr_pipe[1]);
+
+        std::vector<char*> argv_ptrs;
+        argv_ptrs.reserve(argv.size() + 1);
+        for (const std::string& arg : argv) {
+            argv_ptrs.push_back(const_cast<char*>(arg.c_str()));
+        }
+        argv_ptrs.push_back(nullptr);
+        execvp(argv_ptrs[0], argv_ptrs.data());
+        dprintf(STDERR_FILENO, "failed to exec %s: %s\n",
+                argv[0].c_str(), std::strerror(errno));
+        _exit(127);
+    }
+
+    if (capture_stdout) {
+        close(stdout_pipe[1]);
+    }
+    close(stderr_pipe[1]);
+
+    result->stdout_text.clear();
+    result->stderr_text.clear();
+    if (capture_stdout) {
+        result->stdout_text = read_fd_all(stdout_pipe[0]);
+        close(stdout_pipe[0]);
+    }
+    result->stderr_text = read_fd_all(stderr_pipe[0]);
+    close(stderr_pipe[0]);
+
+    int status = 0;
+    if (waitpid(pid, &status, 0) < 0) {
+        error->type_name = "OSError";
+        error->message = "failed waiting for child process: " + std::string(std::strerror(errno));
+        return false;
+    }
+    result->exit_status = status;
+    return true;
+}
+
+bool is_missing_dependency_status(int status, const std::string& stderr_text) {
+    return WIFEXITED(status) &&
+           WEXITSTATUS(status) == 127 &&
+           stderr_text.find("failed to exec") != std::string::npos;
+}
+
+bool run_tabix_command_native(const std::string& tabix_bin,
+                              const std::vector<std::string>& tabix_args,
+                              const std::string& file_name,
+                              const std::string& operation,
+                              bool capture_stdout,
+                              CommandResult* result,
+                              NativeError* error) {
+    std::vector<std::string> argv;
+    argv.reserve(tabix_args.size() + 2);
+    argv.push_back(tabix_bin);
+    for (const std::string& arg : tabix_args) {
+        argv.push_back(arg);
+    }
+    argv.push_back(file_name);
+
+    if (!run_command_capture(argv, capture_stdout, result, error)) {
+        return false;
+    }
+    if (!WIFEXITED(result->exit_status) || WEXITSTATUS(result->exit_status) != 0) {
+        std::string stderr = result->stderr_text;
+        if (!stderr.empty() && stderr.back() == '\n') {
+            stderr.pop_back();
+        }
+        if (stderr.empty()) {
+            stderr = "unknown error";
+        }
+        if (is_missing_dependency_status(result->exit_status, result->stderr_text)) {
+            error->type_name = "DependencyError";
+            error->message = "Please install tabix or provide tabix path in the appropriate argument";
+        } else {
+            error->type_name = "TabixError";
+            error->message = "tabix " + operation + " failed for " + file_name + ": " + stderr;
+        }
+        return false;
+    }
+    return true;
+}
+
 bool open_tabix_reader(const std::string& tabix_bin,
                        const std::string& pileup_path,
                        const std::string& region,
@@ -665,11 +804,13 @@ bool open_tabix_reader(const std::string& tabix_bin,
         close(stdout_pipe[1]);
         close(stderr_pipe[0]);
         close(stderr_pipe[1]);
-        execl(tabix_bin.c_str(),
+        execlp(tabix_bin.c_str(),
               tabix_bin.c_str(),
               pileup_path.c_str(),
               region.c_str(),
               static_cast<char*>(nullptr));
+        dprintf(STDERR_FILENO, "failed to exec %s: %s\n",
+                tabix_bin.c_str(), std::strerror(errno));
         _exit(127);
     }
 
@@ -741,8 +882,13 @@ bool close_tabix_reader(TabixReader* reader,
         if (stderr_text.empty()) {
             stderr_text = "unknown error";
         }
-        error->type_name = "TabixError";
-        error->message = "tabix read failed for " + file_name + ": " + stderr_text;
+        if (is_missing_dependency_status(status, stderr_text)) {
+            error->type_name = "DependencyError";
+            error->message = "Please install tabix or provide tabix path in the appropriate argument";
+        } else {
+            error->type_name = "TabixError";
+            error->message = "tabix read failed for " + file_name + ": " + stderr_text;
+        }
         return false;
     }
     return true;
@@ -2530,6 +2676,100 @@ static PyObject* module_cleanup_partition_outputs(PyObject* module, PyObject* ar
     Py_RETURN_NONE;
 }
 
+static PyObject* module_tabix_index_pileup(PyObject* module, PyObject* args, PyObject* kwargs) {
+    (void)module;
+    static char* kwlist[] = {
+        (char*)"tabix",
+        (char*)"file_name",
+        nullptr,
+    };
+
+    const char* tabix_c = nullptr;
+    const char* file_name_c = nullptr;
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss", kwlist, &tabix_c, &file_name_c)) {
+        return nullptr;
+    }
+
+    NativeError error;
+    CommandResult result;
+    if (!run_tabix_command_native(
+            tabix_c,
+            {"-f", "-s", "1", "-b", "2", "-e", "2"},
+            file_name_c,
+            "index",
+            false,
+            &result,
+            &error)) {
+        if (error.type_name == "DependencyError") {
+            set_misc_error("DependencyError", error.message);
+        } else if (error.type_name == "TabixError") {
+            set_misc_error("TabixError", error.message);
+        } else {
+            PyErr_SetString(PyExc_OSError, error.message.c_str());
+        }
+        return nullptr;
+    }
+
+    Py_RETURN_NONE;
+}
+
+static PyObject* module_tabix_list_chromosomes(PyObject* module, PyObject* args, PyObject* kwargs) {
+    (void)module;
+    static char* kwlist[] = {
+        (char*)"tabix",
+        (char*)"file_name",
+        nullptr,
+    };
+
+    const char* tabix_c = nullptr;
+    const char* file_name_c = nullptr;
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss", kwlist, &tabix_c, &file_name_c)) {
+        return nullptr;
+    }
+
+    NativeError error;
+    CommandResult result;
+    if (!run_tabix_command_native(
+            tabix_c,
+            {"-l"},
+            file_name_c,
+            "list",
+            true,
+            &result,
+            &error)) {
+        if (error.type_name == "DependencyError") {
+            set_misc_error("DependencyError", error.message);
+        } else if (error.type_name == "TabixError") {
+            set_misc_error("TabixError", error.message);
+        } else {
+            PyErr_SetString(PyExc_OSError, error.message.c_str());
+        }
+        return nullptr;
+    }
+
+    PyObject* out = PyList_New(0);
+    if (out == nullptr) {
+        return nullptr;
+    }
+    std::istringstream stream(result.stdout_text);
+    std::string line;
+    while (std::getline(stream, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.empty()) {
+            continue;
+        }
+        if (!append_owned(
+                out,
+                PyUnicode_FromStringAndSize(line.c_str(), static_cast<Py_ssize_t>(line.size())))) {
+            Py_DECREF(out);
+            return nullptr;
+        }
+    }
+    return out;
+}
+
 static PyObject* module_write_binned_seqz(PyObject* module, PyObject* args, PyObject* kwargs) {
     (void)module;
     static char* kwlist[] = {
@@ -2623,6 +2863,8 @@ static PyObject* module_write_binned_seqz(PyObject* module, PyObject* args, PyOb
         if (first_error.type_name == "RegionSpecificationError" ||
             first_error.type_name == "GCWindowError") {
             set_misc_error(first_error.type_name.c_str(), first_error.message);
+        } else if (first_error.type_name == "DependencyError") {
+            set_misc_error("DependencyError", first_error.message);
         } else if (first_error.type_name == "TabixError") {
             set_misc_error("TabixError", first_error.message);
         } else if (first_error.type_name == "OSError") {
@@ -2664,6 +2906,18 @@ static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwar
 }
 
 static PyMethodDef module_methods[] = {
+    {
+        "tabix_list_chromosomes",
+        (PyCFunction)module_tabix_list_chromosomes,
+        METH_VARARGS | METH_KEYWORDS,
+        tabix_list_chromosomes_doc,
+    },
+    {
+        "tabix_index_pileup",
+        (PyCFunction)module_tabix_index_pileup,
+        METH_VARARGS | METH_KEYWORDS,
+        tabix_index_pileup_doc,
+    },
     {
         "write_binned_seqz",
         (PyCFunction)module_write_binned_seqz,

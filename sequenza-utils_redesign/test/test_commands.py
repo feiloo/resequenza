@@ -8,6 +8,7 @@ import tempfile
 import multiprocessing as mp
 from contextlib import redirect_stderr
 import sequenza.main
+import sequenza.misc
 import sequenza.mpile2seqz_binning
 from test import ensure_test_data_cache, file_required_for_tests
 
@@ -147,6 +148,13 @@ class TestCommands(unittest.TestCase):
         self.assertIn('Ignoring non-chr contigs', stderr.getvalue())
         self.assertIn('CMV', stderr.getvalue())
         self.assertIn('HPV16', stderr.getvalue())
+
+    def test_tabix_list_chromosomes_missing_binary_raises_dependency_error(self):
+        with self.assertRaises(sequenza.misc.DependencyError):
+            sequenza.mpile2seqz_binning.tabix_list_chromosomes(
+                '__definitely_missing_tabix_binary__',
+                self.mpn,
+            )
 
     def test_mpile2seqz_binning(self):
         sys.argv = ['main',

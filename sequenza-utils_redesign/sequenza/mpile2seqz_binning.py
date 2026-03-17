@@ -9,19 +9,15 @@ from array import array
 from types import SimpleNamespace
 from itertools import chain
 import os
-import shutil
-import subprocess
 import sys
 
 from sequenza.misc import (
     ChromosomeNamingError,
     ChromosomeSelectionError,
-    DependencyError,
     GCWindowError,
     OutputConfigurationError,
     QualityFormatError,
     RegionSpecificationError,
-    TabixError,
     countN,
     indexed_pileup,
     xopen,
@@ -30,6 +26,8 @@ from sequenza.c_seqz import (
     build_gc_windows_for_regions as _build_gc_windows_for_regions_cpp,
     cleanup_partition_outputs as _cleanup_partition_outputs_cpp,
     raw_seqz_lines as _raw_seqz_lines_cpp,
+    tabix_index_pileup as _tabix_index_pileup_cpp,
+    tabix_list_chromosomes as _tabix_list_chromosomes_cpp,
     write_binned_seqz as _write_binned_seqz_cpp,
 )
 from sequenza.seqz import binned_seqz, do_seqz, seqz_header
@@ -301,15 +299,14 @@ def resolve_regions_for_parallel(args, log=None):
         return parse_region_specs(
             list(args.chr), '--chromosome', require_chr_prefix=False)
 
-    tabix_bin = resolved_tabix_path(args.tabix)
     normal_region_names = filter_auto_regions(
-        tabix_list_chromosomes(tabix_bin, args.normal),
+        tabix_list_chromosomes(args.tabix, args.normal),
         args.normal,
         log=log,
         ignore_nonchr_contigs=args.ignore_nonchr_contigs,
     )
     tumor_region_names = filter_auto_regions(
-        tabix_list_chromosomes(tabix_bin, args.tumor),
+        tabix_list_chromosomes(args.tabix, args.tumor),
         args.tumor,
         log=log,
         ignore_nonchr_contigs=args.ignore_nonchr_contigs,
@@ -377,7 +374,7 @@ def write_binned_seqz(args, regions, log=None):
     _write_binned_seqz_cpp(
         normal=args.normal,
         tumor=args.tumor,
-        tabix=resolved_tabix_path(args.tabix),
+        tabix=args.tabix,
         out_prefix=args.out,
         regions=regions,
         gc_windows=args.gc_windows,
@@ -511,17 +508,7 @@ def gc_data_for_region(gc_windows, region):
     return (chromosome, gc_windows[chromosome][0], gc_windows[chromosome][1])
 
 
-def resolved_tabix_path(tabix_bin):
-    tabix_path = shutil.which(tabix_bin)
-    if tabix_path is None:
-        raise DependencyError(
-            'Please install tabix or provide tabix path in the '
-            'appropriate argument')
-    return tabix_path
-
-
 def prepare_parallel_prerequisites(args):
-    tabix_bin = resolved_tabix_path(args.tabix)
     files = []
     for file_name in [args.normal, args.tumor]:
         if file_name and file_name not in files:
@@ -529,7 +516,7 @@ def prepare_parallel_prerequisites(args):
 
     workers = max(1, len(files))
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(tabix_index_pileup, tabix_bin, file_name)
+        futures = [pool.submit(tabix_index_pileup, args.tabix, file_name)
                    for file_name in files]
         for future in futures:
             future.result()
@@ -573,33 +560,15 @@ def build_gc_windows_for_regions(reference, window, regions):
     )
 
 
-def run_tabix_command(tabix_bin, tabix_args, file_name, operation):
-    proc = subprocess.run(
-        [tabix_bin] + list(tabix_args) + [file_name],
-        check=False, capture_output=True, text=True)
-    if proc.returncode != 0:
-        stderr = proc.stderr.strip()
-        if stderr == '':
-            stderr = 'unknown error'
-        raise TabixError(
-            'tabix %s failed for %s: %s' % (operation, file_name, stderr))
-    return proc
-
-
 def tabix_index_pileup(tabix_bin, file_name):
-    run_tabix_command(
-        tabix_bin=tabix_bin,
-        tabix_args=['-f', '-s', '1', '-b', '2', '-e', '2'],
+    _tabix_index_pileup_cpp(
+        tabix=tabix_bin,
         file_name=file_name,
-        operation='index',
     )
 
 
 def tabix_list_chromosomes(tabix_bin, file_name):
-    proc = run_tabix_command(
-        tabix_bin=tabix_bin,
-        tabix_args=['-l'],
+    return list(_tabix_list_chromosomes_cpp(
+        tabix=tabix_bin,
         file_name=file_name,
-        operation='list',
-    )
-    return [x for x in proc.stdout.splitlines() if x.strip()]
+    ))
