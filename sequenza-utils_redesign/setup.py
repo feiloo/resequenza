@@ -61,6 +61,7 @@ setup(
                   language='c++'),
         Extension('sequenza.c_seqz',
                   sources=['sequenza/src/parsers.cpp',
+                           'sequenza/src/core.cpp',
                            'sequenza/src/seqz.cpp'],
                   language='c++',
                   libraries=['z']),

@@ -1,4 +1,6 @@
 #include "common.h"
+#include "core.hpp"
+#include "core_internal.hpp"
 #include "parsers.h"
 #include <zlib.h>
 
@@ -114,83 +116,6 @@ struct PileupRow {
     int depth = 0;
     std::string pileup;
     std::string quality;
-};
-
-struct GCData {
-    std::string chromosome;
-    std::vector<int> starts;
-    std::vector<int> values;
-};
-
-struct RegionTask {
-    std::string normal_path;
-    std::string tumor_path;
-    std::string tabix_bin;
-    std::string region_query;
-    std::string region_chromosome;
-    std::string out_path;
-    GCData gc_data;
-    int depth_sum = 20;
-    int qlimit = 53;
-    double hom_t = 0.85;
-    double het_t = 0.35;
-    double het_f = -0.1;
-    int window = 50;
-    int gc_window = 50;
-};
-
-struct NativeError {
-    std::string type_name;
-    std::string message;
-};
-
-enum class NativeLogLevel {
-    Info,
-    Warning,
-};
-
-struct NativeLogMessage {
-    NativeLogLevel level = NativeLogLevel::Info;
-    std::string message;
-};
-
-struct NativeLogger {
-    bool verbose = false;
-    std::vector<NativeLogMessage> messages;
-
-    void info(const std::string& message) {
-        if (verbose) {
-            messages.push_back({NativeLogLevel::Info, message});
-        }
-    }
-
-    void warning(const std::string& message) {
-        messages.push_back({NativeLogLevel::Warning, message});
-    }
-};
-
-struct ParsedRegion {
-    std::string query;
-    std::string chromosome;
-};
-
-struct RunMpile2SeqzConfig {
-    std::string normal_path;
-    std::string tumor_path;
-    std::string tabix_bin;
-    std::string out_prefix;
-    std::string reference_path;
-    std::vector<std::string> explicit_regions;
-    std::string chromosome_selection = "intersection";
-    bool ignore_nonchr_contigs = false;
-    int nproc = 1;
-    int depth_sum = 20;
-    int qlimit = 53;
-    double hom_t = 0.85;
-    double het_t = 0.35;
-    double het_f = -0.1;
-    int window = 50;
-    int gc_window = 50;
 };
 
 std::string join_strings(const std::vector<std::string>& items,
@@ -1050,16 +975,6 @@ bool set_misc_error(const char* class_name, const std::string& message) {
     PyErr_SetString(exc_type, message.c_str());
     Py_DECREF(exc_type);
     return false;
-}
-
-void emit_native_logs(const NativeLogger& logger) {
-    for (const NativeLogMessage& message : logger.messages) {
-        if (message.level == NativeLogLevel::Warning) {
-            std::fprintf(stderr, "WARNING: %s\n", message.message.c_str());
-        } else if (message.level == NativeLogLevel::Info) {
-            std::fprintf(stderr, "INFO: %s\n", message.message.c_str());
-        }
-    }
 }
 
 void raise_native_error(const NativeError& error) {
@@ -3253,6 +3168,12 @@ bool process_region_task(const RegionTask& task, NativeError* error) {
 
 }  // namespace
 
+bool run_mpile2seqz_binning_impl(const RunMpile2SeqzConfig& config,
+                                 NativeLogger* logger,
+                                 NativeError* error) {
+    return run_mpile2seqz_binning_checked(config, logger, error);
+}
+
 static PyObject* module_binned_seqz(PyObject* module, PyObject* args, PyObject* kwargs) {
     (void)module;
     static char* kwlist[] = {
@@ -4133,16 +4054,16 @@ static PyObject* module_run_mpile2seqz_binning(PyObject* module, PyObject* args,
     logger.verbose = verbose != 0;
     NativeError error;
     PyThreadState* save = PyEval_SaveThread();
-    bool ok = run_mpile2seqz_binning_checked(config, &logger, &error);
+    bool ok = run_mpile2seqz_binning_core(config, &logger, &error);
     PyEval_RestoreThread(save);
 
     if (!ok) {
-        emit_native_logs(logger);
+        emit_native_logs_to_stderr(logger);
         raise_native_error(error);
         return nullptr;
     }
 
-    emit_native_logs(logger);
+    emit_native_logs_to_stderr(logger);
 
     Py_RETURN_NONE;
 }
