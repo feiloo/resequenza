@@ -1,6 +1,5 @@
 #include "common.h"
-#include "core.hpp"
-#include "core_internal.hpp"
+#include "sequenza_core/core.hpp"
 #include "parsers.h"
 #include <zlib.h>
 
@@ -27,6 +26,13 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <vector>
+
+using sequenza_core::GCData;
+using sequenza_core::NativeError;
+using sequenza_core::NativeLogger;
+using sequenza_core::ParsedRegion;
+using sequenza_core::RegionTask;
+using sequenza_core::RunMpile2SeqzConfig;
 
 static char module_doc[] = "Native seqz compute kernel for sequenza-utils redesign";
 static char do_seqz_doc[] = "Compute one seqz row from parsed normal/tumor pileup records";
@@ -3168,12 +3174,6 @@ bool process_region_task(const RegionTask& task, NativeError* error) {
 
 }  // namespace
 
-bool run_mpile2seqz_binning_impl(const RunMpile2SeqzConfig& config,
-                                 NativeLogger* logger,
-                                 NativeError* error) {
-    return run_mpile2seqz_binning_checked(config, logger, error);
-}
-
 static PyObject* module_binned_seqz(PyObject* module, PyObject* args, PyObject* kwargs) {
     (void)module;
     static char* kwlist[] = {
@@ -4054,16 +4054,16 @@ static PyObject* module_run_mpile2seqz_binning(PyObject* module, PyObject* args,
     logger.verbose = verbose != 0;
     NativeError error;
     PyThreadState* save = PyEval_SaveThread();
-    bool ok = run_mpile2seqz_binning_core(config, &logger, &error);
+    bool ok = sequenza_core::run_mpile2seqz_binning(config, &logger, &error);
     PyEval_RestoreThread(save);
 
     if (!ok) {
-        emit_native_logs_to_stderr(logger);
+        sequenza_core::emit_logs_to_stderr(logger);
         raise_native_error(error);
         return nullptr;
     }
 
-    emit_native_logs_to_stderr(logger);
+    sequenza_core::emit_logs_to_stderr(logger);
 
     Py_RETURN_NONE;
 }

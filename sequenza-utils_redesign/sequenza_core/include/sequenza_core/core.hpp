@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+namespace sequenza_core {
+
 struct GCData {
     std::string chromosome;
     std::vector<int> starts;
@@ -80,8 +82,10 @@ struct RunMpile2SeqzConfig {
     int gc_window = 50;
 };
 
-bool run_mpile2seqz_binning_core(const RunMpile2SeqzConfig& config,
-                                 NativeLogger* logger,
-                                 NativeError* error);
+bool run_mpile2seqz_binning(const RunMpile2SeqzConfig& config,
+                            NativeLogger* logger,
+                            NativeError* error);
 
-void emit_native_logs_to_stderr(const NativeLogger& logger);
+void emit_logs_to_stderr(const NativeLogger& logger);
+
+}  // namespace sequenza_core
