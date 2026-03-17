@@ -6,7 +6,7 @@ find_package(ZLIB REQUIRED)
 
 add_library(sequenza_core STATIC
     sequenza_core/src/core.cpp
-    sequenza/src/parsers.cpp
+    sequenza_core/src/parsers.cpp
 )
 add_library(sequenza::core ALIAS sequenza_core)
 
@@ -19,7 +19,7 @@ target_include_directories(sequenza_core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/sequenza_core/include
     PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/sequenza/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/sequenza_core/src
 )
 
 target_link_libraries(sequenza_core
