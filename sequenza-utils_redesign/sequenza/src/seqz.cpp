@@ -6,6 +6,8 @@
 #include <array>
 #include <atomic>
 #include <cctype>
+#include <cmath>
+#include <cstdio>
 #include <cerrno>
 #include <exception>
 #include <cstring>
@@ -126,6 +128,7 @@ struct NativeError {
 
 std::string join_strings(const std::vector<std::string>& items,
                          const std::string& sep);
+bool round_half_even_to_long(double value, int digits, long* out);
 PyObject* format_window_output(
     const BinnedWindowState& state,
     const std::vector<std::string>& buffered_variant_lines);
@@ -793,136 +796,6 @@ bool set_misc_error(const char* class_name, const std::string& message) {
     return false;
 }
 
-bool append_seqz_text_line(PyObject* out,
-                           const std::string& chromosome,
-                           int position,
-                           PyObject* seqz_row) {
-    PyObject* row_seq = PySequence_Fast(
-        seqz_row,
-        "seqz row must be a sequence");
-    if (row_seq == nullptr) {
-        return false;
-    }
-
-    std::string line = chromosome + "\t" + std::to_string(position);
-    Py_ssize_t row_len = PySequence_Fast_GET_SIZE(row_seq);
-    for (Py_ssize_t i = 0; i < row_len; ++i) {
-        PyObject* item = PySequence_Fast_GET_ITEM(row_seq, i);
-        PyObject* text = PyObject_Str(item);
-        if (text == nullptr) {
-            Py_DECREF(row_seq);
-            return false;
-        }
-        const char* text_c = PyUnicode_AsUTF8(text);
-        if (text_c == nullptr) {
-            Py_DECREF(text);
-            Py_DECREF(row_seq);
-            return false;
-        }
-        line.push_back('\t');
-        line += text_c;
-        Py_DECREF(text);
-    }
-    Py_DECREF(row_seq);
-    line.push_back('\n');
-    return append_owned(
-        out,
-        PyUnicode_FromStringAndSize(line.c_str(), static_cast<Py_ssize_t>(line.size())));
-}
-
-std::string fetch_python_error_message() {
-    PyObject* exc_type = nullptr;
-    PyObject* exc_value = nullptr;
-    PyObject* exc_tb = nullptr;
-    PyErr_Fetch(&exc_type, &exc_value, &exc_tb);
-    PyErr_NormalizeException(&exc_type, &exc_value, &exc_tb);
-    std::string message = "unknown Python error";
-    if (exc_value != nullptr) {
-        PyObject* text = PyObject_Str(exc_value);
-        if (text != nullptr) {
-            const char* c_text = PyUnicode_AsUTF8(text);
-            if (c_text != nullptr) {
-                message = c_text;
-            }
-            Py_DECREF(text);
-        } else {
-            PyErr_Clear();
-        }
-    } else if (exc_type != nullptr) {
-        PyObject* text = PyObject_Str(exc_type);
-        if (text != nullptr) {
-            const char* c_text = PyUnicode_AsUTF8(text);
-            if (c_text != nullptr) {
-                message = c_text;
-            }
-            Py_DECREF(text);
-        } else {
-            PyErr_Clear();
-        }
-    }
-    Py_XDECREF(exc_type);
-    Py_XDECREF(exc_value);
-    Py_XDECREF(exc_tb);
-    return message;
-}
-
-bool format_seqz_text_line_from_pyrow(const std::string& chromosome,
-                                      int position,
-                                      PyObject* seqz_row,
-                                      std::string* out) {
-    PyObject* row_seq = PySequence_Fast(
-        seqz_row,
-        "seqz row must be a sequence");
-    if (row_seq == nullptr) {
-        return false;
-    }
-    out->clear();
-    *out = chromosome + "\t" + std::to_string(position);
-    Py_ssize_t row_len = PySequence_Fast_GET_SIZE(row_seq);
-    for (Py_ssize_t i = 0; i < row_len; ++i) {
-        PyObject* item = PySequence_Fast_GET_ITEM(row_seq, i);
-        PyObject* text = PyObject_Str(item);
-        if (text == nullptr) {
-            Py_DECREF(row_seq);
-            return false;
-        }
-        const char* text_c = PyUnicode_AsUTF8(text);
-        if (text_c == nullptr) {
-            Py_DECREF(text);
-            Py_DECREF(row_seq);
-            return false;
-        }
-        out->push_back('\t');
-        *out += text_c;
-        Py_DECREF(text);
-    }
-    Py_DECREF(row_seq);
-    out->push_back('\n');
-    return true;
-}
-
-bool format_window_text_with_gil(const BinnedWindowState& state,
-                                 const std::vector<std::string>& buffered_variant_lines,
-                                 std::string* out,
-                                 NativeError* error) {
-    PyGILState_STATE gil = PyGILState_Ensure();
-    PyObject* text_obj = format_window_output(state, buffered_variant_lines);
-    if (text_obj == nullptr) {
-        error->type_name = "RuntimeError";
-        error->message = fetch_python_error_message();
-        PyGILState_Release(gil);
-        return false;
-    }
-    bool ok = unicode_to_string(text_obj, out);
-    Py_DECREF(text_obj);
-    if (!ok) {
-        error->type_name = "RuntimeError";
-        error->message = fetch_python_error_message();
-    }
-    PyGILState_Release(gil);
-    return ok;
-}
-
 bool append_py_int(PyObject* list_obj, int value) {
     return append_owned(list_obj, PyLong_FromLong(value));
 }
@@ -1172,8 +1045,8 @@ bool flush_gc_windows(const std::string& chrom,
             if (idx >= 0 && n_percent(chunk) < 50.0) {
                 long g_round = 0;
                 long c_round = 0;
-                if (!round_to_long(gc_percent_for_base(chunk, 'G'), 0, &g_round) ||
-                    !round_to_long(gc_percent_for_base(chunk, 'C'), 0, &c_round)) {
+                if (!round_half_even_to_long(gc_percent_for_base(chunk, 'G'), 0, &g_round) ||
+                    !round_half_even_to_long(gc_percent_for_base(chunk, 'C'), 0, &c_round)) {
                     return false;
                 }
                 (*gc_windows)[static_cast<size_t>(idx)].starts.push_back(*start);
@@ -1227,6 +1100,191 @@ std::string basename_of(const std::string& path) {
 
 bool starts_with(const std::string& text, const std::string& prefix) {
     return text.compare(0, prefix.size(), prefix) == 0;
+}
+
+long long pow10_int(int digits) {
+    long long factor = 1;
+    for (int i = 0; i < digits; ++i) {
+        factor *= 10;
+    }
+    return factor;
+}
+
+bool round_half_even_scaled(double value, int digits, long long* out) {
+    long long factor = pow10_int(digits);
+    double scaled = value * static_cast<double>(factor);
+    bool negative = std::signbit(scaled);
+    double abs_scaled = std::fabs(scaled);
+    double floored = std::floor(abs_scaled);
+    long long lower = static_cast<long long>(floored);
+    double fraction = abs_scaled - floored;
+    long long rounded_abs = 0;
+    if (fraction < 0.5) {
+        rounded_abs = lower;
+    } else if (fraction > 0.5) {
+        rounded_abs = lower + 1;
+    } else {
+        rounded_abs = (lower % 2 == 0) ? lower : (lower + 1);
+    }
+    *out = (negative && rounded_abs != 0) ? -rounded_abs : rounded_abs;
+    return true;
+}
+
+bool round_half_even_to_long(double value, int digits, long* out) {
+    long long scaled = 0;
+    if (!round_half_even_scaled(value, digits, &scaled)) {
+        return false;
+    }
+    *out = static_cast<long>(scaled / pow10_int(digits));
+    return true;
+}
+
+std::string format_scaled_fixed(long long scaled_value, int digits) {
+    unsigned long long factor = static_cast<unsigned long long>(pow10_int(digits));
+    bool negative = scaled_value < 0;
+    unsigned long long abs_scaled = static_cast<unsigned long long>(
+        negative ? -scaled_value : scaled_value);
+    unsigned long long whole = abs_scaled / factor;
+    unsigned long long fraction = abs_scaled % factor;
+
+    std::string out = negative ? "-" : "";
+    out += std::to_string(whole);
+    if (digits == 0) {
+        return out;
+    }
+    out.push_back('.');
+    std::string fraction_text = std::to_string(fraction);
+    if (fraction_text.size() < static_cast<size_t>(digits)) {
+        out.append(static_cast<size_t>(digits) - fraction_text.size(), '0');
+    }
+    out += fraction_text;
+    return out;
+}
+
+bool round_decimal_text(const std::string& decimal_text,
+                        int digits,
+                        std::string* out) {
+    bool negative = !decimal_text.empty() && decimal_text[0] == '-';
+    size_t start = negative ? 1 : 0;
+    size_t dot = decimal_text.find('.', start);
+    std::string whole = dot == std::string::npos
+        ? decimal_text.substr(start)
+        : decimal_text.substr(start, dot - start);
+    std::string fraction = dot == std::string::npos
+        ? std::string()
+        : decimal_text.substr(dot + 1);
+    if (whole.empty()) {
+        whole = "0";
+    }
+
+    if (fraction.size() < static_cast<size_t>(digits + 1)) {
+        fraction.append(static_cast<size_t>(digits + 1) - fraction.size(), '0');
+    }
+
+    bool round_up = false;
+    char next_digit = fraction.size() > static_cast<size_t>(digits)
+        ? fraction[static_cast<size_t>(digits)]
+        : '0';
+    if (next_digit > '5') {
+        round_up = true;
+    } else if (next_digit == '5') {
+        bool has_nonzero_tail = false;
+        for (size_t i = static_cast<size_t>(digits + 1); i < fraction.size(); ++i) {
+            if (fraction[i] != '0') {
+                has_nonzero_tail = true;
+                break;
+            }
+        }
+        char previous_digit = digits == 0
+            ? whole.back()
+            : fraction[static_cast<size_t>(digits - 1)];
+        round_up = has_nonzero_tail || ((previous_digit - '0') % 2 != 0);
+    }
+
+    std::string kept_fraction = fraction.substr(0, static_cast<size_t>(digits));
+    if (round_up) {
+        if (digits == 0) {
+            int carry_idx = static_cast<int>(whole.size()) - 1;
+            while (carry_idx >= 0 && whole[static_cast<size_t>(carry_idx)] == '9') {
+                whole[static_cast<size_t>(carry_idx)] = '0';
+                carry_idx -= 1;
+            }
+            if (carry_idx >= 0) {
+                whole[static_cast<size_t>(carry_idx)] += 1;
+            } else {
+                whole.insert(whole.begin(), '1');
+            }
+        } else {
+            int carry_idx = static_cast<int>(kept_fraction.size()) - 1;
+            while (carry_idx >= 0 &&
+                   kept_fraction[static_cast<size_t>(carry_idx)] == '9') {
+                kept_fraction[static_cast<size_t>(carry_idx)] = '0';
+                carry_idx -= 1;
+            }
+            if (carry_idx >= 0) {
+                kept_fraction[static_cast<size_t>(carry_idx)] += 1;
+            } else {
+                kept_fraction.assign(static_cast<size_t>(digits), '0');
+                int whole_idx = static_cast<int>(whole.size()) - 1;
+                while (whole_idx >= 0 && whole[static_cast<size_t>(whole_idx)] == '9') {
+                    whole[static_cast<size_t>(whole_idx)] = '0';
+                    whole_idx -= 1;
+                }
+                if (whole_idx >= 0) {
+                    whole[static_cast<size_t>(whole_idx)] += 1;
+                } else {
+                    whole.insert(whole.begin(), '1');
+                }
+            }
+        }
+    }
+
+    *out = negative ? "-" : "";
+    *out += whole;
+    if (digits > 0) {
+        out->push_back('.');
+        *out += kept_fraction;
+    }
+    return true;
+}
+
+bool rounded_to_string_native(double value, int digits, std::string* out) {
+    char buffer[128];
+    if (std::snprintf(buffer, sizeof(buffer), "%.17f", value) < 0 ||
+        !round_decimal_text(buffer, digits, out)) {
+        return false;
+    }
+    if (digits == 0) {
+        *out += ".0";
+        return true;
+    }
+    while (!out->empty() && out->back() == '0') {
+        out->pop_back();
+    }
+    if (!out->empty() && out->back() == '.') {
+        out->push_back('0');
+    }
+    return true;
+}
+
+bool format_fixed_3_native(double value, std::string* out) {
+    char buffer[128];
+    if (std::snprintf(buffer, sizeof(buffer), "%.17f", value) < 0 ||
+        !round_decimal_text(buffer, 3, out)) {
+        return false;
+    }
+    return true;
+}
+
+bool base_plus_rounded_native(char base, double value, std::string* out) {
+    std::string rounded;
+    if (!rounded_to_string_native(value, 3, &rounded)) {
+        return false;
+    }
+    out->clear();
+    out->push_back(base);
+    *out += rounded;
+    return true;
 }
 
 bool ensure_directory_exists(const std::string& dir_path, NativeError* error) {
@@ -1317,6 +1375,52 @@ bool should_start_new_window(const BinnedWindowState& state,
         return true;
     }
     return (row.position - state.start) > window;
+}
+
+bool format_window_text_native(
+    const BinnedWindowState& state,
+    const std::vector<std::string>& buffered_variant_lines,
+    std::string* out,
+    NativeError* error) {
+    long avg_gc = 0;
+    long avg_normal = 0;
+    long avg_tumor = 0;
+    std::string avg_ratio;
+    if (!round_half_even_to_long(
+            state.gc_sum / static_cast<double>(state.row_count), 0, &avg_gc) ||
+        !round_half_even_to_long(
+            state.depth_normal_sum / static_cast<double>(state.row_count), 0, &avg_normal) ||
+        !round_half_even_to_long(
+            state.depth_tumor_sum / static_cast<double>(state.row_count), 0, &avg_tumor) ||
+        !rounded_to_string_native(
+            state.depth_ratio_sum / static_cast<double>(state.row_count), 3, &avg_ratio)) {
+        error->type_name = "RuntimeError";
+        error->message = "failed formatting window summary";
+        return false;
+    }
+
+    out->clear();
+    *out = state.chromosome + "\t" +
+           std::to_string(state.start) + "\tN\t" +
+           std::to_string(avg_normal) + "\t" +
+           std::to_string(avg_tumor) + "\t" +
+           avg_ratio + "\t1.0\t0\thom\t" +
+           std::to_string(avg_gc) + "\t" +
+           std::to_string(state.row_count) + "\tN\t.\t0\n";
+
+    for (const std::string& raw_variant : buffered_variant_lines) {
+        std::vector<std::string> fields = split_tabs(strip_trailing_newline(raw_variant));
+        if (fields.size() != 14) {
+            error->type_name = "ValueError";
+            error->message = "variant seqz row must have exactly 14 tab-separated fields (got " +
+                std::to_string(fields.size()) + ")";
+            return false;
+        }
+        fields[9] = std::to_string(avg_gc);
+        *out += join_tabs(fields);
+        out->push_back('\n');
+    }
+    return true;
 }
 
 PyObject* format_window_output(
@@ -1611,7 +1715,7 @@ bool append_raw_seqz_to_binner(const std::string& raw_line,
     }
     if (should_start_new_window(*state, row, window)) {
         std::string flushed;
-        if (!format_window_text_with_gil(*state, *buffered_variant_lines, &flushed, error)) {
+        if (!format_window_text_native(*state, *buffered_variant_lines, &flushed, error)) {
             return false;
         }
         if (!write_all(out_file, flushed, error, out_path)) {
@@ -1633,7 +1737,7 @@ bool flush_binner_state(BinnedWindowState* state,
         return true;
     }
     std::string flushed;
-    if (!format_window_text_with_gil(*state, *buffered_variant_lines, &flushed, error)) {
+    if (!format_window_text_native(*state, *buffered_variant_lines, &flushed, error)) {
         return false;
     }
     return write_all(out_file, flushed, error, out_path);
@@ -1646,49 +1750,126 @@ bool compute_seqz_line_text(const RegionTask& task,
                             std::string* out,
                             NativeError* error) {
     out->clear();
-    PyGILState_STATE gil = PyGILState_Ensure();
-    PyObject* gc_obj = PyLong_FromLong(gc_value);
-    if (gc_obj == nullptr) {
-        error->type_name = "RuntimeError";
-        error->message = fetch_python_error_message();
-        PyGILState_Release(gil);
-        return false;
-    }
-
-    SeqzInput input;
-    input.ref = normal_row.ref;
-    input.normal_depth = normal_row.depth;
-    input.tumor_depth = tumor_row.depth;
-    input.normal_pileup = normal_row.pileup;
-    input.normal_quality = normal_row.quality;
-    input.tumor_pileup = tumor_row.pileup;
-    input.tumor_quality = tumor_row.quality;
-    input.gc = gc_obj;
-
-    PyObject* seqz_row = do_seqz_from_input(
-        input, task.depth_sum, task.qlimit, task.hom_t, task.het_t, task.het_f);
-    Py_DECREF(gc_obj);
-    if (seqz_row == nullptr) {
-        error->type_name = "RuntimeError";
-        error->message = fetch_python_error_message();
-        PyGILState_Release(gil);
-        return false;
-    }
-    if (seqz_row == Py_None) {
-        Py_DECREF(seqz_row);
-        PyGILState_Release(gil);
+    if (normal_row.depth + tumor_row.depth < task.depth_sum) {
         return true;
     }
-    bool ok = format_seqz_text_line_from_pyrow(
-        normal_row.chromosome, normal_row.position, seqz_row, out);
-    Py_DECREF(seqz_row);
-    if (!ok) {
+
+    SampleCounts normal;
+    SampleCounts tumor;
+    parse_counts(normal_row.pileup, normal_row.quality,
+                 normal_row.depth, normal_row.ref, task.qlimit, &normal);
+    parse_counts(tumor_row.pileup, tumor_row.quality,
+                 tumor_row.depth, normal_row.ref, task.qlimit, &tumor);
+    if (normal.sum <= 0 || tumor.sum <= 0) {
+        return true;
+    }
+
+    std::array<double, 4> normal_freq = {0.0, 0.0, 0.0, 0.0};
+    std::array<double, 4> tumor_freq = {0.0, 0.0, 0.0, 0.0};
+    for (int i = 0; i < 4; ++i) {
+        normal_freq[i] = static_cast<double>(normal.counts[i]) /
+                         static_cast<double>(normal.sum);
+        tumor_freq[i] = static_cast<double>(tumor.counts[i]) /
+                        static_cast<double>(tumor.sum);
+    }
+
+    std::array<double, 4> sorted_normal = normal_freq;
+    std::sort(sorted_normal.begin(), sorted_normal.end(), std::greater<double>());
+    double major = sorted_normal[0];
+    double minor = sorted_normal[1];
+    int allele_a = first_index_of(normal_freq, major);
+    if (allele_a < 0) {
+        return true;
+    }
+
+    int allele_b = -1;
+    if (major < task.hom_t && minor >= task.het_t) {
+        allele_b = first_index_of(normal_freq, minor, allele_a);
+        if (allele_b >= 0) {
+            double alt_fw_freq = static_cast<double>(normal.strand[allele_b]) /
+                                 static_cast<double>(normal.counts[allele_b]);
+            if (!(task.het_f < alt_fw_freq && alt_fw_freq < (1.0 - task.het_f))) {
+                allele_b = -1;
+            }
+        }
+    }
+
+    *out = normal_row.chromosome + "\t" + std::to_string(normal_row.position) + "\t";
+    if (allele_b < 0) {
+        std::vector<std::string> no_zero_bases;
+        std::vector<std::string> strand_bases;
+        for (int i = 0; i < 4; ++i) {
+            if (i == allele_a || tumor_freq[i] <= 0.0 || normal.counts[i] != 0) {
+                continue;
+            }
+            std::string base_text;
+            std::string strand_text;
+            double strand_ratio = static_cast<double>(tumor.strand[i]) /
+                                  static_cast<double>(tumor.counts[i]);
+            if (!base_plus_rounded_native(BASES[i], tumor_freq[i], &base_text) ||
+                !base_plus_rounded_native(BASES[i], strand_ratio, &strand_text)) {
+                error->type_name = "RuntimeError";
+                error->message = "failed formatting homozygous seqz output";
+                return false;
+            }
+            no_zero_bases.push_back(base_text);
+            strand_bases.push_back(strand_text);
+        }
+
+        std::string depth_ratio_text;
+        std::string af_text;
+        if (!rounded_to_string_native(
+                static_cast<double>(tumor_row.depth) / static_cast<double>(normal_row.depth),
+                3,
+                &depth_ratio_text) ||
+            !rounded_to_string_native(tumor_freq[allele_a], 3, &af_text)) {
+            error->type_name = "RuntimeError";
+            error->message = "failed formatting homozygous numeric seqz output";
+            return false;
+        }
+        *out += std::string(1, normal_row.ref) +
+                "\t" + std::to_string(normal_row.depth) +
+                "\t" + std::to_string(tumor_row.depth) +
+                "\t" + depth_ratio_text +
+                "\t" + af_text +
+                "\t0\thom\t" + std::to_string(gc_value) +
+                "\t" + std::to_string(tumor.sum) +
+                "\t" + std::string(1, BASES[allele_a]) +
+                "\t" + (no_zero_bases.empty() ? "." : join_strings(no_zero_bases, ":")) +
+                "\t" + (strand_bases.empty() ? "0" : join_strings(strand_bases, ":")) +
+                "\n";
+        return true;
+    }
+
+    if (tumor_freq[allele_a] < tumor_freq[allele_b]) {
+        std::swap(allele_a, allele_b);
+    }
+    std::string depth_ratio_text;
+    std::string af_text;
+    std::string bf_text;
+    if (!format_fixed_3_native(
+            static_cast<double>(tumor_row.depth) / static_cast<double>(normal_row.depth),
+            &depth_ratio_text) ||
+        !rounded_to_string_native(tumor_freq[allele_a], 3, &af_text) ||
+        !rounded_to_string_native(tumor_freq[allele_b], 3, &bf_text)) {
         error->type_name = "RuntimeError";
-        error->message = fetch_python_error_message();
-        PyGILState_Release(gil);
+        error->message = "failed formatting heterozygous numeric seqz output";
         return false;
     }
-    PyGILState_Release(gil);
+
+    std::string genotype;
+    genotype.push_back(BASES[allele_a]);
+    genotype.push_back(BASES[allele_b]);
+    *out += std::string(1, normal_row.ref) +
+            "\t" + std::to_string(normal_row.depth) +
+            "\t" + std::to_string(tumor_row.depth) +
+            "\t" + depth_ratio_text +
+            "\t" + af_text +
+            "\t" + bf_text +
+            "\thet\t" + std::to_string(gc_value) +
+            "\t" + std::to_string(tumor.sum) +
+            "\t" + genotype +
+            "\t.\t0\n";
     return true;
 }
 
@@ -2090,46 +2271,37 @@ static PyObject* module_raw_seqz_lines(PyObject* module, PyObject* args, PyObjec
                     break;
                 }
 
-                PyObject* gc_obj = PyLong_FromLong(g_value);
-                if (gc_obj == nullptr) {
+                RegionTask task;
+                task.depth_sum = depth_sum;
+                task.qlimit = qlimit;
+                task.hom_t = hom_t;
+                task.het_t = het_t;
+                task.het_f = het_f;
+                std::string raw_line;
+                NativeError error;
+                if (!compute_seqz_line_text(
+                        task, normal_row, tumor_row, g_value, &raw_line, &error)) {
+                    if (error.type_name == "ValueError") {
+                        PyErr_SetString(PyExc_ValueError, error.message.c_str());
+                    } else {
+                        PyErr_SetString(PyExc_RuntimeError, error.message.c_str());
+                    }
                     Py_DECREF(normal_iter);
                     Py_DECREF(tumor_iter);
                     Py_DECREF(out);
                     return nullptr;
                 }
-
-                SeqzInput input;
-                input.ref = normal_row.ref;
-                input.normal_depth = normal_row.depth;
-                input.tumor_depth = tumor_row.depth;
-                input.normal_pileup = normal_row.pileup;
-                input.normal_quality = normal_row.quality;
-                input.tumor_pileup = tumor_row.pileup;
-                input.tumor_quality = tumor_row.quality;
-                input.gc = gc_obj;
-
-                PyObject* seqz_row = do_seqz_from_input(
-                    input, depth_sum, qlimit, hom_t, het_t, het_f);
-                Py_DECREF(gc_obj);
-                if (seqz_row == nullptr) {
-                    Py_DECREF(normal_iter);
-                    Py_DECREF(tumor_iter);
-                    Py_DECREF(out);
-                    return nullptr;
-                }
-                if (seqz_row != Py_None &&
-                    !append_seqz_text_line(
+                if (!raw_line.empty() &&
+                    !append_owned(
                         out,
-                        normal_row.chromosome,
-                        normal_row.position,
-                        seqz_row)) {
-                    Py_DECREF(seqz_row);
+                        PyUnicode_FromStringAndSize(
+                            raw_line.c_str(),
+                            static_cast<Py_ssize_t>(raw_line.size())))) {
                     Py_DECREF(normal_iter);
                     Py_DECREF(tumor_iter);
                     Py_DECREF(out);
                     return nullptr;
                 }
-                Py_DECREF(seqz_row);
                 break;
             }
 
