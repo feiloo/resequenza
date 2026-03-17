@@ -144,6 +144,31 @@ struct NativeError {
     std::string message;
 };
 
+enum class NativeLogLevel {
+    Info,
+    Warning,
+};
+
+struct NativeLogMessage {
+    NativeLogLevel level = NativeLogLevel::Info;
+    std::string message;
+};
+
+struct NativeLogger {
+    bool verbose = false;
+    std::vector<NativeLogMessage> messages;
+
+    void info(const std::string& message) {
+        if (verbose) {
+            messages.push_back({NativeLogLevel::Info, message});
+        }
+    }
+
+    void warning(const std::string& message) {
+        messages.push_back({NativeLogLevel::Warning, message});
+    }
+};
+
 struct ParsedRegion {
     std::string query;
     std::string chromosome;
@@ -1027,6 +1052,38 @@ bool set_misc_error(const char* class_name, const std::string& message) {
     return false;
 }
 
+void emit_native_logs(const NativeLogger& logger) {
+    for (const NativeLogMessage& message : logger.messages) {
+        if (message.level == NativeLogLevel::Warning) {
+            std::fprintf(stderr, "WARNING: %s\n", message.message.c_str());
+        } else if (message.level == NativeLogLevel::Info) {
+            std::fprintf(stderr, "INFO: %s\n", message.message.c_str());
+        }
+    }
+}
+
+void raise_native_error(const NativeError& error) {
+    if (error.type_name == "RegionSpecificationError" ||
+        error.type_name == "GCWindowError" ||
+        error.type_name == "ChromosomeNamingError" ||
+        error.type_name == "ChromosomeSelectionError" ||
+        error.type_name == "OutputConfigurationError" ||
+        error.type_name == "DependencyError" ||
+        error.type_name == "TabixError") {
+        set_misc_error(error.type_name.c_str(), error.message);
+        return;
+    }
+    if (error.type_name == "OSError") {
+        PyErr_SetString(PyExc_OSError, error.message.c_str());
+        return;
+    }
+    if (error.type_name == "ValueError") {
+        PyErr_SetString(PyExc_ValueError, error.message.c_str());
+        return;
+    }
+    PyErr_SetString(PyExc_RuntimeError, error.message.c_str());
+}
+
 bool append_py_int(PyObject* list_obj, int value) {
     return append_owned(list_obj, PyLong_FromLong(value));
 }
@@ -1527,6 +1584,46 @@ std::vector<std::string> sorted_unique_strings(const std::vector<std::string>& i
     return std::vector<std::string>(dedup.begin(), dedup.end());
 }
 
+bool validate_run_config(const RunMpile2SeqzConfig& config, NativeError* error) {
+    if (config.normal_path.empty()) {
+        error->type_name = "OutputConfigurationError";
+        error->message = "missing normal pileup path";
+        return false;
+    }
+    if (config.tumor_path.empty()) {
+        error->type_name = "OutputConfigurationError";
+        error->message = "missing tumor pileup path";
+        return false;
+    }
+    if (config.reference_path.empty()) {
+        error->type_name = "OutputConfigurationError";
+        error->message = "missing reference FASTA path";
+        return false;
+    }
+    if (config.out_prefix.empty()) {
+        error->type_name = "OutputConfigurationError";
+        error->message = "missing output prefix";
+        return false;
+    }
+    if (config.nproc < 1) {
+        error->type_name = "OutputConfigurationError";
+        error->message = "nproc must be >= 1";
+        return false;
+    }
+    if (config.window < 1 || config.gc_window < 1) {
+        error->type_name = "OutputConfigurationError";
+        error->message = "window and gc_window must be >= 1";
+        return false;
+    }
+    if (config.chromosome_selection != "intersection" &&
+        config.chromosome_selection != "canonical24") {
+        error->type_name = "OutputConfigurationError";
+        error->message = "unsupported chromosome_selection: " + config.chromosome_selection;
+        return false;
+    }
+    return true;
+}
+
 bool list_tabix_chromosomes_checked(const std::string& tabix_bin,
                                     const std::string& file_name,
                                     std::vector<std::string>* out,
@@ -1852,9 +1949,8 @@ bool prepare_parallel_prerequisites_checked(const std::string& tabix_bin,
 
 bool resolve_regions_for_parallel_checked(const RunMpile2SeqzConfig& config,
                                           std::vector<ParsedRegion>* regions,
-                                          std::vector<std::string>* warnings,
+                                          NativeLogger* logger,
                                           NativeError* error) {
-    warnings->clear();
     if (!config.explicit_regions.empty()) {
         return parse_region_specs_checked(
             config.explicit_regions,
@@ -1884,13 +1980,13 @@ bool resolve_regions_for_parallel_checked(const RunMpile2SeqzConfig& config,
         &ignored_noncanonical_chr,
         &ignored_nonchr);
     if (!ignored_noncanonical_chr.empty()) {
-        warnings->push_back(
+        logger->warning(
             "Ignoring noncanonical chr-prefixed contigs in " + config.normal_path +
             " during automatic chromosome selection: " +
             join_strings(sorted_unique_strings(ignored_noncanonical_chr), ", "));
     }
     if (!ignored_nonchr.empty()) {
-        warnings->push_back(
+        logger->warning(
             "Ignoring non-chr contigs in " + config.normal_path +
             " during automatic chromosome selection because --ignore-nonchr-contigs is set: " +
             join_strings(sorted_unique_strings(ignored_nonchr), ", "));
@@ -1905,13 +2001,13 @@ bool resolve_regions_for_parallel_checked(const RunMpile2SeqzConfig& config,
         &tumor_ignored_noncanonical_chr,
         &tumor_ignored_nonchr);
     if (!tumor_ignored_noncanonical_chr.empty()) {
-        warnings->push_back(
+        logger->warning(
             "Ignoring noncanonical chr-prefixed contigs in " + config.tumor_path +
             " during automatic chromosome selection: " +
             join_strings(sorted_unique_strings(tumor_ignored_noncanonical_chr), ", "));
     }
     if (!tumor_ignored_nonchr.empty()) {
-        warnings->push_back(
+        logger->warning(
             "Ignoring non-chr contigs in " + config.tumor_path +
             " during automatic chromosome selection because --ignore-nonchr-contigs is set: " +
             join_strings(sorted_unique_strings(tumor_ignored_nonchr), ", "));
@@ -1937,8 +2033,12 @@ bool resolve_regions_for_parallel_checked(const RunMpile2SeqzConfig& config,
 }
 
 bool run_mpile2seqz_binning_checked(const RunMpile2SeqzConfig& config,
-                                    std::vector<std::string>* warnings,
+                                    NativeLogger* logger,
                                     NativeError* error) {
+    if (!validate_run_config(config, error)) {
+        return false;
+    }
+    logger->info("Start mpile2seqz_binning");
     if (config.out_prefix == "-") {
         error->type_name = "OutputConfigurationError";
         error->message =
@@ -1947,6 +2047,7 @@ bool run_mpile2seqz_binning_checked(const RunMpile2SeqzConfig& config,
         return false;
     }
 
+    logger->info("Indexing prerequisite pileup inputs");
     if (!prepare_parallel_prerequisites_checked(
             config.tabix_bin,
             {config.normal_path, config.tumor_path},
@@ -1956,24 +2057,29 @@ bool run_mpile2seqz_binning_checked(const RunMpile2SeqzConfig& config,
     }
 
     std::vector<ParsedRegion> regions;
-    if (!resolve_regions_for_parallel_checked(config, &regions, warnings, error)) {
+    logger->info("Resolving chromosome regions");
+    if (!resolve_regions_for_parallel_checked(config, &regions, logger, error)) {
         return false;
     }
 
     std::vector<GCData> gc_windows;
+    logger->info("Building GC windows");
     if (!build_gc_windows_checked(
             config.reference_path, config.gc_window, regions, &gc_windows, error)) {
         return false;
     }
 
+    logger->info("Cleaning stale partition outputs");
     if (!cleanup_partition_outputs_checked(config.out_prefix, error)) {
         return false;
     }
 
     std::vector<RegionTask> tasks;
+    logger->info("Preparing chromosome worker tasks");
     if (!build_region_tasks_checked(config, regions, gc_windows, &tasks, error)) {
         return false;
     }
+    logger->info("Running chromosome workers");
     return run_region_tasks_checked(tasks, config.nproc, error);
 }
 
@@ -3959,6 +4065,7 @@ static PyObject* module_run_mpile2seqz_binning(PyObject* module, PyObject* args,
         (char*)"out_prefix",
         (char*)"reference",
         (char*)"regions",
+        (char*)"verbose",
         (char*)"ignore_nonchr_contigs",
         (char*)"chromosome_selection",
         (char*)"nproc",
@@ -3978,6 +4085,7 @@ static PyObject* module_run_mpile2seqz_binning(PyObject* module, PyObject* args,
     const char* out_prefix_c = nullptr;
     const char* reference_c = nullptr;
     PyObject* regions_obj = nullptr;
+    int verbose = 0;
     int ignore_nonchr_contigs = 0;
     const char* chromosome_selection_c = "intersection";
     int nproc = 1;
@@ -3990,9 +4098,9 @@ static PyObject* module_run_mpile2seqz_binning(PyObject* module, PyObject* args,
     int gc_window = 50;
 
     if (!PyArg_ParseTupleAndKeywords(
-            args, kwargs, "sssssO|psiiidddii", kwlist,
+            args, kwargs, "sssssO|ppsiiidddii", kwlist,
             &normal_c, &tumor_c, &tabix_c, &out_prefix_c, &reference_c,
-            &regions_obj, &ignore_nonchr_contigs, &chromosome_selection_c,
+            &regions_obj, &verbose, &ignore_nonchr_contigs, &chromosome_selection_c,
             &nproc, &depth_sum, &qlimit, &hom_t, &het_t, &het_f,
             &window, &gc_window)) {
         return nullptr;
@@ -4021,34 +4129,20 @@ static PyObject* module_run_mpile2seqz_binning(PyObject* module, PyObject* args,
         return nullptr;
     }
 
-    std::vector<std::string> warnings;
+    NativeLogger logger;
+    logger.verbose = verbose != 0;
     NativeError error;
     PyThreadState* save = PyEval_SaveThread();
-    bool ok = run_mpile2seqz_binning_checked(config, &warnings, &error);
+    bool ok = run_mpile2seqz_binning_checked(config, &logger, &error);
     PyEval_RestoreThread(save);
 
     if (!ok) {
-        if (error.type_name == "RegionSpecificationError" ||
-            error.type_name == "GCWindowError" ||
-            error.type_name == "ChromosomeNamingError" ||
-            error.type_name == "ChromosomeSelectionError" ||
-            error.type_name == "OutputConfigurationError") {
-            set_misc_error(error.type_name.c_str(), error.message);
-        } else if (error.type_name == "DependencyError") {
-            set_misc_error("DependencyError", error.message);
-        } else if (error.type_name == "TabixError") {
-            set_misc_error("TabixError", error.message);
-        } else if (error.type_name == "OSError") {
-            PyErr_SetString(PyExc_OSError, error.message.c_str());
-        } else {
-            PyErr_SetString(PyExc_RuntimeError, error.message.c_str());
-        }
+        emit_native_logs(logger);
+        raise_native_error(error);
         return nullptr;
     }
 
-    for (const std::string& warning : warnings) {
-        std::fprintf(stderr, "WARNING: %s\n", warning.c_str());
-    }
+    emit_native_logs(logger);
 
     Py_RETURN_NONE;
 }

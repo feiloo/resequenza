@@ -220,9 +220,6 @@ def parse_region_specs(regions, source_label, require_chr_prefix):
 
 
 def run_mpile2seqz_binning(args, log=None):
-    if log is not None:
-        log.info('Start mpile2seqz_binning')
-    del log
     _run_mpile2seqz_binning_cpp(
         normal=args.normal,
         tumor=args.tumor,
@@ -230,6 +227,7 @@ def run_mpile2seqz_binning(args, log=None):
         out_prefix=args.out,
         reference=args.reference,
         regions=list(args.chr or []),
+        verbose=bool(log is not None and log.isEnabledFor(20)),
         ignore_nonchr_contigs=args.ignore_nonchr_contigs,
         chromosome_selection=args.chromosome_selection,
         nproc=args.nproc,
