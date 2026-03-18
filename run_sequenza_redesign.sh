@@ -156,6 +156,11 @@ ensure_sequenza_core_static_lib() {
   )
 }
 
+is_bundled_sequenza_source() {
+  local src_dir="$1"
+  [[ -f "${src_dir}/src/Makevars" && -d "${src_dir}/src/sequenza_core/include/sequenza_core" ]]
+}
+
 has_index() {
   local f="$1"
   [[ -f "${f}.tbi" || -f "${f}.csi" ]]
@@ -418,8 +423,14 @@ RS
 check_cmd Rscript
 ensure_sequtils_c_extension "$sequenza_utils_src" "redesign sequenza-utils"
 ensure_sequenza_iotools_latest "$r_lib"
-ensure_sequenza_core_static_lib "$sequenza_utils_src"
-check_file "$sequenza_core_static_lib"
+
+bundled_sequenza_core=0
+if is_bundled_sequenza_source "$sequenza_src"; then
+  bundled_sequenza_core=1
+else
+  ensure_sequenza_core_static_lib "$sequenza_utils_src"
+  check_file "$sequenza_core_static_lib"
+fi
 
 sequenza_src_abs="$(cd "$sequenza_src" && pwd)"
 sequenza_marker="${r_lib}/.sequenza_source_path"
@@ -431,17 +442,22 @@ elif [[ ! -f "$sequenza_marker" ]] || [[ "$(cat "$sequenza_marker")" != "$sequen
   need_install=1
 elif find "$sequenza_src" -type f \( -name '*.R' -o -name 'DESCRIPTION' -o -name 'NAMESPACE' \) -newer "$sequenza_marker" | grep -q .; then
   need_install=1
-elif [[ ! -f "$sequenza_core_marker" ]] || [[ "$(cat "$sequenza_core_marker")" != "$sequenza_core_static_lib" ]] || [[ "$sequenza_core_static_lib" -nt "$sequenza_marker" ]]; then
+elif [[ "$bundled_sequenza_core" -eq 0 ]] && { [[ ! -f "$sequenza_core_marker" ]] || [[ "$(cat "$sequenza_core_marker")" != "$sequenza_core_static_lib" ]] || [[ "$sequenza_core_static_lib" -nt "$sequenza_marker" ]]; }; then
   need_install=1
 fi
 
 if [[ "$need_install" -eq 1 ]]; then
   echo "[INFO] Installing sequenza from redesign source: ${sequenza_src_abs}"
-  SEQUENZA_CORE_ROOT="$sequenza_utils_src_abs" \
-  SEQUENZA_CORE_BUILD_DIR="$sequenza_core_build_dir" \
-  R CMD INSTALL --library="$r_lib" "$sequenza_src"
+  if [[ "$bundled_sequenza_core" -eq 1 ]]; then
+    R CMD INSTALL --library="$r_lib" "$sequenza_src"
+    rm -f "$sequenza_core_marker"
+  else
+    SEQUENZA_CORE_ROOT="$sequenza_utils_src_abs" \
+    SEQUENZA_CORE_BUILD_DIR="$sequenza_core_build_dir" \
+    R CMD INSTALL --library="$r_lib" "$sequenza_src"
+    printf '%s\n' "$sequenza_core_static_lib" > "$sequenza_core_marker"
+  fi
   printf '%s\n' "$sequenza_src_abs" > "$sequenza_marker"
-  printf '%s\n' "$sequenza_core_static_lib" > "$sequenza_core_marker"
 else
   echo "[INFO] Reusing cached sequenza install from redesign source: ${sequenza_src_abs}"
 fi

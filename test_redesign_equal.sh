@@ -49,8 +49,8 @@ Behavior:
   - --force re-runs steps even if cached outputs exist.
   - With --deps-only, skips pipeline execution after dependency install.
   - Installs sequenza from each source dir into its corresponding lib.
-  - Builds redesign sequenza_core out-of-tree and links sequenza_redesign
-    against that external static library.
+  - Composes a CRAN-style staged copy of sequenza_redesign with bundled
+    sequenza_core source and installs/tests that staged package.
   - Runs old pipeline from BAM inputs.
   - Generates indexed normal/tumor pileups from BAMs.
   - Runs redesign pipeline from those pileups.
@@ -72,6 +72,7 @@ reference="${script_dir}/reference/Homo_sapiens_assembly38.fasta"
 old_sequenza_src="${script_dir}/sequenza"
 new_sequenza_src="${script_dir}/sequenza_redesign"
 new_sequenza_utils_src="${script_dir}/sequenza-utils_redesign"
+compose_redesign_script="${script_dir}/compose_sequenza_redesign_cran_bundle.sh"
 sample_id="tumor_vs_normal"
 threads=20
 bin_width=50
@@ -89,6 +90,20 @@ wipe_caches=0
 wipe_pileups=0
 deps_only=0
 force=0
+
+detect_sequenza_core_src() {
+  local candidate
+  for candidate in \
+    "${script_dir}/sequenza_core" \
+    "${script_dir}/sequenza-utils_redesign/sequenza_core"
+  do
+    if [[ -d "$candidate/include/sequenza_core" && -f "$candidate/src/core.cpp" ]]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -202,6 +217,7 @@ old_script="${script_dir}/run_sequenza_cnv.sh"
 new_script="${script_dir}/run_sequenza_redesign.sh"
 check_file "$old_script"
 check_file "$new_script"
+check_file "$compose_redesign_script"
 check_file "${old_sequenza_src}/DESCRIPTION"
 check_file "${new_sequenza_src}/DESCRIPTION"
 check_file "${new_sequenza_utils_src}/sequenza/main.py"
@@ -222,9 +238,18 @@ if ! grep -q '^Version:[[:space:]]*3\.0\.0' "${old_sequenza_src}/DESCRIPTION"; t
   exit 1
 fi
 
+if ! new_sequenza_core_src="$(detect_sequenza_core_src)"; then
+  echo "Error: could not detect sequenza_core source dir." >&2
+  exit 1
+fi
+
 new_sequenza_utils_src_abs="$(cd "$new_sequenza_utils_src" && pwd)"
 new_sequenza_core_build_dir="$(dirname "$new_sequenza_utils_src_abs")/ephemeral_build_testdata/sequenza_utils_redesign_core_build"
 new_sequenza_core_static_lib="${new_sequenza_core_build_dir}/libsequenza_core.a"
+new_sequenza_bundle_workdir="${data_root}/sequenza_redesign_cran_bundle_for_equal"
+new_sequenza_bundle_src="${new_sequenza_bundle_workdir}/$(basename "$new_sequenza_src")"
+new_sequenza_bundle_marker="${new_sequenza_bundle_workdir}/.compose_complete"
+new_sequenza_test_src="$new_sequenza_bundle_src"
 
 mkdir -p "$old_r_lib" "$new_r_lib" "$tmpdir" "$old_outdir" "$new_outdir"
 
@@ -238,7 +263,43 @@ if [[ "$wipe_pileups" -eq 1 ]]; then
 fi
 
 old_seq_version="$(grep -E '^Version:' "${old_sequenza_src}/DESCRIPTION" | awk '{print $2}')"
-new_seq_version="$(grep -E '^Version:' "${new_sequenza_src}/DESCRIPTION" | awk '{print $2}')"
+
+compose_redesign_test_source_if_needed() {
+  local need_compose=0
+
+  if [[ "$force" -eq 1 ]]; then
+    need_compose=1
+  elif [[ ! -d "$new_sequenza_bundle_src" || ! -f "$new_sequenza_bundle_marker" ]]; then
+    need_compose=1
+  elif [[ "$compose_redesign_script" -nt "$new_sequenza_bundle_marker" ]]; then
+    need_compose=1
+  elif find "$new_sequenza_src" "$new_sequenza_core_src" -type f -newer "$new_sequenza_bundle_marker" | grep -q .; then
+    need_compose=1
+  fi
+
+  if [[ "$need_compose" -eq 1 ]]; then
+    echo "[INFO] Composing staged redesign package for equality testing"
+    "$compose_redesign_script" \
+      --package-src "$new_sequenza_src" \
+      --core-src "$new_sequenza_core_src" \
+      --workdir "$new_sequenza_bundle_workdir" \
+      --no-check \
+      --force
+    touch "$new_sequenza_bundle_marker"
+  else
+    echo "[INFO] Reusing staged redesign package: $new_sequenza_bundle_src"
+  fi
+
+  check_file "${new_sequenza_bundle_src}/DESCRIPTION"
+}
+
+is_bundled_sequenza_source() {
+  local src_dir="$1"
+  [[ -f "${src_dir}/src/Makevars" && -d "${src_dir}/src/sequenza_core/include/sequenza_core" ]]
+}
+
+compose_redesign_test_source_if_needed
+new_seq_version="$(grep -E '^Version:' "${new_sequenza_test_src}/DESCRIPTION" | awk '{print $2}')"
 
 ensure_r_deps_for_lib() {
   local lib_dir="$1"
@@ -746,14 +807,19 @@ ensure_sequenza_in_lib() {
   local marker
   local core_marker
   local need_install=0
+  local uses_bundled_core=0
 
   src_abs="$(cd "$src_dir" && pwd)"
   marker="${lib_dir}/.sequenza_source_path"
   core_marker="${lib_dir}/.sequenza_core_static_lib"
 
+  if [[ "$lib_label" == "redesign" ]] && is_bundled_sequenza_source "$src_dir"; then
+    uses_bundled_core=1
+  fi
+
   ensure_r_deps_for_lib "$lib_dir" "$lib_label" "$src_dir" "$cache_r_lib" "$local_copynumber_src" "$old_iotools_pin"
 
-  if [[ "$lib_label" == "redesign" ]]; then
+  if [[ "$lib_label" == "redesign" && "$uses_bundled_core" -eq 0 ]]; then
     echo "[INFO] Building redesign sequenza_core static library"
     (
       cd "$new_sequenza_utils_src"
@@ -770,7 +836,7 @@ ensure_sequenza_in_lib() {
     need_install=1
   elif find "$src_dir" -type f \( -name '*.R' -o -name 'DESCRIPTION' -o -name 'NAMESPACE' \) -newer "$marker" | grep -q .; then
     need_install=1
-  elif [[ "$lib_label" == "redesign" ]] && {
+  elif [[ "$lib_label" == "redesign" && "$uses_bundled_core" -eq 0 ]] && {
     [[ ! -f "$core_marker" ]] ||
     [[ "$(cat "$core_marker")" != "$new_sequenza_core_static_lib" ]] ||
     [[ "$new_sequenza_core_static_lib" -nt "$marker" ]];
@@ -780,13 +846,16 @@ ensure_sequenza_in_lib() {
 
   if [[ "$need_install" -eq 1 ]]; then
     echo "[INFO] Installing sequenza ${expected_version} into ${lib_label} lib: $lib_dir"
-    if [[ "$lib_label" == "redesign" ]]; then
+    if [[ "$lib_label" == "redesign" && "$uses_bundled_core" -eq 0 ]]; then
       SEQUENZA_CORE_ROOT="$new_sequenza_utils_src_abs" \
       SEQUENZA_CORE_BUILD_DIR="$new_sequenza_core_build_dir" \
       R_LIBS="$lib_dir" R_LIBS_SITE="" R CMD INSTALL --library="$lib_dir" "$src_dir"
       printf '%s\n' "$new_sequenza_core_static_lib" > "$core_marker"
     else
       R_LIBS="$lib_dir" R_LIBS_SITE="" R CMD INSTALL --library="$lib_dir" "$src_dir"
+      if [[ "$lib_label" == "redesign" ]]; then
+        rm -f "$core_marker"
+      fi
     fi
     printf '%s\n' "$src_abs" > "$marker"
   fi
@@ -1093,7 +1162,7 @@ run_redesign_if_needed() {
       --tumor-pileup "$tumor_pileup" \
       --reference "$reference_fasta" \
       --ignore-nonchr-contigs \
-      --sequenza-src "$new_sequenza_src" \
+      --sequenza-src "$new_sequenza_test_src" \
       --sequenza-utils-src "$new_sequenza_utils_src" \
       --sample-id "$sample_id" \
       --threads "$threads" \
@@ -1117,7 +1186,7 @@ compare_file() {
 }
 
 ensure_sequenza_in_lib "$old_r_lib" "old" "$old_sequenza_src" "$old_seq_version" "$old_copynumber_src"
-ensure_sequenza_in_lib "$new_r_lib" "redesign" "$new_sequenza_src" "$new_seq_version" "$new_copynumber_src"
+ensure_sequenza_in_lib "$new_r_lib" "redesign" "$new_sequenza_test_src" "$new_seq_version" "$new_copynumber_src"
 report_r_lib_fingerprint "$old_r_lib" "old"
 report_r_lib_fingerprint "$new_r_lib" "redesign"
 
