@@ -6,7 +6,8 @@ extract_breaks <- function(data, data_het, ratio, baf, breaks, gamma, kmin,
         if (method %in% method_list) {
             if (method == "fast"){
                 breaks <- breaks_fast(ratio_win = ratio, baf_win = baf,
-                    gamma = gamma, kmin = kmin, chr = chromosome)
+                    gamma = gamma, kmin = kmin, chr = chromosome,
+                    assembly = assembly)
             } else {
                 breaks <- breaks_het(data = data_het, gamma = gamma,
                     kmin = kmin, assembly = assembly)
@@ -54,7 +55,7 @@ breaks_full <- function(data, gamma, kmin,
     breaks
 }
 
-breaks_fast <- function(ratio_win, baf_win, chr, gamma, kmin) {
+breaks_fast <- function(ratio_win, baf_win, chr, gamma, kmin, assembly) {
     BAF <- data.frame(chrom = chr,
         pos = c(baf_win[[1]]$start, tail(baf_win[[1]]$end, n = 1)),
         s1 = c(baf_win[[1]]$mean, tail(baf_win[[1]]$mean, n = 1)))
@@ -66,10 +67,10 @@ breaks_fast <- function(ratio_win, baf_win, chr, gamma, kmin) {
     not.cover <- is.na(logR$s1) & is.na(BAF$s1)
     BAF  <- BAF[!not.cover, ]
     logR <- logR[!not.cover, ]
-    logR.wins <- copynumber::winsorize(logR, verbose = FALSE)
-    allele.seg <- copynumber::aspcf(logR = logR.wins, BAF = BAF,
+    logR.wins <- winsorize(logR, verbose = FALSE, assembly = assembly)
+    allele.seg <- aspcf(logR = logR.wins, BAF = BAF,
         baf.thres = c(0, 0.5), verbose = FALSE,
-        gamma = gamma, kmin = kmin)
+        gamma = gamma, kmin = kmin, assembly = assembly)
     if (length(grep("^chr", chr)) > 0) {
         allele.seg$chrom <- paste0("chr", allele.seg$chrom)
     }
@@ -81,23 +82,24 @@ breaks_fast <- function(ratio_win, baf_win, chr, gamma, kmin) {
 
 
 find.breaks <- function(seqz.baf, gamma = 80, kmin = 10,
-    baf.thres = c(0, 0.5), verbose = FALSE, seg.algo = "aspcf", ...) {
+    baf.thres = c(0, 0.5), verbose = FALSE, seg.algo = "aspcf",
+    assembly = "hg19", ...) {
     chromosome <- gsub(x = seqz.baf$chromosome,
         pattern = "chr", replacement = "")
     logR = data.frame(chrom = chromosome,
         pos = seqz.baf$position,
         s1 = log2(seqz.baf$adjusted.ratio))
-    logR.wins <- copynumber::winsorize(logR, verbose = verbose)
+    logR.wins <- winsorize(logR, verbose = verbose, assembly = assembly)
     if (seg.algo == "aspcf"){
         BAF = data.frame(chrom = chromosome,
             pos = seqz.baf$position,
             s1 = seqz.baf$Bf)
-        allele.seg <- copynumber::aspcf(logR = logR.wins,
+        allele.seg <- aspcf(logR = logR.wins,
             BAF = BAF, baf.thres = baf.thres, verbose = verbose,
-            gamma = gamma, kmin = kmin, ...)
+            gamma = gamma, kmin = kmin, assembly = assembly, ...)
     } else if (seg.algo == "pcf") {
-        allele.seg <- copynumber::pcf(data = logR.wins, verbose = verbose,
-            gamma = gamma, kmin = kmin, ...)
+        allele.seg <- pcf(data = logR.wins, verbose = verbose,
+            gamma = gamma, kmin = kmin, assembly = assembly, ...)
     } else {
       stop("Segmentation algorithm must be either \'aspcf\' or \'pcf\'.")
     }

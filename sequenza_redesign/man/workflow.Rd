@@ -38,8 +38,8 @@
       with pattern \code{<prefix>_chrXX}, as produced by \code{sequenza_core}.}
   \item{window}{size of windows used when plotting mean and quartile ranges of depth ratios and B-allele frequencies. Smaller windows will take more time to compute.}
   \item{overlap}{integer specifying the number of overlapping windows.}
-  \item{gamma, kmin}{arguments passed to \code{\link{aspcf}} from the \pkg{copynumber} package.}
-  \item{gamma.pcf, kmin.pcf}{arguments passed to \code{\link{pcf}} from the \pkg{copynumber} package. The arguments are effective only when \code{breaks.method} is set to "full".}
+  \item{gamma, kmin}{arguments passed to the bundled \code{\link{aspcf}} implementation.}
+  \item{gamma.pcf, kmin.pcf}{arguments passed to the bundled \code{\link{pcf}} implementation. The arguments are effective only when \code{breaks.method} is set to "full".}
   \item{mufreq.treshold}{mutation frequency threshold.}
   \item{min.reads}{minimum number of reads above the quality threshold to accept the mutation call.}
   \item{min.reads.normal}{minimum number of reads used to determine the genotype in the normal sample.}
@@ -82,7 +82,7 @@
 \details{
    The first function, \code{sequenza.extract}, utilizes a range of functions from the sequenza package to read the raw data, normalize the depth.ratio for GC-content bias, perform allele-specific segmentation, filter for noisy mutations and bin the raw data for plotting. The computed objects are returned as a single list object.
 
-   The segmentation by default is performed using only the heterozygous position and the \code{\link{aspcf}} function from \pkg{copynumber} package. The \code{full} option in the \code{breaks.method} argument allow to combine results of the segmentation of all the data available, using the \code{\link{pcf}} function, and the default \code{\link{aspcf}} using only the heterozygous positions.
+   The segmentation by default is performed using only the heterozygous position and the bundled \code{\link{aspcf}} implementation. The \code{full} option in the \code{breaks.method} argument allow to combine results of the segmentation of all the data available, using the bundled \code{\link{pcf}} implementation, and the default \code{\link{aspcf}} using only the heterozygous positions.
 
    The second function, \code{sequenza.fit}, accepts the output from \code{sequenza.extract} and calls \code{\link{baf.model.fit}} to calculate the log-posterior probability for all pairs of the candidate ploidy and cellularity parameters.
 

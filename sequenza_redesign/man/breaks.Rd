@@ -4,12 +4,14 @@
 \title{Segmentation of sequencing data using an allele-specific copy number algorithm}
 
 \description{
-  This function uses \code{\link{aspcf}} or \code{\link{pcf}} from the package \pkg{copynumber} to segment depth ratio and B-allele frequency obtained from sequencing data.
+  This function uses the bundled \code{\link{aspcf}} or \code{\link{pcf}}
+  implementations to segment depth ratio and B-allele frequency obtained from
+  sequencing data.
 }
 
 \usage{
 find.breaks(seqz.baf, gamma = 80, kmin = 10, baf.thres = c(0, 0.5),
-            verbose = FALSE, seg.algo = "aspcf", ...)
+            verbose = FALSE, seg.algo = "aspcf", assembly = "hg19", ...)
 segment.breaks(seqz.tab, breaks, min.reads.baf = 1, weighted.mean = TRUE)
 }
 
@@ -17,6 +19,7 @@ segment.breaks(seqz.tab, breaks, min.reads.baf = 1, weighted.mean = TRUE)
   \item{seqz.baf}{an seqz file containing only the heterozygous positions.}
   \item{seqz.tab}{a complete seqz file.}
   \item{gamma, kmin, baf.thres, verbose}{arguments passed to the segmentation algorithm.}
+  \item{assembly}{genome assembly used for chromosome-arm assignment during winsorization and segmentation.}
   \item{breaks}{breaks as output by \code{find.breaks}.}
   \item{min.reads.baf}{threshold on the depth of the positions included to calculate the average BAF for segment.}
   \item{weighted.mean}{boolean to select if the segments have to calculated using the read depth as a weights to calculate depth ratio and B-allele frequency means.}
@@ -25,7 +28,10 @@ segment.breaks(seqz.tab, breaks, min.reads.baf = 1, weighted.mean = TRUE)
 }
 
 \details{
-  \pkg{copynumber} is a package to perform efficient segmentation of SNP-array data. The function \code{find.breaks} uses the algorithms from the \pkg{copynumber} package to find break points, where the default parameters have been optimized for sequencing data, but a careful choice of an optimal \code{gamma} value is advised.
+  The function \code{find.breaks} uses the bundled segmentation algorithms to
+  find break points, where the default parameters have been optimized for
+  sequencing data, but a careful choice of an optimal \code{gamma} value is
+  advised.
 }
 
 \examples{
