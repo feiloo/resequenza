@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  compose_sequenza_redesign_cran_bundle.sh [options]
+
+Compose a CRAN-style staged copy of sequenza_redesign under
+ephemeral_build_testdata/, inject sequenza_core source into that staged copy,
+and build the staged package with R CMD build. Optionally install the built
+tarball too.
+
+Options:
+  --package-src DIR   Source package dir (default: ./sequenza_redesign)
+  --core-src DIR      sequenza_core source dir
+                      Default detection order:
+                        1) ./sequenza_core
+                        2) ./sequenza-utils_redesign/sequenza_core
+  --workdir DIR       Staging root dir
+                      (default: ./ephemeral_build_testdata/sequenza_redesign_cran_bundle)
+  --install-lib DIR   Optional R library dir for R CMD INSTALL of built tarball
+  --no-check          Skip the default strict R CMD check --as-cran step
+  --force             Replace an existing staged package dir
+  -h, --help          Show this help
+
+Behavior:
+  - Copies sequenza_redesign into the workdir
+  - Removes external-link configure/Makevars from the staged copy
+  - Vendors sequenza_core source only into the staged copy under src/
+  - Writes src/Makevars and src/Makevars.win for in-package compilation
+  - Rewrites SystemRequirements in the staged DESCRIPTION to remove the
+    prebuilt-library requirement
+  - Runs R CMD build on the staged package
+  - Runs R CMD check --as-cran on the built tarball by default
+  - Optionally runs R CMD INSTALL on the built tarball
+USAGE
+}
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+package_src="${script_dir}/sequenza_redesign"
+core_src=""
+workdir="${script_dir}/ephemeral_build_testdata/sequenza_redesign_cran_bundle"
+install_lib=""
+run_check=1
+force=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --package-src)
+      package_src="$2"; shift 2 ;;
+    --core-src)
+      core_src="$2"; shift 2 ;;
+    --workdir)
+      workdir="$2"; shift 2 ;;
+    --install-lib)
+      install_lib="$2"; shift 2 ;;
+    --no-check)
+      run_check=0; shift ;;
+    --force)
+      force=1; shift ;;
+    -h|--help)
+      usage; exit 0 ;;
+    *)
+      echo "Error: unknown argument '$1'" >&2
+      usage >&2
+      exit 1 ;;
+  esac
+done
+
+check_cmd() {
+  local c="$1"
+  if ! command -v "$c" >/dev/null 2>&1; then
+    echo "Error: required command not found: $c" >&2
+    exit 1
+  fi
+}
+
+check_dir() {
+  local d="$1"
+  if [[ ! -d "$d" ]]; then
+    echo "Error: directory not found: $d" >&2
+    exit 1
+  fi
+}
+
+check_file() {
+  local f="$1"
+  if [[ ! -f "$f" ]]; then
+    echo "Error: file not found: $f" >&2
+    exit 1
+  fi
+}
+
+detect_core_src() {
+  local candidate
+  for candidate in \
+    "${script_dir}/sequenza_core" \
+    "${script_dir}/sequenza-utils_redesign/sequenza_core"
+  do
+    if [[ -d "$candidate/include/sequenza_core" && -f "$candidate/src/core.cpp" ]]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+write_staged_makevars() {
+  local out="$1"
+  cat >"$out" <<'EOF'
+CXX_STD = CXX17
+
+SEQUENZA_CORE_DIR = sequenza_core
+
+PKG_CPPFLAGS = -I$(SEQUENZA_CORE_DIR)/include -I$(SEQUENZA_CORE_DIR)/src
+PKG_LIBS = -lz
+
+OBJECTS = core_bindings.o sequenza_core_core.o sequenza_core_parsers.o
+
+sequenza_core_core.o: $(SEQUENZA_CORE_DIR)/src/core.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c $< -o $@
+
+sequenza_core_parsers.o: $(SEQUENZA_CORE_DIR)/src/parsers.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c $< -o $@
+EOF
+}
+
+check_cmd R
+check_cmd sed
+check_cmd cp
+
+check_dir "$package_src"
+check_file "${package_src}/DESCRIPTION"
+check_file "${package_src}/NAMESPACE"
+check_file "${package_src}/src/core_bindings.cpp"
+
+if [[ -z "$core_src" ]]; then
+  if ! core_src="$(detect_core_src)"; then
+    echo "Error: could not detect sequenza_core source dir." >&2
+    echo "Use --core-src DIR." >&2
+    exit 1
+  fi
+fi
+
+check_dir "$core_src"
+check_file "${core_src}/include/sequenza_core/core.hpp"
+check_file "${core_src}/src/core.cpp"
+check_file "${core_src}/src/parsers.cpp"
+check_file "${core_src}/src/parsers.h"
+
+mkdir -p "$workdir"
+distdir="${workdir}/dist"
+mkdir -p "$distdir"
+
+stage_pkg_dir="${workdir}/$(basename "$package_src")"
+if [[ -e "$stage_pkg_dir" ]]; then
+  if [[ "$force" -ne 1 ]]; then
+    echo "Error: staged package dir already exists: $stage_pkg_dir" >&2
+    echo "Use --force to replace it." >&2
+    exit 1
+  fi
+  rm -rf "$stage_pkg_dir"
+fi
+
+echo "[INFO] Staging package copy: $stage_pkg_dir"
+cp -a "$package_src" "$stage_pkg_dir"
+
+echo "[INFO] Composing sequenza_core source from: $core_src"
+rm -f "${stage_pkg_dir}/configure" \
+      "${stage_pkg_dir}/src/Makevars" \
+      "${stage_pkg_dir}/src/Makevars.in" \
+      "${stage_pkg_dir}/src/Makevars.win"
+rm -rf "${stage_pkg_dir}/src/sequenza_core"
+cp -a "$core_src" "${stage_pkg_dir}/src/sequenza_core"
+
+write_staged_makevars "${stage_pkg_dir}/src/Makevars"
+cp "${stage_pkg_dir}/src/Makevars" "${stage_pkg_dir}/src/Makevars.win"
+
+sed -i \
+  's/^SystemRequirements:.*/SystemRequirements: C++17, zlib/' \
+  "${stage_pkg_dir}/DESCRIPTION"
+
+echo "[INFO] Building CRAN-style source tarball"
+(
+  cd "$distdir"
+  R CMD build "$stage_pkg_dir"
+)
+
+tarball="$(find "$distdir" -maxdepth 1 -type f -name 'sequenza_*.tar.gz' | sort | tail -n 1)"
+if [[ -z "$tarball" ]]; then
+  echo "Error: R CMD build did not produce a tarball under $distdir" >&2
+  exit 1
+fi
+
+echo "[OK] Built tarball: $tarball"
+echo "[OK] Staged package dir: $stage_pkg_dir"
+
+if [[ -n "$install_lib" ]]; then
+  mkdir -p "$install_lib"
+  echo "[INFO] Installing built tarball into: $install_lib"
+  R CMD INSTALL --library="$install_lib" "$tarball"
+  echo "[OK] Installed tarball into: $install_lib"
+fi
+
+if [[ "$run_check" -eq 1 ]]; then
+  checkdir="${workdir}/check"
+  mkdir -p "$checkdir"
+  echo "[INFO] Running strict R CMD check --as-cran"
+  (
+    cd "$checkdir"
+    _R_CHECK_FORCE_SUGGESTS_=false R CMD check --as-cran "$tarball"
+  )
+  echo "[OK] R CMD check --as-cran completed"
+fi
