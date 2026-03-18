@@ -4,12 +4,11 @@
 \title{Read a seqz or acgt format file}
 
 \description{
-    Efficiently reads a seqz file into R.
+    Reads a partitioned seqz prefix produced by \code{sequenza_core} into R.
 }
 
 \usage{
     read.seqz(file, n_lines = NULL, col_types = "ciciidddcddccc", chr_name = NULL,
-        buffer = 33554432, parallel = 1,
         col_names = c("chromosome", "position", "base.ref", "depth.normal",
             "depth.tumor", "depth.ratio", "Af", "Bf", "zygosity.normal",
             "GC.percent", "good.reads", "AB.normal", "AB.tumor",
@@ -17,32 +16,26 @@
 }
 
 \arguments{
-    \item{file}{file name}
+    \item{file}{partitioned seqz prefix. The package expects files with
+        pattern \code{<prefix>_chrXX}, as produced by \code{sequenza_core}.}
     \item{col_types}{a string describing the classes of each columns of the
         input file (see \code{\link{read_tsv}}). The default value corresponds
         to the columns of a seqz file.}
     \item{chr_name}{if specified, only the selected chromosome will be
-        extracted instead of the entire file. For \code{tabix}-indexed files
-        this argument can also be used to extract coordinated-selected genomic
-        regions. E.g. \code{chr_name="5:1-1000000"} will select the first
-        megabase of chromosome 5.}
+        extracted instead of the entire file. The value must resolve to one
+        of the partition chromosomes, for example \code{"chr5"} or \code{5}.}
     \item{n_lines}{vector of length 2 specifying the first and last line to
-        read from the file. If specified, only the selected portion of the
-        file will be used.}
-    \item{buffer}{maximal size of each chunk in bytes(see
-        \code{\link{chunk.apply}}).}
-    \item{parallel}{integer, number of threads used to process a seqz file
-        (see \code{\link{chunk.apply}}).}
+        read from the file. This argument is not supported for partitioned
+        seqz inputs and will raise an error if specified.}
     \item{col_names}{names of the columns of the seqz file. The default
         corresponds to the column names of a seqz file.}
     \item{...}{any arguments accepted by \code{read_tsv}.}
 }
 
 \details{
-    \code{read.seqz} is a function that allows to efficiently access a
-    \code{seqz} file by chromosome or by line numbers. The function can also
-    access coordinate specific regions with \code{tabix}-indexed \code{seqz}
-    files.
+    \code{read.seqz} only supports the partitioned \code{seqz} layout produced
+    by the redesigned preprocessing path. The \code{file} argument must be a
+    prefix whose chromosome partitions are stored as \code{<prefix>_chrXX}.
     The specific content of a \code{seqz} file is explained in the \code{value}
     section.
 }
@@ -92,19 +85,10 @@
 \examples{
    \dontrun{
 
-    data_file <-  system.file("extdata", "example.seqz.txt.gz", package = "sequenza")
+    seqz_prefix <- "/path/to/sample.small.seqz"
 
-    ## read chromosome 1 from an seqz file.
-    seqz_data <- read.seqz(data_file, chr_name = 1)
-
-    ## Fast access to chromosome X using the file metrics
-    gc.stats <- gc.sample.stats(data_file)
-    chrX <- gc.stats$file.metrics[gc.stats$file.metrics$chr == "X", ]
-    seqz.data <- read.seqz(data_file, n_lines = c(chrX$start, chrX$end))
-
-    ## Compare the running time of the two different methods.
-    system.time(seqz.data <- read.seqz(data_file, n_lines = c(chrX$start, chrX$end)))
-    system.time(seqz.data <- read.seqz(data_file, chr_name = "X"))
+    ## Read chromosome 1 from a partitioned seqz prefix.
+    seqz_data <- read.seqz(seqz_prefix, chr_name = "chr1")
 
    }
 }

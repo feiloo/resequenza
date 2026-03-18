@@ -5,12 +5,11 @@ sequenza.extract <- function(file, window = 1e6, overlap = 1,
     min.fw.freq = 0, verbose = TRUE, chromosome.list = NULL,
     breaks = NULL, breaks.method = "het", assembly = "hg19",
     weighted.mean = TRUE, normalization.method = "mean",
-    ignore.normal = FALSE, parallel = 1, gc.stats = NULL,
+    ignore.normal = FALSE, gc.stats = NULL,
     segments.samples = FALSE){
 
     if (is.null(gc.stats)) {
-        gc.stats <- gc.sample.stats(file, verbose = verbose,
-            parallel = parallel)
+        gc.stats <- gc.sample.stats(file, verbose = verbose)
     }
     if (normalization.method == "mean") {
         gc.normal.vect <- mean_gc(gc.stats$normal)
@@ -41,7 +40,15 @@ sequenza.extract <- function(file, window = 1e6, overlap = 1,
     if (is.null(dim(breaks))) {
         breaks <- NULL
     }
-    partitioned.input <- is.seqz.partition.prefix(file)
+    if (!is.seqz.partition.prefix(file)) {
+        stop(
+            paste0(
+                "sequenza.extract only supports partitioned seqz prefixes ",
+                "produced by sequenza_core. Expected files with pattern ",
+                "<prefix>_chrXX."
+            )
+        )
+    }
     chr.vect <- as.character(gc.stats$file.metrics$chr)
     if (is.null(chromosome.list)) {
         chromosome.list <- chr.vect
@@ -52,18 +59,7 @@ sequenza.extract <- function(file, window = 1e6, overlap = 1,
         if (verbose) {
             message("Processing ", chr, ":", appendLF = TRUE)
         }
-        if (partitioned.input) {
-            seqz.data <- read.seqz(file, chr_name = chr)
-        } else {
-            tbi <- file.exists(paste0(file, ".tbi"))
-            if (tbi) {
-                seqz.data   <- read.seqz(file, chr_name = chr)
-            } else {
-                file.lines <- gc.stats$file.metrics[which(chr.vect == chr), ]
-                seqz.data   <- read.seqz(file, n_lines = c(file.lines$start,
-                    file.lines$end))
-            }
-        }
+        seqz.data <- read.seqz(file, chr_name = chr)
 
         norm_tumor_depth <- seqz.data$depth.tumor /
             gc.tumor.vect[as.character(seqz.data$GC.percent)]

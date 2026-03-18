@@ -114,10 +114,11 @@ sequenza−utils seqz_binning --seqz out.seqz.gz -w 50 -o out small.seqz.gz
 library(sequenza)
 ```
 
-In the package is provided a small *seqz* file
+The redesigned package expects a partitioned *seqz* prefix produced by
+`sequenza_core`
 
 ```{r data}
-data.file <-  system.file("extdata", "example.seqz.txt.gz", package = "sequenza")
+data.file <- "/path/to/sample.small.seqz"
 ```
 
 ```{r cp_data, echo=FALSE, message=FALSE}
@@ -131,7 +132,7 @@ CP <- CP.example
 The main interface consists of 3 functions:
 
  - sequenza.extract: process seqz data, normalization and segmentation
-```{r extract, message=FALSE, warning=FALSE, results="hide"}
+```{r extract, eval=FALSE, message=FALSE, warning=FALSE, results="hide"}
 test <- sequenza.extract(data.file, verbose = FALSE)
 ```
 
@@ -141,7 +142,7 @@ CP <- sequenza.fit(test)
 ```
 
  - sequenza.results: write files and plots using suggested or selected solution
-```{r results}
+```{r results, eval=FALSE}
 sequenza.results(sequenza.extract = test,
     cp.table = CP, sample.id = "Test",
     out.dir="TEST")

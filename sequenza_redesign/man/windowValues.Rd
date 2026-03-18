@@ -65,9 +65,8 @@
 \examples{
 
 \dontrun{
-    data.file <-  system.file("extdata", "example.seqz.txt.gz",
-        package = "sequenza")
-    seqz.data <- read.seqz(data.file)
+    data.file <- "/path/to/sample.small.seqz"
+    seqz.data <- read.seqz(data.file, chr_name = "chr1")
     # 1Mb windows, each window is overlapping with 1 other
     # adjacent window: depth ratio
     seqz.ratio <- windowValues(x = seqz.data$depth.ratio,

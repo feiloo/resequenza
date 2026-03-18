@@ -40,38 +40,18 @@ gc.sample.stats.partition <- function(file, col_types, verbose = TRUE) {
 }
 
 gc.sample.stats <- function(file, col_types = "c--dd----d----",
-    buffer = 33554432, parallel = 2L, verbose = TRUE) {
-    if (is.seqz.partition.prefix(file)) {
-        return(gc.sample.stats.partition(
-            file = file, col_types = col_types, verbose = verbose))
+    verbose = TRUE) {
+    if (!is.seqz.partition.prefix(file)) {
+        stop(
+            paste0(
+                "gc.sample.stats only supports partitioned seqz prefixes ",
+                "produced by sequenza_core. Expected files with pattern ",
+                "<prefix>_chrXX."
+            )
+        )
     }
-
-    con <- gzfile(file, "rb")
-
-    suppressWarnings(skip_line <- readLines(con, n = 1))
-    remove(skip_line)
-    parse_chunck <- function(x, col_types) {
-        x <- read_tsv(file = paste(mstrsplit(x), collapse = "\n"),
-            col_types = col_types, col_names = FALSE,
-            skip = 0, n_max = Inf, progress = FALSE)
-        gc.chunk.stats(x, verbose = verbose)
-    }
-    if (verbose){
-        message("Collecting GC information ", appendLF = FALSE)
-    }
-    chunk_apply_args <- list(
-        input = con, FUN = parse_chunck, col_types = col_types,
-        CH.MAX.SIZE = buffer)
-    # Newer iotools versions may drop/rename `parallel`; only pass when supported.
-    if ("parallel" %in% names(formals(chunk.apply))) {
-        chunk_apply_args$parallel <- parallel
-    }
-    res <- do.call(chunk.apply, chunk_apply_args)
-    close(con)
-    if (verbose){
-        message(" done\n")
-    }
-    unfold_gc(res, stats = TRUE)
+    gc.sample.stats.partition(
+        file = file, col_types = col_types, verbose = verbose)
 }
 
 unfold_gc <- function(x, stats = TRUE) {

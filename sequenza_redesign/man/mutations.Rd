@@ -40,15 +40,17 @@ A data frame, which in addition to some of the columns of the seqz table, contai
 
    \dontrun{
 
-data.file <-  system.file("extdata", "example.seqz.txt.gz", package = "sequenza")
-seqz.data  <- read.seqz(data.file)
+data.file <- "/path/to/sample.small.seqz"
+seqz.data  <- read.seqz(data.file, chr_name = "chr1")
 
 ## Normalize coverage by GC-content
-gc.stats <- gc.norm(x = seqz.data$depth.ratio,
-                    gc = seqz.data$GC.percent)
-gc.vect  <- setNames(gc.stats$raw.mean, gc.stats$gc.values)
-seqz.data$adjusted.ratio <- seqz.data$depth.ratio /
-                           gc.vect[as.character(seqz.data$GC.percent)]
+gc.stats <- gc.sample.stats(data.file)
+gc.normal.vect <- mean_gc(gc.stats$normal)
+gc.tumor.vect <- mean_gc(gc.stats$tumor)
+seqz.data$adjusted.ratio <- round((seqz.data$depth.tumor /
+                           gc.tumor.vect[as.character(seqz.data$GC.percent)]) /
+                           (seqz.data$depth.normal /
+                           gc.normal.vect[as.character(seqz.data$GC.percent)]), 3)
 
 ## Extract mutations
 mut.tab   <- mutation.table(seqz.data, mufreq.treshold = 0.15,

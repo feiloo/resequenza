@@ -32,18 +32,19 @@ segment.breaks(seqz.tab, breaks, min.reads.baf = 1, weighted.mean = TRUE)
 
   \dontrun{
 
-data.file <-  system.file("extdata", "example.seqz.txt.gz", package = "sequenza")
-# read all the chromosomes:
-seqz.data  <- read.seqz(data.file)
+data.file <- "/path/to/sample.small.seqz"
 # Gather genome wide GC-stats from raw file:
 gc.stats <- gc.sample.stats(data.file)
-gc.vect  <- setNames(gc.stats$raw.mean, gc.stats$gc.values)
 # Read only one chromosome:
-seqz.data  <- read.seqz(data.file, chr.name = 12)
+seqz.data  <- read.seqz(data.file, chr_name = "chr12")
 
 # Correct the coverage of the loaded chromosome:
-seqz.data$adjusted.ratio <- seqz.data$depth.ratio /
-                           gc.vect[as.character(seqz.data$GC.percent)]
+gc.normal.vect <- mean_gc(gc.stats$normal)
+gc.tumor.vect <- mean_gc(gc.stats$tumor)
+seqz.data$adjusted.ratio <- round((seqz.data$depth.tumor /
+                           gc.tumor.vect[as.character(seqz.data$GC.percent)]) /
+                           (seqz.data$depth.normal /
+                           gc.normal.vect[as.character(seqz.data$GC.percent)]), 3)
 # Select the heterozygous positions
 seqz.hom  <- seqz.data$zygosity.normal == 'hom'
 seqz.het  <- seqz.data[!seqz.hom, ]

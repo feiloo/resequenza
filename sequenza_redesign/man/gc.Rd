@@ -13,8 +13,8 @@
 }
 
 \usage{
-  gc.sample.stats(file, col_types = "c--dd----d----", buffer = 33554432,
-                 parallel = 2L, verbose = TRUE)
+  gc.sample.stats(file, col_types = "c--dd----d----",
+                 verbose = TRUE)
   gc.summary.plot(gc_list, mean.col = 1, median.col = 2,
      scale.subset = 1.5, ...)
   mean_gc(gc_list)
@@ -22,14 +22,11 @@
 }
 
 \arguments{
-  \item{file}{name of a file in the seqz format.}
+  \item{file}{partitioned seqz prefix in the seqz format. The package expects
+        files with pattern \code{<prefix>_chrXX}.}
   \item{col_types}{a string describing the classes of each columns of the
         input file (see \code{\link{read_tsv}}). The default value corresponds
         to the columns of a seqz file used for carculating GC statistics.}
-  \item{buffer}{maximal size of each chunk in bytes(see
-        \code{\link{chunk.apply}}).}
-  \item{parallel}{integer, number of threads used to process a seqz file
-        (see \code{\link{chunk.apply}}).}
   \item{verbose}{logical. If TRUE (the default) the function retuns information
         in the console.}
   \item{gc_list}{a normal or tumor list resulting from the
@@ -43,7 +40,7 @@
 
 \details{
   \code{gc.sample.stats} extracts depths and GC-content inforation for the
-  tumor and the control samples from an seqz file
+  tumor and the control samples from a partitioned seqz prefix
   it returns a list with 3 elements: \code{file.metrics}, \code{normal} and
   \code{tumor}.
 
@@ -70,7 +67,7 @@ A list with the following elements:
 
 \dontrun{
 
-data.file <-  system.file("extdata", "example.seqz.txt.gz", package = "sequenza")
+data.file <- "/path/to/sample.small.seqz"
 # read all the chromosomes:
 gc_info <- gc.sample.stats(data.file)
 

@@ -16,7 +16,7 @@
     min.fw.freq = 0, verbose = TRUE, chromosome.list = NULL,
     breaks = NULL, breaks.method = "het", assembly = "hg19",
     weighted.mean = TRUE, normalization.method = "mean",
-    ignore.normal = FALSE, parallel = 1, gc.stats = NULL,
+    ignore.normal = FALSE, gc.stats = NULL,
     segments.samples = FALSE)
 
   sequenza.fit(sequenza.extract, female = TRUE, N.ratio.filter = 10,
@@ -34,7 +34,8 @@
 }
 
 \arguments{
-  \item{file}{the name of the seqz file to read.}
+  \item{file}{the partitioned seqz prefix to read. The package expects files
+      with pattern \code{<prefix>_chrXX}, as produced by \code{sequenza_core}.}
   \item{window}{size of windows used when plotting mean and quartile ranges of depth ratios and B-allele frequencies. Smaller windows will take more time to compute.}
   \item{overlap}{integer specifying the number of overlapping windows.}
   \item{gamma, kmin}{arguments passed to \code{\link{aspcf}} from the \pkg{copynumber} package.}
@@ -54,8 +55,6 @@
   \item{weighted.mean}{boolean to select if the segments should be calculated using the read depth as weights to calculate depth ratio and B-allele frequency means.}
   \item{normalization.method}{string defining the operation to perform during the GC-normalization process. Possible values are \code{mean} (default) and \code{median}. A \code{median} normalization is preferable with noisy data.}
   \item{ignore.normal}{boolean, when set to TRUE the process will ignore the normal coverage and perform the analysis by using the normalized tumor coverage.}
-  \item{parallel}{integer, number of threads used to process a seqz file
-        (see \code{\link{chunk.apply}}).}
   \item{gc.stats}{object returned from the function \code{\link{gc.sample.stats}}. If \code{NULL} the object will be computed from the input file.}
   \item{segments.samples}{EXPERIMENTAL. Segment both tumor and normal samples separately, and add it to the QC plots.}
   \item{sequenza.extract}{a list of objects as output from the \code{sequenza.extract} function.}
@@ -102,8 +101,7 @@
 \examples{
   \dontrun{
 
-data.file <-  system.file("extdata", "example.seqz.txt.gz",
-              package = "sequenza")
+data.file <- "/path/to/sample.small.seqz"
 test <- sequenza.extract(data.file)
 test.CP   <- sequenza.fit(test)
 sequenza.results(test, test.CP, out.dir = "example",

@@ -43,17 +43,8 @@ importFrom("squash",
     "colorgram",
     "makecmap"
 )
-importFrom("iotools",
-    "mstrsplit",
-    "chunk.apply"
-)
-
 importFrom("readr",
     "read_tsv"
-)
-
-importFrom("seqminer",
-    "tabix.read"
 )
 
 importFrom("copynumber",

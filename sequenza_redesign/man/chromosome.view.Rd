@@ -76,19 +76,19 @@
 \examples{
     \dontrun{
 
-    data.file <-  system.file("extdata", "example.seqz.txt.gz",
-        package = "sequenza")
-    # read all the chromosomes:
-    seqz.data  <- read.seqz(data.file)
+    data.file <- "/path/to/sample.small.seqz"
     # Gather genome wide GC-stats from raw file:
     gc.stats <- gc.sample.stats(data.file)
-    gc.vect  <- setNames(gc.stats$raw.mean, gc.stats$gc.values)
+    gc.normal.vect <- mean_gc(gc.stats$normal)
+    gc.tumor.vect <- mean_gc(gc.stats$tumor)
     # Read only one chromosome:
-    seqz.data  <- read.seqz(data.file, chr.name = 1)
+    seqz.data  <- read.seqz(data.file, chr_name = "chr1")
 
     # Correct the coverage of the loaded chromosome:
-    seqz.data$adjusted.ratio <- seqz.data$depth.ratio /
-        gc.vect[as.character(seqz.data$GC.percent)]
+    seqz.data$adjusted.ratio <- round((seqz.data$depth.tumor /
+        gc.tumor.vect[as.character(seqz.data$GC.percent)]) /
+        (seqz.data$depth.normal /
+        gc.normal.vect[as.character(seqz.data$GC.percent)]), 3)
     # Select the heterozygous positions
     seqz.hom  <- seqz.data$zygosity.normal == 'hom'
     seqz.het  <- seqz.data[!seqz.hom, ]
@@ -111,9 +111,9 @@
         min.reads = 40, max.mut.types = 1, min.type.freq = 0.9,
         segments = seg.s1)
     # chromosome view without parametes:
-    chromosome.view(mut.tab = mut.tab[mut.tab$chromosome == "1",],
+    chromosome.view(mut.tab = mut.tab[mut.tab$chromosome == "chr1",],
         baf.windows = seqz.b.win[[1]], ratio.windows = seqz.r.win[[1]],
-        min.N.ratio = 1, segments = seg.s1[seg.s1$chromosome == "1",],
+        min.N.ratio = 1, segments = seg.s1[seg.s1$chromosome == "chr1",],
         main = "Chromosome 1")
 
     # filter out small ambiguous segments, and weight the segments by size:
@@ -139,9 +139,9 @@
     seg.s1 <- cbind(seg.s1, cn.alleles)
 
     # Chromosome view with estimated paramenters:
-    chromosome.view(mut.tab = mut.tab[mut.tab$chromosome == "1",],
+    chromosome.view(mut.tab = mut.tab[mut.tab$chromosome == "chr1",],
         baf.windows = seqz.b.win[[1]], ratio.windows = seqz.r.win[[1]],
-        min.N.ratio = 1, segments = seg.s1[seg.s1$chromosome == "1",],
+        min.N.ratio = 1, segments = seg.s1[seg.s1$chromosome == "chr1",],
         main = "Chromosome 1", cellularity = cellularity, ploidy = ploidy,
         avg.depth.ratio = 1, BAF.style = "lines")
     }

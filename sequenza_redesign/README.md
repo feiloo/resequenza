@@ -86,14 +86,13 @@ sequenza−utils seqz_binning --seqz out.seqz.gz -w 50 -o out small.seqz.gz
 library(sequenza)
 ```
 
-In the package is provided a small *seqz* file
+The redesigned package expects a partitioned *seqz* prefix produced by
+\code{sequenza_core}
 
 ``` r
-data.file <-  system.file("data", "example.seqz.txt.gz", package = "sequenza")
+data.file <- "/path/to/sample.small.seqz"
 data.file
 ```
-
-    ## [1] "/usr/local/lib/R/3.4/site-library/sequenza/data/example.seqz.txt.gz"
 
 The main interface consists of 3 functions:
 

@@ -56,16 +56,13 @@
 \examples{
     \dontrun{
 
-    data.file <-  system.file("extdata", "example.seqz.txt.gz",
-        package = "sequenza")
-    # read all the chromosomes:
-    seqz.data <- read.seqz(data.file)
+    data.file <- "/path/to/sample.small.seqz"
     # Gather genome wide GC-stats from raw file:
     gc.stats <- gc.sample.stats(data.file)
     gc.normal.vect <- mean_gc(gc.stats$normal)
     gc.tumor.vect <- mean_gc(gc.stats$tumor)
     # Read only one chromosome:
-    seqz.data <- read.seqz(data.file, chr_name = "1")
+    seqz.data <- read.seqz(data.file, chr_name = "chr1")
 
     # Correct the coverage of the loaded chromosome:
     seqz.data$adjusted.ratio <- round((seqz.data$depth.tumor /
