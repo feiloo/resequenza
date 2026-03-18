@@ -72,7 +72,9 @@
   \item{ratio.priority}{logical, if TRUE only the depth ratio will be used to determine the copy number state, while the Bf value will be used to determine the number of B-alleles.}
   \item{sample.id}{identifier of the sample, to be used as a prefix for saved objects.}
   \item{out.dir}{output directory where the files and objects will be saved.}
-  \item{mc.cores}{legacy argument to set the number of cores, but it refers to the \code{cl} of \code{\link{pblapply}}. It uses \code{\link{mclapply}} when set to an integer.}
+  \item{mc.cores}{legacy argument to set the number of cores. The internal
+  helper uses \code{\link[parallel]{mclapply}} when set to an integer greater
+  than 1 on Unix-like systems.}
 
 }
 

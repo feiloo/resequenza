@@ -20,8 +20,8 @@
 \arguments{
     \item{cellularity}{vector of cellularity values to be tested.}
     \item{ploidy}{vector of ploidy values to be tested.}
-    \item{mc.cores}{number of cores to use, defined as in
-        \code{\link{pblapply}}.}
+    \item{mc.cores}{number of cores to use. When greater than 1 on Unix-like
+        systems, the internal helper uses \code{\link[parallel]{mclapply}}.}
     \item{...}{any argument accepted by \code{\link{mufreq.bayes}} or
         \code{\link{baf.bayes}}.}
 }

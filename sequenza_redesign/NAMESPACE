@@ -35,10 +35,6 @@ importFrom("squash",
     "makecmap"
 )
 
-importFrom("pbapply",
-    "pblapply"
-)
-
 importFrom("squash",
     "colorgram",
     "makecmap"
