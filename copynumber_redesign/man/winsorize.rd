@@ -46,12 +46,12 @@ Any missing values in \code{data} imply that the Winsorized value and outlier st
 
 
 \examples{
-#Lymphoma data
-data(lymphoma)
-#Take out a smaller subset of 3 samples (using subsetData):
-sub.lymphoma <- subsetData(lymphoma,sample=1:3)
-
-#Do MAD Winsorization:
-wins.data <- winsorize(data=sub.lymphoma)
-         
+\dontrun{
+cn <- data.frame(
+    chrom = c(1, 1, 1, 1, 1),
+    pos = c(1, 2, 3, 4, 5),
+    sample1 = c(0.1, 0.1, 4.5, 0.2, 0.2)
+)
+wins.data <- winsorize(data = cn, verbose = FALSE)
+}
 }

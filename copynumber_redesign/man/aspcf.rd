@@ -42,10 +42,12 @@ Segmentation is done separately on each chromosome arm in each sample.
 }
 
 \note{
-It will usually be advisable to Winsorize the logR data before running \code{aspcf}, see \code{\link{winsorize}} on this. Missing values are not allowed in \code{logR}, see \code{imputeMissing} for imputation of missing copy number values. 
+It will usually be advisable to Winsorize the logR data before running
+\code{aspcf}, see \code{\link{winsorize}}. Missing values are not allowed in
+\code{logR}.
 }
 
-\seealso{\code{\link{plotAllele}}, \code{\link{winsorize}}}
+\seealso{\code{\link{winsorize}}}
                                                               
 \references{Nilsen and Liestoel et al., "Copynumber: Efficient algorithms for single- and multi-track copy number segmentation", BMC Genomics 13:591 (2012), doi:10.1186/1471-2164-13-59}
 
@@ -53,14 +55,18 @@ It will usually be advisable to Winsorize the logR data before running \code{asp
 
 
 \examples{
-#Load LogR and BAF data:
-data(logR)
-data(BAF)
-
-#First winsorize logR to handle outliers:
-wins.logR <- winsorize(logR)
-
-#Run aspcf:
-aspcf.segments <- aspcf(wins.logR,BAF)
-
+\dontrun{
+logR <- data.frame(
+    chrom = c(1, 1, 1, 1),
+    pos = c(1, 2, 3, 4),
+    sample1 = c(0.1, 0.2, 0.15, 0.18)
+)
+BAF <- data.frame(
+    chrom = c(1, 1, 1, 1),
+    pos = c(1, 2, 3, 4),
+    sample1 = c(0.45, 0.48, 0.12, 0.10)
+)
+wins.logR <- winsorize(logR, verbose = FALSE)
+aspcf.segments <- aspcf(wins.logR, BAF, verbose = FALSE)
+}
 }

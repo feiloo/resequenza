@@ -50,22 +50,14 @@ It is usually advisable to Winsorize data before running pcf, see \code{\link{wi
 
 Missing copy number values are allowed. These are kept out of the pcf analysis, and copy number estimates for missing observations are later set to be the same as the estimate of the nearest observed probe.
 }
-\seealso{
-\code{\link{multipcf}}
-}
-
 \examples{
-#Load the lymphoma data set:
-data(lymphoma)
-
-#Take out a smaller subset of 3 samples (using subsetData):
-sub.lymphoma <- subsetData(lymphoma,sample=1:3)
-
-#First winsorize data to handle outliers:
-wins.lymph <- winsorize(sub.lymphoma)
-
-#Run pcf (using small gamma because of low-density data):
-pcf.segments <- pcf(data=wins.lymph,gamma=12,Y=sub.lymphoma)
-
-
+\dontrun{
+cn <- data.frame(
+    chrom = c(1, 1, 1, 1, 1),
+    pos = c(1, 2, 3, 4, 5),
+    sample1 = c(0.1, 0.1, 0.8, 0.9, 0.95)
+)
+wins.cn <- winsorize(cn, verbose = FALSE)
+pcf.segments <- pcf(data = wins.cn, Y = cn, gamma = 12, verbose = FALSE)
+}
 }
