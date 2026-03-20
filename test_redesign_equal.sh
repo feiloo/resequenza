@@ -12,9 +12,12 @@ and compare key result files for equality.
 Defaults assume this repository layout and WES demo BAMs.
 
 Options:
-  --tumor-bam FILE       Tumor BAM (default: WES_EA_T_1.bwa.dedup.bam)
-  --normal-bam FILE      Normal BAM (default: WES_EA_N_1.bwa.dedup.bam)
-  --reference FILE       Reference FASTA (default: reference/Homo_sapiens_assembly38.fasta)
+  --tumor-bam FILE       Tumor BAM
+                         (default: ephemeral_build_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam)
+  --normal-bam FILE      Normal BAM
+                         (default: ephemeral_build_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam)
+  --reference FILE       Reference FASTA
+                         (default: ephemeral_build_testdata/reference/Homo_sapiens_assembly38.fasta)
   --old-sequenza-src DIR Old/reference sequenza source dir (default: sequenza)
   --new-sequenza-src DIR Redesign sequenza source dir (default: sequenza_redesign)
   --new-sequenza-utils-src DIR
@@ -25,7 +28,8 @@ Options:
   --old-outdir DIR       Baseline output directory (default: ephemeral_build_testdata/out_wes_old300)
   --new-outdir DIR       Redesign output directory (default: ephemeral_build_testdata/out_wes_redesign300)
   --tmpdir DIR           Temporary working directory (default: ephemeral_build_testdata/tmp/redesign_equal)
-  --cache-r-lib DIR      Optional shared cache lib to copy packages from first (default: .Rlib)
+  --cache-r-lib DIR      Optional shared cache lib to copy packages from first
+                         (default: ephemeral_build_testdata/r_libs/cache)
   --old-copynumber-src DIR
                          Local copynumber source dir for baseline (default: copynumber)
   --new-copynumber-src DIR
@@ -65,10 +69,11 @@ USAGE
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+data_root="${script_dir}/ephemeral_build_testdata"
 
-tumor_bam="${script_dir}/WES_EA_T_1.bwa.dedup.bam"
-normal_bam="${script_dir}/WES_EA_N_1.bwa.dedup.bam"
-reference="${script_dir}/reference/Homo_sapiens_assembly38.fasta"
+tumor_bam="${data_root}/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam"
+normal_bam="${data_root}/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam"
+reference="${data_root}/reference/Homo_sapiens_assembly38.fasta"
 old_sequenza_src="${script_dir}/sequenza"
 new_sequenza_src="${script_dir}/sequenza_redesign"
 new_sequenza_utils_src="${script_dir}/sequenza-utils_redesign"
@@ -76,11 +81,10 @@ compose_redesign_script="${script_dir}/compose_sequenza_redesign_cran_bundle.sh"
 sample_id="tumor_vs_normal"
 threads=20
 bin_width=50
-data_root="${script_dir}/ephemeral_build_testdata"
 old_outdir="${data_root}/out_wes_old300"
 new_outdir="${data_root}/out_wes_redesign300"
 tmpdir="${data_root}/tmp/redesign_equal"
-cache_r_lib="${script_dir}/.Rlib"
+cache_r_lib="${data_root}/r_libs/cache"
 old_copynumber_src="${script_dir}/copynumber"
 new_copynumber_src="${script_dir}/copynumber_redesign"
 old_iotools_pin="0.3-2"

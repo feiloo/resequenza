@@ -18,7 +18,7 @@ Required:
   --reference FILE       Reference FASTA (used by merged preprocessing)
 
 Optional:
-  --outdir DIR           Output directory (default: ./sequenza_redesign_run)
+  --outdir DIR           Output directory (default: ./ephemeral_build_testdata/sequenza_redesign_run)
   --sample-id ID         Sample prefix (default: tumor_vs_normal)
   --threads N            Parallel workers for preprocessing (default: all CPUs)
   --chromosome-selection MODE
@@ -41,9 +41,9 @@ Example:
   ./run_sequenza_redesign.sh \
     --normal-pileup input/normal.pileup.gz \
     --tumor-pileup input/tumor.pileup.gz \
-    --reference reference/Homo_sapiens_assembly38.fasta \
+    --reference ephemeral_build_testdata/reference/Homo_sapiens_assembly38.fasta \
     --sample-id WES_EA_T1_vs_N1 \
-    --outdir out_wes_redesign \
+    --outdir ephemeral_build_testdata/out_wes_redesign \
     --threads 20
 USAGE
 }
@@ -52,7 +52,8 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 original_args=("$@")
 
 # Defaults
-outdir="${script_dir}/sequenza_redesign_run"
+data_root="${script_dir}/ephemeral_build_testdata"
+outdir="${data_root}/sequenza_redesign_run"
 sample_id="tumor_vs_normal"
 detect_default_threads() {
   if command -v nproc >/dev/null 2>&1; then
@@ -73,7 +74,7 @@ tumor_pileup=""
 reference=""
 sequenza_src="${script_dir}/sequenza_redesign"
 sequenza_utils_src="${script_dir}/sequenza-utils_redesign"
-r_lib="${script_dir}/ephemeral_build_testdata/r_libs/run_sequenza_redesign"
+r_lib="${data_root}/r_libs/run_sequenza_redesign"
 memory_max="100G"
 memory_swap_max="0"
 enable_systemd_limit=1

@@ -11,13 +11,15 @@ Download GATK GRCh38 reference genome files:
   - Homo_sapiens_assembly38.dict
 
 Options:
-  -o OUTPUT_DIR  Directory to store downloaded files (default: ./reference)
+  -o OUTPUT_DIR  Directory to store downloaded files
+                 (default: ./ephemeral_build_testdata/reference)
   -f             Force re-download even if files already exist
   -h             Show this help message
 USAGE
 }
 
-output_dir="reference"
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+output_dir="${script_dir}/ephemeral_build_testdata/reference"
 force=0
 
 while getopts ":o:fh" opt; do

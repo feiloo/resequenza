@@ -152,9 +152,11 @@ Use this when running the pipeline so R can find user-installed packages:
 
 Then run (without the trailing comma):
   ./run_sequenza_cnv.sh \
-    --tumor-r1 WES_EA_T_1_R1.fastq.gz --tumor-r2 WES_EA_T_1_R2.fastq.gz \
-    --normal-r1 WES_EA_N_1_R1.fastq.gz --normal-r2 WES_EA_N_1_R2.fastq.gz \
-    --reference reference/Homo_sapiens_assembly38.fasta \
+    --tumor-r1 ephemeral_build_testdata/seqc_wes_data/WES_EA_T_1_R1.fastq.gz \
+    --tumor-r2 ephemeral_build_testdata/seqc_wes_data/WES_EA_T_1_R2.fastq.gz \
+    --normal-r1 ephemeral_build_testdata/seqc_wes_data/WES_EA_N_1_R1.fastq.gz \
+    --normal-r2 ephemeral_build_testdata/seqc_wes_data/WES_EA_N_1_R2.fastq.gz \
+    --reference ephemeral_build_testdata/reference/Homo_sapiens_assembly38.fasta \
     --threads 20 --no-systemd-limit
 MSG
 }

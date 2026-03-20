@@ -12,7 +12,7 @@ CNV targets bundled in SEQC_CNV_raw_data.zip.
 Default inputs:
   old:      ephemeral_build_testdata/out_wes_old300/results/tumor_vs_normal_segments.txt
   redesign: ephemeral_build_testdata/out_wes_redesign300/results/tumor_vs_normal_segments.txt
-  target:   benchmark_target/seqc2/cnv_target/SEQC_CNV_raw_data.zip
+  target:   ephemeral_build_testdata/benchmark_target/seqc2/cnv_target/SEQC_CNV_raw_data.zip
 
 Options:
   --old-segments FILE         Old/reference segments file
@@ -34,14 +34,15 @@ USAGE
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+data_root="${script_dir}/ephemeral_build_testdata"
 
-default_old_segments="${script_dir}/ephemeral_build_testdata/out_wes_old300/results/tumor_vs_normal_segments.txt"
-default_new_segments="${script_dir}/ephemeral_build_testdata/out_wes_redesign300/results/tumor_vs_normal_segments.txt"
-default_target_zip="${script_dir}/benchmark_target/seqc2/cnv_target/SEQC_CNV_raw_data.zip"
+default_old_segments="${data_root}/out_wes_old300/results/tumor_vs_normal_segments.txt"
+default_new_segments="${data_root}/out_wes_redesign300/results/tumor_vs_normal_segments.txt"
+default_target_zip="${data_root}/benchmark_target/seqc2/cnv_target/SEQC_CNV_raw_data.zip"
 old_segments="$default_old_segments"
 new_segments="$default_new_segments"
 target_zip="$default_target_zip"
-out_tsv="${script_dir}/benchmark_target/seqc2/cnv_target/benchmark_old_redesign_vs_targets.tsv"
+out_tsv="${data_root}/benchmark_target/seqc2/cnv_target/benchmark_old_redesign_vs_targets.tsv"
 compare_events="ALL"
 max_precision_drop="0.05"
 max_recall_drop="0.05"

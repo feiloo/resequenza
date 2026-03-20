@@ -22,7 +22,7 @@ Required:
   --reference FILE     Reference FASTA
 
 Optional:
-  --outdir DIR         Output directory (default: ./sequenza_run)
+  --outdir DIR         Output directory (default: ./ephemeral_build_testdata/sequenza_run)
   --sample-id ID       Sample prefix (default: tumor_vs_normal)
   --threads N          Threads for alignment and bam2seqz parallelism (default: 8)
   --bin-width N        seqz binning window (default: 50)
@@ -34,16 +34,19 @@ Optional:
 
 Example (FASTQ mode):
   ./run_sequenza_cnv.sh \
-    --tumor-r1 WES_EA_T_1_R1.fastq.gz --tumor-r2 WES_EA_T_1_R2.fastq.gz \
-    --normal-r1 WES_EA_N_1_R1.fastq.gz --normal-r2 WES_EA_N_1_R2.fastq.gz \
-    --reference reference/Homo_sapiens_assembly38.fasta \
-    --sample-id WES_EA_T1_vs_N1 --outdir out_wes --threads 8
+    --tumor-r1 ephemeral_build_testdata/seqc_wes_data/WES_EA_T_1_R1.fastq.gz \
+    --tumor-r2 ephemeral_build_testdata/seqc_wes_data/WES_EA_T_1_R2.fastq.gz \
+    --normal-r1 ephemeral_build_testdata/seqc_wes_data/WES_EA_N_1_R1.fastq.gz \
+    --normal-r2 ephemeral_build_testdata/seqc_wes_data/WES_EA_N_1_R2.fastq.gz \
+    --reference ephemeral_build_testdata/reference/Homo_sapiens_assembly38.fasta \
+    --sample-id WES_EA_T1_vs_N1 --outdir ephemeral_build_testdata/out_wes --threads 8
 
 Example (BAM mode):
   ./run_sequenza_cnv.sh \
-    --tumor-bam WES_EA_T_1.bwa.dedup.bam --normal-bam WES_EA_N_1.bwa.dedup.bam \
-    --reference reference/Homo_sapiens_assembly38.fasta \
-    --sample-id WES_EA_T1_vs_N1 --outdir out_wes
+    --tumor-bam ephemeral_build_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam \
+    --normal-bam ephemeral_build_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam \
+    --reference ephemeral_build_testdata/reference/Homo_sapiens_assembly38.fasta \
+    --sample-id WES_EA_T1_vs_N1 --outdir ephemeral_build_testdata/out_wes
 USAGE
 }
 
@@ -51,12 +54,13 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 original_args=("$@")
 
 # Defaults
-outdir="${script_dir}/sequenza_run"
+data_root="${script_dir}/ephemeral_build_testdata"
+outdir="${data_root}/sequenza_run"
 sample_id="tumor_vs_normal"
 threads=8
 bin_width=50
 reference=""
-r_lib="${script_dir}/ephemeral_build_testdata/r_libs/run_sequenza_cnv"
+r_lib="${data_root}/r_libs/run_sequenza_cnv"
 old_iotools_pin="0.3-2"
 memory_max="100G"
 memory_swap_max="0"

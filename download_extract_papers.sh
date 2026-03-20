@@ -1,3 +1,69 @@
-wget https://pmc.ncbi.nlm.nih.gov/articles/PMC4269342/pdf/mdu479.pdf
+#!/usr/bin/env bash
+set -euo pipefail
 
+usage() {
+  cat <<'USAGE'
+Usage: download_extract_papers.sh [-o OUTPUT_DIR] [-f]
+
+Download reference papers used in this workspace.
+
+Options:
+  -o OUTPUT_DIR  Directory to store downloaded PDFs
+                 (default: ./ephemeral_build_testdata/papers_references)
+  -f             Force re-download even if files already exist
+  -h             Show this help message
+USAGE
+}
+
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+output_dir="${script_dir}/ephemeral_build_testdata/papers_references"
+force=0
+
+while getopts ":o:fh" opt; do
+  case "${opt}" in
+    o) output_dir="${OPTARG}" ;;
+    f) force=1 ;;
+    h)
+      usage
+      exit 0
+      ;;
+    :)
+      echo "Error: option -${OPTARG} requires an argument." >&2
+      usage >&2
+      exit 1
+      ;;
+    \?)
+      echo "Error: invalid option -${OPTARG}" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+mkdir -p "${output_dir}"
+
+download_file() {
+  local url="$1"
+  local dest="$2"
+
+  if [[ ${force} -eq 0 && -s "${dest}" ]]; then
+    echo "Skipping existing file: ${dest}"
+    return
+  fi
+
+  if command -v curl >/dev/null 2>&1; then
+    curl -fL --retry 3 --retry-delay 2 -o "${dest}" "${url}"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -O "${dest}" "${url}"
+  else
+    echo "Error: neither curl nor wget is installed." >&2
+    exit 1
+  fi
+}
+
+download_file \
+  "https://pmc.ncbi.nlm.nih.gov/articles/PMC4269342/pdf/mdu479.pdf" \
+  "${output_dir}/mdu479.pdf"
+
+echo "Done. Paper downloads are in: ${output_dir}"
 

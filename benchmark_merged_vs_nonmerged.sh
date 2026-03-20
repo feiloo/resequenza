@@ -19,7 +19,7 @@ Options:
   --tumor-pileup FILE     Tumor/indexed pileup.gz
                           (default: ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz)
   --reference FILE        Reference FASTA for merged mpile2seqz_binning
-                          (default: reference/Homo_sapiens_assembly38.fasta)
+                          (default: ephemeral_build_testdata/reference/Homo_sapiens_assembly38.fasta)
   --gc-wig FILE           GC wiggle gz file
                           (used by non-merged mpile2seqz only)
                           (default: ephemeral_build_testdata/out_wes_old300/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz)
@@ -48,18 +48,19 @@ USAGE
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+data_root="${script_dir}/ephemeral_build_testdata"
 default_normal_pileup="${script_dir}/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.normal.pileup.gz"
 default_tumor_pileup="${script_dir}/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz"
-default_reference_fasta="${script_dir}/reference/Homo_sapiens_assembly38.fasta"
+default_reference_fasta="${data_root}/reference/Homo_sapiens_assembly38.fasta"
 default_gc_wig="${script_dir}/ephemeral_build_testdata/out_wes_old300/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz"
-default_normal_bam="${script_dir}/WES_EA_N_1.bwa.dedup.bam"
-default_tumor_bam="${script_dir}/WES_EA_T_1.bwa.dedup.bam"
+default_normal_bam="${data_root}/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam"
+default_tumor_bam="${data_root}/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam"
 normal_pileup="$default_normal_pileup"
 tumor_pileup="$default_tumor_pileup"
 reference_fasta="$default_reference_fasta"
 gc_wig="$default_gc_wig"
 sequtils_dir="${script_dir}/sequenza-utils_redesign"
-outdir="${script_dir}/ephemeral_build_testdata/bench_merge_vs_nonmerged"
+outdir="${data_root}/bench_merge_vs_nonmerged"
 runs=3
 window=50
 depth_sum=20

@@ -12,7 +12,8 @@ Default behavior downloads:
   2) CNV benchmark package zip (analysis/CNVs/SEQC_CNV_raw_data.zip)
 
 Options:
-  -o DIR                    Output directory (default: ./benchmark_target/seqc2)
+  -o DIR                    Output directory
+                            (default: ./ephemeral_build_testdata/benchmark_target/seqc2)
   --small-variant-only      Download only small-variant truth files
   --cnv-only                Download only CNV target package
   --extract-cnv             Unzip CNV package after download
@@ -22,11 +23,12 @@ Options:
 Examples:
   bash download_seqc_truth_target.sh
   bash download_seqc_truth_target.sh --cnv-only --extract-cnv
-  bash download_seqc_truth_target.sh -o data/seqc2_truth -f
+  bash download_seqc_truth_target.sh -o ./ephemeral_build_testdata/benchmark_target/seqc2 -f
 USAGE
 }
 
-outdir="benchmark_target/seqc2"
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+outdir="${script_dir}/ephemeral_build_testdata/benchmark_target/seqc2"
 force=0
 download_small_variant=1
 download_cnv=1

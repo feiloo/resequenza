@@ -9,26 +9,31 @@ Usage:
 Downsample paired WES BAMs (tumor + normal) and create BAM indexes.
 
 Options:
-  --tumor-bam FILE     Tumor BAM input (default: WES_EA_T_1.bwa.dedup.bam)
-  --normal-bam FILE    Normal BAM input (default: WES_EA_N_1.bwa.dedup.bam)
+  --tumor-bam FILE     Tumor BAM input
+                       (default: ./ephemeral_build_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam)
+  --normal-bam FILE    Normal BAM input
+                       (default: ./ephemeral_build_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam)
   --fraction FLOAT     Fraction of reads to keep in (0,1] (default: 0.30)
   --threads N          samtools threads (default: 20)
   --seed N             Subsampling seed (default: 42)
-  --outdir DIR         Output directory (default: .)
+  --outdir DIR         Output directory (default: ./ephemeral_build_testdata/downsampled)
   --force              Overwrite existing downsampled BAMs
   -h, --help           Show this help
 
 Example:
-  ./downsample_script.sh --fraction 0.30 --threads 20 --outdir .
+  ./downsample_script.sh --fraction 0.30 --threads 20 \
+    --outdir ./ephemeral_build_testdata/downsampled
 USAGE
 }
 
-tumor_bam="WES_EA_T_1.bwa.dedup.bam"
-normal_bam="WES_EA_N_1.bwa.dedup.bam"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+data_root="${script_dir}/ephemeral_build_testdata"
+tumor_bam="${data_root}/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam"
+normal_bam="${data_root}/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam"
 fraction="0.10"
 threads=20
 seed=42
-outdir="."
+outdir="${data_root}/downsampled"
 force=0
 
 while [[ $# -gt 0 ]]; do
