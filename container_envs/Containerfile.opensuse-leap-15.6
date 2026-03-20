@@ -1,0 +1,46 @@
+FROM registry.opensuse.org/opensuse/leap:15.6
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# Leap images do not consistently expose the full R/bioinformatics toolchain
+# from the base repos, so enable the standard extra repos used for R and
+# science packages.
+RUN zypper -n ar -f https://download.opensuse.org/repositories/devel:/languages:/R:/released/openSUSE_Leap_15.6/devel:languages:R:released.repo \
+      devel_languages_R_released \
+    && zypper -n ar -f https://download.opensuse.org/repositories/science/openSUSE_Leap_15.6/science.repo \
+      science \
+    && zypper --gpg-auto-import-keys refresh \
+    && zypper -n install --no-recommends \
+      bwa \
+      samtools \
+      tabix \
+      python3 \
+      python3-pip \
+      python3-devel \
+      R-base \
+      R-base-devel \
+      gcc \
+      gcc-c++ \
+      make \
+      cmake \
+      diffutils \
+      git-core \
+      which \
+      findutils \
+      patch \
+      tar \
+      gzip \
+      xz \
+      bzip2 \
+      zlib-devel \
+      libbz2-devel \
+      xz-devel \
+      libcurl-devel \
+      libopenssl-devel \
+      libxml2-devel \
+      ca-certificates \
+      curl \
+      pkg-config \
+    && zypper clean --all
+
+WORKDIR /work
