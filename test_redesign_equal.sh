@@ -32,9 +32,7 @@ Options:
                          (default: ephemeral_build_testdata/r_libs/cache)
   --old-copynumber-src DIR
                          Local copynumber source dir for baseline (default: copynumber)
-  --new-copynumber-src DIR
-                         Local copynumber source dir for redesign (default: copynumber_redesign)
-  --copynumber-src DIR   Legacy alias: set both old/new copynumber source dirs
+  --copynumber-src DIR   Legacy alias for --old-copynumber-src
   --old-r-lib DIR        R library for baseline run (default: ephemeral_build_testdata/r_libs/old_sequenza_300)
   --new-r-lib DIR        R library for redesign run (default: ephemeral_build_testdata/r_libs/redesign_sequenza_300)
   --wipe-cache           Remove cached seqz/results artifacts before running
@@ -86,7 +84,6 @@ new_outdir="${data_root}/out_wes_redesign300"
 tmpdir="${data_root}/tmp/redesign_equal"
 cache_r_lib="${data_root}/r_libs/cache"
 old_copynumber_src="${script_dir}/copynumber"
-new_copynumber_src="${script_dir}/copynumber_redesign"
 old_iotools_pin="0.3-2"
 old_r_lib="${data_root}/r_libs/old_sequenza_300"
 new_r_lib="${data_root}/r_libs/redesign_sequenza_300"
@@ -139,10 +136,8 @@ while [[ $# -gt 0 ]]; do
       cache_r_lib="$2"; shift 2 ;;
     --old-copynumber-src)
       old_copynumber_src="$2"; shift 2 ;;
-    --new-copynumber-src)
-      new_copynumber_src="$2"; shift 2 ;;
     --copynumber-src)
-      old_copynumber_src="$2"; new_copynumber_src="$2"; shift 2 ;;
+      old_copynumber_src="$2"; shift 2 ;;
     --old-r-lib)
       old_r_lib="$2"; shift 2 ;;
     --new-r-lib)
@@ -230,10 +225,6 @@ check_file "$normal_bam"
 check_file "$reference"
 if [[ ! -d "$old_copynumber_src" ]]; then
   echo "Error: old copynumber source dir not found: $old_copynumber_src" >&2
-  exit 1
-fi
-if [[ ! -d "$new_copynumber_src" ]]; then
-  echo "Error: redesign copynumber source dir not found: $new_copynumber_src" >&2
   exit 1
 fi
 
@@ -1190,7 +1181,7 @@ compare_file() {
 }
 
 ensure_sequenza_in_lib "$old_r_lib" "old" "$old_sequenza_src" "$old_seq_version" "$old_copynumber_src"
-ensure_sequenza_in_lib "$new_r_lib" "redesign" "$new_sequenza_test_src" "$new_seq_version" "$new_copynumber_src"
+ensure_sequenza_in_lib "$new_r_lib" "redesign" "$new_sequenza_test_src" "$new_seq_version" ""
 report_r_lib_fingerprint "$old_r_lib" "old"
 report_r_lib_fingerprint "$new_r_lib" "redesign"
 

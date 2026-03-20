@@ -15,8 +15,7 @@ Options:
   --wipe-caches            Passed to test_redesign_equal.sh
   --force                  Passed to test_redesign_equal.sh
   --old-copynumber-src D   Passed to test_redesign_equal.sh
-  --new-copynumber-src D   Passed to test_redesign_equal.sh
-  --copynumber-src D       Passed to test_redesign_equal.sh (legacy alias)
+  --copynumber-src D       Passed to test_redesign_equal.sh (legacy alias for old)
   --skip-equal             Skip equality test
   --skip-benchmark         Skip benchmark test
   --max-precision-drop X   Passed to test_redesign_benchmark.sh
@@ -42,7 +41,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --threads)
       equal_args+=("$1" "$2"); shift 2 ;;
-    --old-copynumber-src|--new-copynumber-src|--copynumber-src)
+    --old-copynumber-src|--copynumber-src)
       equal_args+=("$1" "$2"); shift 2 ;;
     --wipe-caches|--force)
       equal_args+=("$1"); shift ;;

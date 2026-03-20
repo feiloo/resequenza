@@ -23,36 +23,36 @@ pipeline an hg38 run.
 ### What already supports hg38
 
 - `sequenza_core` preprocessing can use an hg38 FASTA directly.
-- `copynumber_redesign` ships `hg38` cytoband data in
-  `copynumber_redesign/R/sysdata.rda`.
-- The retained `copynumber_redesign` entry points accept `assembly = "hg38"`:
-  - `copynumber_redesign/R/winsorize.r`
-  - `copynumber_redesign/R/pcf.r`
-  - `copynumber_redesign/R/aspcf.r`
+- `sequenza_redesign` vendors the segmentation/cytoband subset directly and
+  ships `hg38` cytoband data in `sequenza_redesign/R/sysdata.rda`.
+- The vendored segmentation entry points accept `assembly = "hg38"`:
+  - `sequenza_redesign/R/winsorize.r`
+  - `sequenza_redesign/R/pcf.r`
+  - `sequenza_redesign/R/aspcf.r`
 
 ### What is still wrong
 
-`sequenza_redesign` still defaults to `hg19` and does not propagate the
-`assembly` argument consistently through segmentation.
+`sequenza_redesign` still defaults to `hg19`, and the CLI layer does not yet
+expose assembly selection cleanly.
 
 Default still set to hg19:
 
 - `sequenza_redesign/R/extract.R`
 - `sequenza_redesign/man/workflow.Rd`
 
-Missing `assembly` propagation in segmentation:
+What was previously wrong in segmentation has already been fixed:
 
-- `sequenza_redesign/R/segments.R`
-  - `copynumber::winsorize(...)` is called without `assembly`
-  - in the `fast` path, `copynumber::aspcf(...)` is called without `assembly`
-  - `copynumber::pcf(...)` and `copynumber::aspcf(...)` should also receive
-    `assembly` explicitly for consistency
+- `sequenza_redesign/R/segments.R` now passes `assembly` explicitly to:
+  - `winsorize(..., assembly = assembly)`
+  - `aspcf(..., assembly = assembly)`
+  - `pcf(..., assembly = assembly)`
 
-Because `copynumber_redesign` defaults those functions to `hg19`, an hg38 run is
-currently mixed:
+So the remaining inconsistency is primarily:
 
-- GC preprocessing comes from the hg38 FASTA
-- segmentation arm boundaries may still come from hg19
+- preprocessing FASTA can be hg38
+- segmentation supports hg38
+- but the runner/default path still leans on `hg19` unless the user changes the
+  package-level `assembly` setting manually
 
 ## Why This Matters
 
@@ -66,19 +66,9 @@ the run is still inconsistent, and arm-boundary-sensitive behavior can differ.
 
 ### 1. Make assembly explicit end-to-end
 
-Thread `assembly` through all segmentation helpers in
-`sequenza_redesign/R/segments.R` and pass it explicitly to every
-`copynumber` call:
-
-- `copynumber::winsorize(..., assembly = assembly)`
-- `copynumber::aspcf(..., assembly = assembly)`
-- `copynumber::pcf(..., assembly = assembly)`
-
-This applies to:
-
-- `extract_breaks()`
-- `breaks_fast()`
-- `find.breaks()`
+Keep `assembly` explicit end-to-end. The segmentation layer already propagates
+it correctly; the remaining work is to expose and set it consistently from the
+top-level workflow.
 
 ### 2. Expose assembly in the runner
 
@@ -103,10 +93,10 @@ If the default changes, update:
 
 - `sequenza_redesign/R/extract.R`
 - `sequenza_redesign/man/workflow.Rd`
-- optionally also the defaults in:
-  - `copynumber_redesign/R/winsorize.r`
-  - `copynumber_redesign/R/pcf.r`
-  - `copynumber_redesign/R/aspcf.r`
+- optionally also the defaults in the vendored segmentation helpers:
+  - `sequenza_redesign/R/winsorize.r`
+  - `sequenza_redesign/R/pcf.r`
+  - `sequenza_redesign/R/aspcf.r`
 
 ### 4. Validate
 
@@ -123,7 +113,6 @@ At minimum verify:
 
 ## Recommended Fix Order
 
-1. Patch `sequenza_redesign/R/segments.R` to propagate `assembly`
-2. Add `--assembly` to `run_sequenza_redesign.sh`
-3. Decide whether to change the default from `hg19` to `hg38`
-4. Add a regression test that proves `assembly` reaches every segmentation call
+1. Add `--assembly` to `run_sequenza_redesign.sh`
+2. Decide whether to change the default from `hg19` to `hg38`
+3. Add a regression test that proves the selected assembly reaches the full workflow
