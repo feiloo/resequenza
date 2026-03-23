@@ -21,6 +21,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <signal.h>
 #include <thread>
 #include <unistd.h>
 #include <unordered_map>
@@ -316,6 +317,13 @@ bool is_missing_dependency_status(int status, const std::string& stderr_text) {
            stderr_text.find("failed to exec") != std::string::npos;
 }
 
+bool is_expected_broken_pipe_status(int status, const std::string& stderr_text) {
+    if (WIFSIGNALED(status) && WTERMSIG(status) == SIGPIPE) {
+        return true;
+    }
+    return stderr_text.find("Broken pipe") != std::string::npos;
+}
+
 bool run_tabix_command_native(const std::string& tabix_bin,
                               const std::vector<std::string>& tabix_args,
                               const std::string& file_name,
@@ -455,6 +463,12 @@ bool close_tabix_reader(TabixReader* reader,
             return false;
         }
         reader->pid = -1;
+    }
+    // The reader may stop consuming once the join logic has enough data for the
+    // region. In that case tabix can terminate with a broken pipe while still
+    // writing the rest of the chromosome, which is expected here.
+    if (is_expected_broken_pipe_status(status, stderr_text)) {
+        return true;
     }
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
         if (!stderr_text.empty() && stderr_text.back() == '\n') {
