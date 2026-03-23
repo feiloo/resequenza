@@ -8,8 +8,8 @@ Usage:
 
 Run the redesigned pileup-first Sequenza pipeline:
 1) consume indexed tumor/normal pileups
-2) build chromosome-partitioned binned seqz via sequenza-utils
-   mpile2seqz_binning (outputs <prefix>_chrXX)
+2) build chromosome-partitioned binned seqz via sequenza_core
+   (outputs <prefix>_chrXX)
 3) run sequenza (R)
 
 Required:
@@ -30,7 +30,8 @@ Optional:
   --bin-width N          seqz binning window (default: 50)
   --sequenza-src DIR     Redesign sequenza R source (default: ./sequenza_redesign)
   --sequenza-utils-src DIR
-                         Redesign sequenza-utils source (default: ./sequenza-utils_redesign)
+                         sequenza_core provider source for non-bundled installs
+                         (default: ./sequenza-utils_redesign)
   --r-lib DIR            R library dir (default: ./ephemeral_build_testdata/r_libs/run_sequenza_redesign)
   --memory-max SIZE      systemd MemoryMax (default: 100G)
   --memory-swap-max N    systemd MemorySwapMax (default: 0)
@@ -271,75 +272,7 @@ mkdir -p "$outdir" "$outdir/seqz" "$outdir/results"
 
 # redesign sources
 check_file "${sequenza_src}/DESCRIPTION"
-if [[ ! -f "${sequenza_utils_src}/sequenza/main.py" ]]; then
-  echo "Error: redesign sequenza-utils source not found at ${sequenza_utils_src}" >&2
-  exit 1
-fi
-check_cmd python3
 check_cmd cmake
-
-sequenza_utils_src_abs="$(cd "$sequenza_utils_src" && pwd)"
-sequenza_core_build_dir="$(dirname "$sequenza_utils_src_abs")/ephemeral_build_testdata/sequenza_utils_redesign_core_build"
-sequenza_core_static_lib="${sequenza_core_build_dir}/libsequenza_core.a"
-
-run_sequtils() {
-  PYTHONPATH="${sequenza_utils_src}${PYTHONPATH:+:${PYTHONPATH}}" \
-    python3 -m sequenza.main "$@"
-}
-
-ensure_sequtils_c_extension() {
-  local sequtils_root="$1"
-  local label="$2"
-  local setup_py="${sequtils_root}/setup.py"
-  local src_parsers="${sequtils_root}/sequenza_core/src/parsers.cpp"
-  local src_core="${sequtils_root}/sequenza_core/src/core.cpp"
-  local src_pileup="${sequtils_root}/bindings/python/c_pileup.cpp"
-  local src_seqz="${sequtils_root}/bindings/python/c_seqz.cpp"
-
-  if [[ ! -f "$setup_py" || ! -f "$src_parsers" || ! -f "$src_core" || ! -f "$src_pileup" || ! -f "$src_seqz" ]]; then
-    echo "Error: ${label}: native extension sources not found." >&2
-    return 1
-  fi
-
-  if PYTHONPATH="${sequtils_root}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY' >/dev/null 2>&1
-import importlib.util
-required = ("sequenza.c_pileup", "sequenza.c_seqz")
-missing = [name for name in required if importlib.util.find_spec(name) is None]
-raise SystemExit(0 if not missing else 1)
-PY
-  then
-    echo "[INFO] ${label}: native extensions already available."
-    return 0
-  fi
-
-  echo "[INFO] Building ${label} native extensions in-place"
-  if ! python3 - "$sequtils_root" <<'PY'
-import pathlib
-import subprocess
-import sys
-
-root = pathlib.Path(sys.argv[1]).resolve()
-cmd = [sys.executable, "setup.py", "build_ext", "--inplace"]
-subprocess.check_call(cmd, cwd=str(root))
-PY
-  then
-    echo "Error: ${label}: failed to build native extensions." >&2
-    return 1
-  fi
-
-  if PYTHONPATH="${sequtils_root}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY' >/dev/null 2>&1
-import importlib.util
-required = ("sequenza.c_pileup", "sequenza.c_seqz")
-missing = [name for name in required if importlib.util.find_spec(name) is None]
-raise SystemExit(0 if not missing else 1)
-PY
-  then
-    echo "[INFO] ${label}: native extension build complete."
-  else
-    echo "Error: ${label}: native extensions did not pass import check." >&2
-    return 1
-  fi
-}
 
 ensure_sequenza_iotools_latest() {
   local lib_dir="$1"
@@ -422,13 +355,20 @@ RS
 
 # Ensure R + sequenza package
 check_cmd Rscript
-ensure_sequtils_c_extension "$sequenza_utils_src" "redesign sequenza-utils"
 ensure_sequenza_iotools_latest "$r_lib"
 
 bundled_sequenza_core=0
 if is_bundled_sequenza_source "$sequenza_src"; then
   bundled_sequenza_core=1
 else
+  if [[ ! -f "${sequenza_utils_src}/sequenza_core/src/core.cpp" ]] || \
+     [[ ! -f "${sequenza_utils_src}/sequenza_core/include/sequenza_core/core.hpp" ]]; then
+    echo "Error: sequenza_core source not found at ${sequenza_utils_src}" >&2
+    exit 1
+  fi
+  sequenza_utils_src_abs="$(cd "$sequenza_utils_src" && pwd)"
+  sequenza_core_build_dir="$(dirname "$sequenza_utils_src_abs")/ephemeral_build_testdata/sequenza_utils_redesign_core_build"
+  sequenza_core_static_lib="${sequenza_core_build_dir}/libsequenza_core.a"
   ensure_sequenza_core_static_lib "$sequenza_utils_src"
   check_file "$sequenza_core_static_lib"
 fi
@@ -465,58 +405,52 @@ fi
 
 check_cmd tabix
 
-# sequenza-utils preprocessing (merged-only redesign workflow)
+# sequenza_core preprocessing (merged-only redesign workflow)
 binned_seqz_prefix="$outdir/seqz/${sample_id}.small.seqz"
 r_seqz_input="$binned_seqz_prefix"
-sequtils_extra_args=()
-if [[ "$ignore_nonchr_contigs" -eq 1 ]]; then
-  sequtils_extra_args+=(--ignore-nonchr-contigs)
-fi
 
 if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
-  echo "[INFO] Running sequenza-utils mpile2seqz_binning"
-  merged_log="${binned_seqz_prefix}.mpile2seqz_binning.log"
-  run_rc=0
+  echo "[INFO] Running sequenza_core preprocessing"
+  Rscript - "$normal_pileup" "$tumor_pileup" "$binned_seqz_prefix" "$reference" \
+    "$threads" "$bin_width" "$ignore_nonchr_contigs" "$chromosome_selection" <<'RS'
+args <- commandArgs(trailingOnly = TRUE)
+normal_pileup <- args[[1]]
+tumor_pileup <- args[[2]]
+out_prefix <- args[[3]]
+reference_fasta <- args[[4]]
+nproc <- as.integer(args[[5]])
+window <- as.integer(args[[6]])
+ignore_nonchr <- identical(args[[7]], "1")
+chromosome_selection <- args[[8]]
 
-  set +e
-  run_sequtils \
-    -n "$normal_pileup" \
-    -t "$tumor_pileup" \
-    --reference "$reference" \
-    --parallel "$threads" \
-    --chromosome-selection "$chromosome_selection" \
-    "${sequtils_extra_args[@]}" \
-    -w "$bin_width" \
-    --gc-window "$bin_width" \
-    -o "$binned_seqz_prefix" >"$merged_log" 2>&1
-  run_rc=$?
-  set -e
+options(lifecycle_verbosity = "quiet")
+if (!nzchar(Sys.getenv("VROOM_CONNECTION_SIZE"))) {
+  Sys.setenv(VROOM_CONNECTION_SIZE = "67108864")
+}
 
-  if [[ "$run_rc" -ne 0 && "$threads" -gt 1 ]] && \
-    grep -Eq "PermissionError: \[Errno 13\] Permission denied|_multiprocessing\\.SemLock" "$merged_log"; then
-    echo "[WARN] mpile2seqz_binning --parallel=${threads} unavailable; retrying with --parallel 1"
-    set +e
-    run_sequtils \
-      -n "$normal_pileup" \
-      -t "$tumor_pileup" \
-      --reference "$reference" \
-      --parallel 1 \
-      --chromosome-selection "$chromosome_selection" \
-      "${sequtils_extra_args[@]}" \
-      -w "$bin_width" \
-      --gc-window "$bin_width" \
-      -o "$binned_seqz_prefix" >>"$merged_log" 2>&1
-    run_rc=$?
-    set -e
-  fi
+suppressPackageStartupMessages(library(sequenza))
 
-  if [[ "$run_rc" -ne 0 ]]; then
-    echo "Error: mpile2seqz_binning failed (see log: $merged_log)" >&2
-    tail -n 40 "$merged_log" >&2 || true
-    exit "$run_rc"
-  fi
+result <- sequenza:::sequenza_core_run_mpile2seqz_binning(
+  normal = normal_pileup,
+  tumor = tumor_pileup,
+  out_prefix = out_prefix,
+  reference = reference_fasta,
+  verbose = TRUE,
+  ignore_nonchr_contigs = ignore_nonchr,
+  chromosome_selection = chromosome_selection,
+  nproc = nproc,
+  window = window,
+  gc_window = window
+)
+
+if (length(result$info) > 0) {
+  writeLines(paste("[INFO]", result$info))
+}
+if (length(result$warnings) > 0) {
+  writeLines(paste("[WARN]", result$warnings), con = stderr())
+}
+RS
   assert_all_seqz_partitions "$binned_seqz_prefix" "binned seqz"
-  rm -f "$merged_log"
 else
   echo "[INFO] Reusing cached binned seqz partitions: ${binned_seqz_prefix}_chrXX"
 fi

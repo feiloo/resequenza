@@ -1807,7 +1807,7 @@ bool build_region_tasks_checked(const RunMpile2SeqzConfig& config,
             return false;
         }
 
-        RegionTask task;
+        RegionTask task{};
         task.normal_path = config.normal_path;
         task.tumor_path = config.tumor_path;
         task.tabix_bin = config.tabix_bin;
@@ -2119,7 +2119,7 @@ bool parse_region_tasks(PyObject* regions_obj,
             return false;
         }
 
-        RegionTask task;
+        RegionTask task{};
         task.normal_path = normal_path;
         task.tumor_path = tumor_path;
         task.tabix_bin = tabix_bin;
@@ -3329,7 +3329,7 @@ static PyObject* module_raw_seqz_lines(PyObject* module, PyObject* args, PyObjec
         return nullptr;
     }
 
-    sequenza_core::SeqzConfig config;
+    sequenza_core::SeqzConfig config{};
     config.depth_sum = depth_sum;
     config.qlimit = qlimit;
     config.hom_t = hom_t;
@@ -3728,7 +3728,7 @@ static PyObject* module_run_mpile2seqz_binning(PyObject* module, PyObject* args,
         return nullptr;
     }
 
-    RunMpile2SeqzConfig config;
+    RunMpile2SeqzConfig config{};
     config.normal_path = normal_c;
     config.tumor_path = tumor_c;
     config.tabix_bin = tabix_c;
@@ -3751,7 +3751,7 @@ static PyObject* module_run_mpile2seqz_binning(PyObject* module, PyObject* args,
         return nullptr;
     }
 
-    NativeLogger logger;
+    NativeLogger logger{};
     logger.verbose = verbose != 0;
     NativeError error;
     PyThreadState* save = PyEval_SaveThread();
@@ -3880,7 +3880,7 @@ static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwar
     tumor.pileup = input.tumor_pileup;
     tumor.quality = input.tumor_quality;
 
-    sequenza_core::SeqzConfig config;
+    sequenza_core::SeqzConfig config{};
     config.depth_sum = depth_sum;
     config.qlimit = qlimit;
     config.hom_t = hom_t;

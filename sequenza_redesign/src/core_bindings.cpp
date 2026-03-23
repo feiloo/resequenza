@@ -102,7 +102,7 @@ extern "C" SEXP _sequenza_sequenza_core_run_mpile2seqz_binning(
     SEXP windowSEXP,
     SEXP gcWindowSEXP) {
     try {
-        sequenza_core::RunMpile2SeqzConfig config;
+        sequenza_core::RunMpile2SeqzConfig config{};
         config.normal_path = as_cpp_string(normalSEXP, "normal");
         config.tumor_path = as_cpp_string(tumorSEXP, "tumor");
         config.tabix_bin = as_cpp_string(tabixSEXP, "tabix");
@@ -120,7 +120,7 @@ extern "C" SEXP _sequenza_sequenza_core_run_mpile2seqz_binning(
         config.window = as_cpp_int(windowSEXP, "window");
         config.gc_window = as_cpp_int(gcWindowSEXP, "gc_window");
 
-        sequenza_core::NativeLogger logger;
+        sequenza_core::NativeLogger logger{};
         logger.verbose = as_cpp_bool(verboseSEXP, "verbose");
         sequenza_core::NativeError native_error;
         if (!sequenza_core::run_mpile2seqz_binning(config, &logger, &native_error)) {

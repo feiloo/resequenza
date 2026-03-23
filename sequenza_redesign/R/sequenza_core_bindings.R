@@ -11,9 +11,9 @@ sequenza_core_run_mpile2seqz_binning <- function(
     nproc = 1L,
     depth_sum = 20L,
     qlimit = 53L,
-    hom_t = 0.85,
-    het_t = 0.35,
-    het_f = -0.1,
+    hom_t = 0.9,
+    het_t = 0.25,
+    het_f = -0.2,
     window = 50L,
     gc_window = 50L) {
   chromosome_selection <- match.arg(chromosome_selection)

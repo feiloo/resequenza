@@ -28,13 +28,13 @@ struct RegionTask {
     std::string region_chromosome;
     std::string out_path;
     GCData gc_data;
-    int depth_sum = 20;
-    int qlimit = 53;
-    double hom_t = 0.85;
-    double het_t = 0.35;
-    double het_f = -0.1;
-    int window = 50;
-    int gc_window = 50;
+    int depth_sum;
+    int qlimit;
+    double hom_t;
+    double het_t;
+    double het_f;
+    int window;
+    int gc_window;
 };
 
 struct NativeError {
@@ -73,11 +73,11 @@ struct ParsedRegion {
 };
 
 struct SeqzConfig {
-    int depth_sum = 20;
-    int qlimit = 53;
-    double hom_t = 0.85;
-    double het_t = 0.35;
-    double het_f = -0.1;
+    int depth_sum;
+    int qlimit;
+    double hom_t;
+    double het_t;
+    double het_f;
 };
 
 struct RunMpile2SeqzConfig {
@@ -87,16 +87,16 @@ struct RunMpile2SeqzConfig {
     std::string out_prefix;
     std::string reference_path;
     std::vector<std::string> explicit_regions;
-    std::string chromosome_selection = "intersection";
-    bool ignore_nonchr_contigs = false;
-    int nproc = 1;
-    int depth_sum = 20;
-    int qlimit = 53;
-    double hom_t = 0.85;
-    double het_t = 0.35;
-    double het_f = -0.1;
-    int window = 50;
-    int gc_window = 50;
+    std::string chromosome_selection;
+    bool ignore_nonchr_contigs;
+    int nproc;
+    int depth_sum;
+    int qlimit;
+    double hom_t;
+    double het_t;
+    double het_f;
+    int window;
+    int gc_window;
 };
 
 bool do_seqz(const PileupRecord& normal,

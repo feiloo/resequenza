@@ -935,7 +935,7 @@ bool build_region_tasks_checked(const RunMpile2SeqzConfig& config,
             return false;
         }
 
-        RegionTask task;
+        RegionTask task{};
         task.normal_path = config.normal_path;
         task.tumor_path = config.tumor_path;
         task.tabix_bin = config.tabix_bin;
@@ -2030,7 +2030,7 @@ bool do_seqz(const PileupRecord& normal,
     fields->clear();
     *has_output = false;
 
-    RegionTask task;
+    RegionTask task{};
     task.depth_sum = config.depth_sum;
     task.qlimit = config.qlimit;
     task.hom_t = config.hom_t;
@@ -2097,7 +2097,7 @@ bool raw_seqz_lines(const std::vector<std::string>& normal_lines,
 
     bool has_normal = true;
     bool has_tumor = true;
-    RegionTask task;
+    RegionTask task{};
     task.depth_sum = config.depth_sum;
     task.qlimit = config.qlimit;
     task.hom_t = config.hom_t;
