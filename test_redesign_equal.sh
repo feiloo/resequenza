@@ -13,11 +13,11 @@ Defaults assume this repository layout and WES demo BAMs.
 
 Options:
   --tumor-bam FILE       Tumor BAM
-                         (default: ephemeral_build_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam)
+                         (default: primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam)
   --normal-bam FILE      Normal BAM
-                         (default: ephemeral_build_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam)
+                         (default: primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam)
   --reference FILE       Reference FASTA
-                         (default: ephemeral_build_testdata/reference/Homo_sapiens_assembly38.fasta)
+                         (default: primary_testdata/reference/Homo_sapiens_assembly38.fasta)
   --old-sequenza-src DIR Old/reference sequenza source dir (default: sequenza)
   --new-sequenza-src DIR Redesign sequenza source dir (default: sequenza_redesign)
   --new-sequenza-utils-src DIR
@@ -67,7 +67,7 @@ USAGE
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-data_root="${script_dir}/ephemeral_build_testdata"
+data_root="${script_dir}/primary_testdata"
 
 tumor_bam="${data_root}/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam"
 normal_bam="${data_root}/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam"

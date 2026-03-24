@@ -34,18 +34,18 @@ Optional:
 
 Example (FASTQ mode):
   ./run_sequenza_cnv.sh \
-    --tumor-r1 ephemeral_build_testdata/seqc_wes_data/WES_EA_T_1_R1.fastq.gz \
-    --tumor-r2 ephemeral_build_testdata/seqc_wes_data/WES_EA_T_1_R2.fastq.gz \
-    --normal-r1 ephemeral_build_testdata/seqc_wes_data/WES_EA_N_1_R1.fastq.gz \
-    --normal-r2 ephemeral_build_testdata/seqc_wes_data/WES_EA_N_1_R2.fastq.gz \
-    --reference ephemeral_build_testdata/reference/Homo_sapiens_assembly38.fasta \
+    --tumor-r1 primary_testdata/seqc_wes_data/WES_EA_T_1_R1.fastq.gz \
+    --tumor-r2 primary_testdata/seqc_wes_data/WES_EA_T_1_R2.fastq.gz \
+    --normal-r1 primary_testdata/seqc_wes_data/WES_EA_N_1_R1.fastq.gz \
+    --normal-r2 primary_testdata/seqc_wes_data/WES_EA_N_1_R2.fastq.gz \
+    --reference primary_testdata/reference/Homo_sapiens_assembly38.fasta \
     --sample-id WES_EA_T1_vs_N1 --outdir ephemeral_build_testdata/out_wes --threads 8
 
 Example (BAM mode):
   ./run_sequenza_cnv.sh \
-    --tumor-bam ephemeral_build_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam \
-    --normal-bam ephemeral_build_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam \
-    --reference ephemeral_build_testdata/reference/Homo_sapiens_assembly38.fasta \
+    --tumor-bam primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam \
+    --normal-bam primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam \
+    --reference primary_testdata/reference/Homo_sapiens_assembly38.fasta \
     --sample-id WES_EA_T1_vs_N1 --outdir ephemeral_build_testdata/out_wes
 USAGE
 }

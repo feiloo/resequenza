@@ -42,7 +42,7 @@ Example:
   ./run_sequenza_redesign.sh \
     --normal-pileup input/normal.pileup.gz \
     --tumor-pileup input/tumor.pileup.gz \
-    --reference ephemeral_build_testdata/reference/Homo_sapiens_assembly38.fasta \
+    --reference primary_testdata/reference/Homo_sapiens_assembly38.fasta \
     --sample-id WES_EA_T1_vs_N1 \
     --outdir ephemeral_build_testdata/out_wes_redesign \
     --threads 20

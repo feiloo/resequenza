@@ -12,14 +12,14 @@ Download GATK GRCh38 reference genome files:
 
 Options:
   -o OUTPUT_DIR  Directory to store downloaded files
-                 (default: ./ephemeral_build_testdata/reference)
+                 (default: ./primary_testdata/reference)
   -f             Force re-download even if files already exist
   -h             Show this help message
 USAGE
 }
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-output_dir="${script_dir}/ephemeral_build_testdata/reference"
+output_dir="${script_dir}/primary_testdata/reference"
 force=0
 
 while getopts ":o:fh" opt; do

@@ -19,7 +19,7 @@ Options:
   --tumor-pileup FILE     Tumor/indexed pileup.gz
                           (default: ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz)
   --reference FILE        Reference FASTA for merged mpile2seqz_binning
-                          (default: ephemeral_build_testdata/reference/Homo_sapiens_assembly38.fasta)
+                          (default: primary_testdata/reference/Homo_sapiens_assembly38.fasta)
   --gc-wig FILE           GC wiggle gz file
                           (used by non-merged mpile2seqz only)
                           (default: ephemeral_build_testdata/out_wes_old300/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz)
@@ -48,7 +48,7 @@ USAGE
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-data_root="${script_dir}/ephemeral_build_testdata"
+data_root="${script_dir}/primary_testdata"
 default_normal_pileup="${script_dir}/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.normal.pileup.gz"
 default_tumor_pileup="${script_dir}/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz"
 default_reference_fasta="${data_root}/reference/Homo_sapiens_assembly38.fasta"

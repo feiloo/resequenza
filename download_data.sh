@@ -9,14 +9,14 @@ Download matched WES tumor/normal SEQC BAMs plus derived paired FASTQs.
 
 Options:
   -o OUTPUT_DIR  Directory to store downloaded and derived files
-                 (default: ./ephemeral_build_testdata/seqc_wes_data)
+                 (default: ./primary_testdata/seqc_wes_data)
   -t THREADS     Threads for samtools fastq (default: 8)
   -h             Show this help message
 USAGE
 }
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-output_dir="${script_dir}/ephemeral_build_testdata/seqc_wes_data"
+output_dir="${script_dir}/primary_testdata/seqc_wes_data"
 threads=8
 
 while getopts ":o:t:h" opt; do
