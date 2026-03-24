@@ -120,7 +120,7 @@ artifact to be bundled into `sequenza_redesign`.
 The current wrapper script stages the minimized artifact into the staged
 package build under:
 
-- `inst/cytobands/hg38-cytobands-minimal.rds`
+- `R/hg38-cytobands-minimal.R`
 
 The staged package build lives under:
 
