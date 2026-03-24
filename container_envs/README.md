@@ -55,6 +55,23 @@ The smoke check verifies that these commands are present inside the image:
 - `gcc`
 - `g++`
 
+## Equality Test In Fedora 42
+
+Use the helper below to run `test_redesign_equal.sh` inside the Fedora 42 image
+against a clean in-container git clone of the repository:
+
+```bash
+bash container_envs/run_test_redesign_equal_fedora_42.sh
+bash container_envs/run_test_redesign_equal_fedora_42.sh -- --wipe-cache
+```
+
+Behavior:
+- mounts the repository read-only at `/src`
+- mounts `primary_testdata/` read-only at `/primary_testdata_ro`
+- clones `/src` to `/work/repo` inside the container
+- passes the mounted BAM/reference paths explicitly to `test_redesign_equal.sh`
+- does not mount host `ephemeral_build_testdata/`
+
 ## Notes
 
 - The openSUSE Leap containerfiles enable extra repositories so R and related tooling are available.

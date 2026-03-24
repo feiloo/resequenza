@@ -67,11 +67,12 @@ USAGE
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-data_root="${script_dir}/primary_testdata"
+input_root="${script_dir}/primary_testdata"
+work_root="${script_dir}/ephemeral_build_testdata"
 
-tumor_bam="${data_root}/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam"
-normal_bam="${data_root}/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam"
-reference="${data_root}/reference/Homo_sapiens_assembly38.fasta"
+tumor_bam="${input_root}/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam"
+normal_bam="${input_root}/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam"
+reference="${input_root}/reference/Homo_sapiens_assembly38.fasta"
 old_sequenza_src="${script_dir}/sequenza"
 new_sequenza_src="${script_dir}/sequenza_redesign"
 new_sequenza_utils_src="${script_dir}/sequenza-utils_redesign"
@@ -79,14 +80,14 @@ compose_redesign_script="${script_dir}/compose_sequenza_redesign_cran_bundle.sh"
 sample_id="tumor_vs_normal"
 threads=20
 bin_width=50
-old_outdir="${data_root}/out_wes_old300"
-new_outdir="${data_root}/out_wes_redesign300"
-tmpdir="${data_root}/tmp/redesign_equal"
-cache_r_lib="${data_root}/r_libs/cache"
+old_outdir="${work_root}/out_wes_old300"
+new_outdir="${work_root}/out_wes_redesign300"
+tmpdir="${work_root}/tmp/redesign_equal"
+cache_r_lib="${work_root}/r_libs/cache"
 old_copynumber_src="${script_dir}/copynumber"
 old_iotools_pin="0.3-2"
-old_r_lib="${data_root}/r_libs/old_sequenza_300"
-new_r_lib="${data_root}/r_libs/redesign_sequenza_300"
+old_r_lib="${work_root}/r_libs/old_sequenza_300"
+new_r_lib="${work_root}/r_libs/redesign_sequenza_300"
 wipe_caches=0
 wipe_pileups=0
 deps_only=0
@@ -240,7 +241,7 @@ fi
 new_sequenza_utils_src_abs="$(cd "$new_sequenza_utils_src" && pwd)"
 new_sequenza_core_build_dir="$(dirname "$new_sequenza_utils_src_abs")/ephemeral_build_testdata/sequenza_utils_redesign_core_build"
 new_sequenza_core_static_lib="${new_sequenza_core_build_dir}/libsequenza_core.a"
-new_sequenza_bundle_workdir="${data_root}/sequenza_redesign_cran_bundle_for_equal"
+new_sequenza_bundle_workdir="${work_root}/sequenza_redesign_cran_bundle_for_equal"
 new_sequenza_bundle_src="${new_sequenza_bundle_workdir}/$(basename "$new_sequenza_src")"
 new_sequenza_bundle_marker="${new_sequenza_bundle_workdir}/.compose_complete"
 new_sequenza_test_src="$new_sequenza_bundle_src"
