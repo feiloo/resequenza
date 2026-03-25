@@ -1,0 +1,92 @@
+# Clean Fedora 42 Container Workflow
+
+This is the current clean workflow for running the redesign equality test in a
+Fedora 42 container with `podman`.
+
+The intent is:
+- use a clean in-container clone of the repo
+- read input data only from host `primary_testdata`
+- keep all writable outputs under the clone-local `ephemeral_build_testdata`
+- never write into host `primary_testdata`
+
+## Primary Input Data
+
+Required files:
+- `primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam`
+- `primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam`
+- `primary_testdata/reference/Homo_sapiens_assembly38.fasta`
+
+Current SHA-256 hashes:
+- `9303ebfaa46e006e7d7de36704c3ca01a5eb249945db71a9f92c78a77df46be6`  `primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam`
+- `00201aeb890908339831f58022cb8aa6304a36f5c209edce9f919f87dc227ff5`  `primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam`
+- `93157a161863464c9435062fd67c173fdaf99cb8b32f1455018361387ffa5564`  `primary_testdata/reference/Homo_sapiens_assembly38.fasta`
+
+If these hashes change, the baseline test inputs changed.
+
+## Recommended Precondition
+
+If you want the cleanest possible run, commit the repo changes first:
+
+```bash
+git status
+git add -A
+git commit -m "chore: stabilize redesign equality container workflow"
+```
+
+Reason:
+- the container runner clones committed content into the container
+- then overlays a small set of host working-tree harness scripts into that clean clone
+
+## Command
+
+Run:
+
+```bash
+bash container_envs/run_test_redesign_equal_fedora_42.sh --rebuild-image --runtime podman -- --wipe-cache
+```
+
+`podman` is the default runtime. `--rebuild-image` is recommended when the
+containerfile or system dependency set changed.
+
+## What The Runner Does
+
+1. Builds `sequenza1:fedora-42` if needed.
+2. Mounts the repository read-only at `/src`.
+3. Mounts host `primary_testdata` read-only at `/primary_testdata_ro`.
+4. Creates a clean git clone inside the container at `/work/repo`.
+5. Overlays these host working-tree files into that clone:
+   - `test_redesign_equal.sh`
+   - `run_sequenza_redesign.sh`
+   - `run_sequenza_cnv.sh`
+   - `compose_sequenza_redesign_cran_bundle.sh`
+6. Creates fresh clone-local R libraries under:
+   - `/work/repo/ephemeral_build_testdata/r_libs/old_sequenza_300`
+   - `/work/repo/ephemeral_build_testdata/r_libs/redesign_sequenza_300`
+7. Installs the host-known working R package versions for:
+   - `pbapply`
+   - `squash`
+   - `readr`
+   - redesign `iotools`
+8. Runs:
+
+```bash
+bash test_redesign_equal.sh \
+  --tumor-bam /primary_testdata_ro/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam \
+  --normal-bam /primary_testdata_ro/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam \
+  --reference /primary_testdata_ro/reference/Homo_sapiens_assembly38.fasta \
+  --wipe-cache
+```
+
+## Isolation Rules
+
+- host `primary_testdata` is read-only input only
+- host `ephemeral_build_testdata` is not mounted into the container
+- all build products, caches, temporary files, and R libraries are created only under:
+  - `/work/repo/ephemeral_build_testdata`
+
+## Expected Use
+
+Use this workflow when validating that:
+- redesign and baseline still agree end-to-end
+- the redesign package builds from a clean source state
+- the test does not depend on host build artifacts or writable host caches
