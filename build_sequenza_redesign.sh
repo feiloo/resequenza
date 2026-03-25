@@ -70,6 +70,9 @@ PKG_LIBS = -lz
 
 OBJECTS = core_bindings.o sequenza_core_core.o sequenza_core_parsers.o
 
+.DEFAULT_GOAL := all
+all: $(SHLIB)
+
 sequenza_core_core.o: $(SEQUENZA_CORE_DIR)/src/core.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c $< -o $@
 

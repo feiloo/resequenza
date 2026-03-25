@@ -69,6 +69,18 @@ Behavior:
 - mounts the repository read-only at `/src`
 - mounts `primary_testdata/` read-only at `/primary_testdata_ro`
 - clones `/src` to `/work/repo` inside the container
+- overlays the host working-tree versions of the equality harness scripts into that clone:
+  - `test_redesign_equal.sh`
+  - `run_sequenza_redesign.sh`
+  - `run_sequenza_cnv.sh`
+  - `compose_sequenza_redesign_cran_bundle.sh`
+- reads the currently working host package versions for:
+  - `pbapply`
+  - `squash`
+  - `readr`
+  - redesign `iotools`
+- installs those package versions fresh from CRAN into the clone-local
+  `ephemeral_build_testdata/r_libs/...` before running the equality harness
 - passes the mounted BAM/reference paths explicitly to `test_redesign_equal.sh`
 - does not mount host `ephemeral_build_testdata/`
 

@@ -119,6 +119,9 @@ PKG_LIBS = -lz
 
 OBJECTS = core_bindings.o sequenza_core_core.o sequenza_core_parsers.o
 
+.DEFAULT_GOAL := all
+all: $(SHLIB)
+
 sequenza_core_core.o: $(SEQUENZA_CORE_DIR)/src/core.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c $< -o $@
 
@@ -166,6 +169,12 @@ fi
 
 echo "[INFO] Staging package copy: $stage_pkg_dir"
 cp -a "$package_src" "$stage_pkg_dir"
+
+# Source package stage must be rebuilt from source in every environment.
+# Strip any accidentally present local build artefacts from the copied tree.
+find "${stage_pkg_dir}/src" -maxdepth 1 -type f \
+  \( -name '*.o' -o -name '*.so' -o -name '*.a' -o -name '*.dll' -o -name '*.dylib' \) \
+  -delete
 
 echo "[INFO] Composing sequenza_core source from: $core_src"
 rm -f "${stage_pkg_dir}/configure" \

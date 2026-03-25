@@ -30,6 +30,7 @@ install_system_deps() {
       R R-devel \
       gcc gcc-c++ make diffutils \
       zlib-ng-compat-devel bzip2-devel xz-devel \
+      libuv-devel \
       libcurl-devel openssl-devel libxml2-devel
   elif need_cmd apt-get; then
     as_root apt-get update
@@ -39,6 +40,7 @@ install_system_deps() {
       r-base r-base-dev \
       build-essential diffutils \
       zlib1g-dev libbz2-dev liblzma-dev \
+      libuv1-dev \
       libcurl4-openssl-dev libssl-dev libxml2-dev
   else
     echo "Error: supported package manager not found (dnf/apt-get)." >&2

@@ -382,13 +382,15 @@ if (length(missing) == 0) {
 
 cat("[INFO] Installing missing R deps in", lib_label, "lib:", paste(missing, collapse = ", "), "\n")
 repos <- getOption("repos")
-if (is.null(repos) || !("CRAN" %in% names(repos)) || identical(repos["CRAN"], "@CRAN@") || !nzchar(repos["CRAN"])) {
+repos_cran <- if (!is.null(repos) && ("CRAN" %in% names(repos))) unname(repos["CRAN"]) else ""
+if (is.null(repos) || !("CRAN" %in% names(repos)) || identical(repos_cran, "@CRAN@") || !nzchar(repos_cran)) {
   repos["CRAN"] <- "https://cloud.r-project.org"
 }
 options(repos = repos)
 
 install_pkg <- function(pkg) {
   is_installed <- function(p) is_available_anywhere(p)
+  hard_dep_types <- c("Depends", "Imports", "LinkingTo")
   parse_desc_deps <- function(desc_obj, exclude = character()) {
     dep_fields <- c("Depends", "Imports", "LinkingTo")
     fields <- intersect(dep_fields, colnames(desc_obj))
@@ -488,6 +490,14 @@ install_pkg <- function(pkg) {
     }
 
     if (!nzchar(src_dir) || !dir.exists(src_dir)) {
+      return(FALSE)
+    }
+    if (identical(lib_label, "old") && pkg_name == "copynumber") {
+      cat("[INFO] Installing old baseline copynumber via offline fallback from", src_dir, "\n")
+      if (install_copynumber_offline_fallback(src_dir)) {
+        cat("[INFO] Installed copynumber via offline fallback.\n")
+        return(TRUE)
+      }
       return(FALSE)
     }
     desc_path <- file.path(src_dir, "DESCRIPTION")
@@ -600,7 +610,7 @@ install_pkg <- function(pkg) {
     }
     ok <- TRUE
     tryCatch(
-      install.packages("BiocManager", lib = lib_dir, dependencies = TRUE),
+      install.packages("BiocManager", lib = lib_dir, dependencies = hard_dep_types),
       error = function(e) ok <<- FALSE
     )
     ok && is_installed("BiocManager")
@@ -624,10 +634,14 @@ install_pkg <- function(pkg) {
 
     install_from_bioc_manual <- function(pkg_name) {
       # Try current and older Bioconductor release indices and install from tarball.
-      releases <- c(
-        "release", "3.22", "3.21", "3.20", "3.19", "3.18", "3.17",
-        "3.16", "3.15", "3.14", "3.13", "3.12", "3.11", "3.10", "3.9", "3.8"
-      )
+      releases <- if (identical(lib_label, "old")) {
+        "3.9"
+      } else {
+        c(
+          "release", "3.22", "3.21", "3.20", "3.19", "3.18", "3.17",
+          "3.16", "3.15", "3.14", "3.13", "3.12", "3.11", "3.10", "3.9", "3.8"
+        )
+      }
       for (rel in releases) {
         packages_url <- sprintf(
           "https://bioconductor.org/packages/%s/bioc/src/contrib/PACKAGES",
@@ -720,6 +734,9 @@ install_pkg <- function(pkg) {
       FALSE
     }
 
+    if (identical(lib_label, "old")) {
+      return(install_from_bioc_manual(p))
+    }
     if (!ensure_biocmanager()) {
       return(install_from_bioc_manual(p))
     }
@@ -737,7 +754,7 @@ install_pkg <- function(pkg) {
   if (pkg == "seqminer") {
     ok <- TRUE
     tryCatch(
-      install.packages("seqminer", lib = lib_dir, dependencies = TRUE),
+      install.packages("seqminer", lib = lib_dir, dependencies = hard_dep_types),
       error = function(e) ok <<- FALSE
     )
     if (!is_installed("seqminer")) {
@@ -765,7 +782,7 @@ install_pkg <- function(pkg) {
 
   ok <- TRUE
   tryCatch(
-    install.packages(pkg, lib = lib_dir, dependencies = TRUE),
+    install.packages(pkg, lib = lib_dir, dependencies = hard_dep_types),
     error = function(e) ok <<- FALSE
   )
   if (ok && is_installed(pkg)) {

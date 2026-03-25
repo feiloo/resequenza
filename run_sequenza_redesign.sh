@@ -309,8 +309,9 @@ if (nzchar(current)) {
 }
 
 repos <- getOption("repos")
+repos_cran <- if (!is.null(repos) && ("CRAN" %in% names(repos))) unname(repos["CRAN"]) else ""
 if (is.null(repos) || !("CRAN" %in% names(repos)) ||
-    identical(repos["CRAN"], "@CRAN@") || !nzchar(repos["CRAN"])) {
+    identical(repos_cran, "@CRAN@") || !nzchar(repos_cran)) {
   repos["CRAN"] <- "https://cloud.r-project.org"
 }
 options(repos = repos)
