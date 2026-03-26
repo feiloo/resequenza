@@ -26,7 +26,7 @@ install_system_deps() {
   if need_cmd dnf; then
     as_root dnf install -y \
       bwa samtools htslib htslib-tools \
-      python3 python3-pip python3-devel \
+      python3 python3-pip python3-setuptools python3-devel \
       R R-devel \
       gcc gcc-c++ make diffutils \
       zlib-ng-compat-devel bzip2-devel xz-devel \
