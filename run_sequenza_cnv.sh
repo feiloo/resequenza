@@ -333,54 +333,10 @@ PY
     echo "[INFO] ${label}: c_pileup extension already available."
   else
     echo "[INFO] Building ${label} c_pileup extension in-place"
-    if ! python3 - "$sequtils_root" <<'PY'
-import os
-import pathlib
-import shlex
-import subprocess
-import sys
-import sysconfig
-
-root = pathlib.Path(sys.argv[1]).resolve()
-src_parsers = root / "sequenza" / "src" / "parsers.c"
-src_pileup = root / "sequenza" / "src" / "pileup.c"
-ext_suffix = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
-out_file = root / "sequenza" / ("c_pileup" + ext_suffix)
-
-cc = os.environ.get("CC")
-if not cc:
-  cc_cfg = (sysconfig.get_config_var("CC") or "cc").strip()
-  cc = shlex.split(cc_cfg)[0]
-
-ldshared = sysconfig.get_config_var("LDSHARED")
-if ldshared:
-  cmd = shlex.split(ldshared)
-else:
-  cmd = [cc, "-shared"]
-
-include = sysconfig.get_paths().get("include")
-platinclude = sysconfig.get_paths().get("platinclude")
-if include:
-  cmd.append(f"-I{include}")
-if platinclude and platinclude != include:
-  cmd.append(f"-I{platinclude}")
-
-cflags = (sysconfig.get_config_var("CFLAGS") or "").strip()
-if cflags:
-  cmd.extend(shlex.split(cflags))
-
-cmd.extend([str(src_parsers), str(src_pileup), "-o", str(out_file)])
-
-libs = " ".join(
-  (sysconfig.get_config_var(k) or "").strip()
-  for k in ("LDFLAGS", "LIBS", "SYSLIBS")
-).strip()
-if libs:
-  cmd.extend(shlex.split(libs))
-
-subprocess.check_call(cmd)
-print(out_file)
-PY
+    if ! (
+      cd "$sequtils_root" &&
+      python3 setup.py build_ext --inplace --force
+    )
     then
       echo "[WARN] ${label}: failed to build c_pileup; using Python parser fallback."
       return 0

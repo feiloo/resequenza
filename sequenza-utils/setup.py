@@ -6,6 +6,10 @@ import sys
 # os.environ['CXX'] = 'g++-7'
 
 install_requires = []
+common_compile_args = []
+
+if sys.platform != 'win32':
+    common_compile_args.append('-fPIC')
 
 if sys.version_info < (2, 7):
     raise Exception('sequenza-utils requires Python 2.7 or higher.')
@@ -53,7 +57,8 @@ setup(
     packages=['sequenza', 'sequenza.programs'],
     ext_modules=[Extension('sequenza.c_pileup',
                            sources=['sequenza/src/parsers.c',
-                                    'sequenza/src/pileup.c'])
+                                    'sequenza/src/pileup.c'],
+                           extra_compile_args=common_compile_args)
                  ],
     test_suite='test',
     entry_points={
