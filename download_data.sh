@@ -80,9 +80,9 @@ convert_bam_to_fastq_gz() {
 }
 
 tumor_bam="${output_dir}/WES_EA_T_1.bwa.dedup.bam"
-tumor_bai="${output_dir}/WES_EA_T_1.bwa.dedup.bai"
+tumor_bai="${output_dir}/WES_EA_T_1.bwa.dedup.bam.bai"
 normal_bam="${output_dir}/WES_EA_N_1.bwa.dedup.bam"
-normal_bai="${output_dir}/WES_EA_N_1.bwa.dedup.bai"
+normal_bai="${output_dir}/WES_EA_N_1.bwa.dedup.bam.bai"
 
 download_file \
   "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/seqc/Somatic_Mutation_WG/data/WES/WES_EA_T_1.bwa.dedup.bam" \

@@ -511,10 +511,14 @@ else
   check_file "$tumor_bam"
   check_file "$normal_bam"
   if [[ ! -f "${tumor_bam}.bai" ]]; then
-    samtools index -@ "$threads" "$tumor_bam"
+    echo "Error: missing BAM index for tumor input: ${tumor_bam}.bai" >&2
+    echo "Error: prepare primary testdata first; the container test must not write indexes." >&2
+    exit 1
   fi
   if [[ ! -f "${normal_bam}.bai" ]]; then
-    samtools index -@ "$threads" "$normal_bam"
+    echo "Error: missing BAM index for normal input: ${normal_bam}.bai" >&2
+    echo "Error: prepare primary testdata first; the container test must not write indexes." >&2
+    exit 1
   fi
 fi
 

@@ -124,7 +124,9 @@ host_redesign_iotools_version="$(pkg_version_from_lib "${host_redesign_lib}" iot
 
 required_primary_files=(
     "${primary_testdata_dir}/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam"
+    "${primary_testdata_dir}/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam.bai"
     "${primary_testdata_dir}/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam"
+    "${primary_testdata_dir}/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam.bai"
     "${primary_testdata_dir}/reference/Homo_sapiens_assembly38.fasta"
 )
 for f in "${required_primary_files[@]}"; do

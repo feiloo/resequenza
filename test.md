@@ -13,7 +13,9 @@ The intent is:
 
 Required files:
 - `primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam`
+- `primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam.bai`
 - `primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam`
+- `primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam.bai`
 - `primary_testdata/reference/Homo_sapiens_assembly38.fasta`
 
 Current SHA-256 hashes:
