@@ -7,6 +7,12 @@ import sys
 # os.environ['CXX'] = 'g++-7'
 
 install_requires = []
+common_compile_args = []
+
+if sys.platform != 'win32':
+    # Keep shared-extension builds position independent even when toolchain
+    # defaults differ across Linux distributions or architectures.
+    common_compile_args.append('-fPIC')
 
 if sys.version_info < (2, 7):
     raise Exception('sequenza-utils requires Python 2.7 or higher.')
@@ -59,6 +65,7 @@ setup(
                   sources=['sequenza_core/src/parsers.cpp',
                            'bindings/python/c_pileup.cpp'],
                   language='c++',
+                  extra_compile_args=common_compile_args,
                   include_dirs=['sequenza_core/include',
                                 'sequenza_core/src',
                                 'bindings/python']),
@@ -67,6 +74,7 @@ setup(
                            'sequenza_core/src/core.cpp',
                            'bindings/python/c_seqz.cpp'],
                   language='c++',
+                  extra_compile_args=common_compile_args,
                   include_dirs=['sequenza_core/include',
                                 'sequenza_core/src',
                                 'bindings/python'],

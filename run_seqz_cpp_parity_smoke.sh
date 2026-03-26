@@ -86,7 +86,7 @@ then
   echo "[INFO] Building sequenza native extensions in-place"
   (
     cd "$sequtils_dir"
-    python3 setup.py build_ext --inplace
+    python3 setup.py build_ext --inplace --force
   )
 fi
 

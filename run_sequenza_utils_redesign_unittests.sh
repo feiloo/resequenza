@@ -53,7 +53,7 @@ if [[ ! -d "$sequtils_dir" ]]; then
   echo "Error: sequenza-utils_redesign directory not found: $sequtils_dir" >&2
   exit 1
 fi
-if [[ ! -f "${sequtils_dir}/setup.py" || ! -f "${sequtils_dir}/sequenza/src/parsers.cpp" || ! -f "${sequtils_dir}/sequenza/src/pileup.cpp" || ! -f "${sequtils_dir}/sequenza/src/seqz.cpp" ]]; then
+if [[ ! -f "${sequtils_dir}/setup.py" || ! -f "${sequtils_dir}/sequenza_core/src/parsers.cpp" || ! -f "${sequtils_dir}/sequenza_core/src/core.cpp" || ! -f "${sequtils_dir}/bindings/python/c_pileup.cpp" || ! -f "${sequtils_dir}/bindings/python/c_seqz.cpp" ]]; then
   echo "Error: native extension sources missing in $sequtils_dir" >&2
   exit 1
 fi
@@ -79,7 +79,7 @@ if not missing:
     print("[INFO] Native extensions already importable.")
     raise SystemExit(0)
 
-cmd = [sys.executable, "setup.py", "build_ext", "--inplace"]
+cmd = [sys.executable, "setup.py", "build_ext", "--inplace", "--force"]
 print("[INFO] Building native extensions:", " ".join(cmd))
 subprocess.check_call(cmd, cwd=str(root))
 
