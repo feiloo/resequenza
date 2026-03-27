@@ -7,3 +7,10 @@ build/test/data/
 *.dedup.bai
 *.fastq.gz
 *.so
+
+sequenza-utils_redesign/test/data/
+primary_testdata/*
+.Rlib
+sequenza-utils/sequenza/.c_pileup_disabled
+sequenza-utils/sequenza/c_pileup.*.so.disabled
+sequenza-utils_redesign/build-cmake/
