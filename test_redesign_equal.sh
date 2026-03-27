@@ -876,56 +876,6 @@ ensure_sequenza_in_lib() {
     Rscript -e "cat('[INFO] sequenza version in', '${lib_label}', 'lib:', as.character(utils::packageVersion('sequenza')), '\n')"
 }
 
-build_pileup() {
-  local bam="$1"
-  local out="$2"
-  local thread_budget="${3:-1}"
-  local mpileup_threads=1
-  local bgzip_threads=1
-  local bgzip_level=0
-  local pv_label
-  local use_pv=0
-
-  if [[ "$thread_budget" -lt 1 ]]; then
-    thread_budget=1
-  fi
-
-  if [[ "$force" -eq 0 && -s "$out" ]] && has_index "$out"; then
-    echo "[INFO] Reusing cached pileup: $out"
-    return
-  fi
-
-  # Throughput-tuned split (via pv profiling): ~80% mpileup, ~20% bgzip.
-  # Example: budget 10 -> mpileup 8 / bgzip 2, budget 20 -> 16 / 4.
-  if [[ "$thread_budget" -ge 5 ]]; then
-    bgzip_threads=$((thread_budget / 5))
-    if [[ "$bgzip_threads" -lt 1 ]]; then
-      bgzip_threads=1
-    fi
-  fi
-  mpileup_threads=$((thread_budget - bgzip_threads))
-  if [[ "$mpileup_threads" -lt 1 ]]; then
-    mpileup_threads=1
-  fi
-
-  if command -v pv >/dev/null 2>&1; then
-    use_pv=1
-  fi
-  pv_label="$(basename "$out")"
-
-  mkdir -p "$(dirname "$out")"
-  echo "[INFO] Building pileup: $out (thread_budget=${thread_budget}, mpileup_threads=${mpileup_threads}, bgzip_threads=${bgzip_threads}, bgzip_level=${bgzip_level}, pv=${use_pv})"
-  if [[ "$use_pv" -eq 1 ]]; then
-    samtools mpileup --input-fmt-option "nthreads=${mpileup_threads}" -f "$reference" -q 20 -Q 20 "$bam" \
-      | pv -f -rab -i 5 -N "$pv_label" \
-      | bgzip -@ "$bgzip_threads" -l "$bgzip_level" -c > "$out"
-  else
-    samtools mpileup --input-fmt-option "nthreads=${mpileup_threads}" -f "$reference" -q 20 -Q 20 "$bam" \
-      | bgzip -@ "$bgzip_threads" -l "$bgzip_level" -c > "$out"
-  fi
-  tabix -f -s 1 -b 2 -e 2 "$out"
-}
-
 build_pair_pileups() {
   local normal_bam_in="$1"
   local normal_out="$2"
@@ -936,6 +886,11 @@ build_pair_pileups() {
   local jobs_needed=0
   local parallel_jobs=1
   local threads_per_job=1
+  local -a force_args=()
+
+  if [[ "$force" -eq 1 ]]; then
+    force_args=(--force)
+  fi
 
   if [[ "$force" -eq 0 && -s "$normal_out" ]] && has_index "$normal_out"; then
     normal_needed=0
@@ -969,9 +924,19 @@ build_pair_pileups() {
   if [[ "$parallel_jobs" -ge 2 && "$normal_needed" -eq 1 && "$tumor_needed" -eq 1 ]]; then
     local fail=0
     echo "[INFO] Building pileups concurrently (parallel_jobs=${parallel_jobs}, threads_per_job=${threads_per_job})"
-    build_pileup "$normal_bam_in" "$normal_out" "$threads_per_job" &
+    bash "${script_dir}/compute_pileup.sh" \
+      --bam "$normal_bam_in" \
+      --reference "$reference" \
+      --output "$normal_out" \
+      --threads "$threads_per_job" \
+      "${force_args[@]}" &
     local pid_normal=$!
-    build_pileup "$tumor_bam_in" "$tumor_out" "$threads_per_job" &
+    bash "${script_dir}/compute_pileup.sh" \
+      --bam "$tumor_bam_in" \
+      --reference "$reference" \
+      --output "$tumor_out" \
+      --threads "$threads_per_job" \
+      "${force_args[@]}" &
     local pid_tumor=$!
 
     wait "$pid_normal" || fail=1
@@ -983,12 +948,22 @@ build_pair_pileups() {
   else
     echo "[INFO] Building pileups serially (parallel_jobs=${parallel_jobs}, threads_per_job=${threads_per_job})"
     if [[ "$normal_needed" -eq 1 ]]; then
-      build_pileup "$normal_bam_in" "$normal_out" "$threads_per_job"
+      bash "${script_dir}/compute_pileup.sh" \
+        --bam "$normal_bam_in" \
+        --reference "$reference" \
+        --output "$normal_out" \
+        --threads "$threads_per_job" \
+        "${force_args[@]}"
     else
       echo "[INFO] Reusing cached pileup: $normal_out"
     fi
     if [[ "$tumor_needed" -eq 1 ]]; then
-      build_pileup "$tumor_bam_in" "$tumor_out" "$threads_per_job"
+      bash "${script_dir}/compute_pileup.sh" \
+        --bam "$tumor_bam_in" \
+        --reference "$reference" \
+        --output "$tumor_out" \
+        --threads "$threads_per_job" \
+        "${force_args[@]}"
     else
       echo "[INFO] Reusing cached pileup: $tumor_out"
     fi
