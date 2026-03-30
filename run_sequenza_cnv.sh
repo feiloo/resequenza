@@ -24,6 +24,8 @@ Required:
 Optional:
   --outdir DIR         Output directory (default: ./ephemeral_build_testdata/sequenza_run)
   --sample-id ID       Sample prefix (default: tumor_vs_normal)
+  --assembly NAME      Genome assembly / cytoband set for segmentation
+                       (default: hg38)
   --threads N          Threads for alignment and bam2seqz parallelism (default: 8)
   --bin-width N        seqz binning window (default: 50)
   --r-lib DIR          R library dir (default: ./ephemeral_build_testdata/r_libs/run_sequenza_cnv)
@@ -57,6 +59,7 @@ original_args=("$@")
 data_root="${script_dir}/ephemeral_build_testdata"
 outdir="${data_root}/sequenza_run"
 sample_id="tumor_vs_normal"
+assembly="hg38"
 threads=8
 bin_width=50
 reference=""
@@ -95,6 +98,8 @@ while [[ $# -gt 0 ]]; do
       outdir="$2"; shift 2 ;;
     --sample-id)
       sample_id="$2"; shift 2 ;;
+    --assembly)
+      assembly="$2"; shift 2 ;;
     --threads)
       threads="$2"; shift 2 ;;
     --bin-width)
@@ -128,6 +133,15 @@ check_cmd() {
   local c="$1"
   if ! command -v "$c" >/dev/null 2>&1; then
     echo "Error: required command not found: $c" >&2
+    exit 1
+  fi
+}
+
+check_nonempty_value() {
+  local name="$1"
+  local value="$2"
+  if [[ -z "$value" ]]; then
+    echo "Error: ${name} must be non-empty" >&2
     exit 1
   fi
 }
@@ -244,6 +258,7 @@ if [[ -z "$reference" ]]; then
   exit 1
 fi
 check_file "$reference"
+check_nonempty_value "--assembly" "$assembly"
 
 mkdir -p "$r_lib"
 export R_LIBS_USER="$r_lib"
@@ -310,80 +325,9 @@ run_sequtils() {
 ensure_sequtils_c_extension() {
   local sequtils_root="$1"
   local label="$2"
-  local src_parsers="${sequtils_root}/sequenza/src/parsers.c"
-  local src_pileup="${sequtils_root}/sequenza/src/pileup.c"
   local disable_marker="${sequtils_root}/sequenza/.c_pileup_disabled"
-  local ext_path=""
-
-  if [[ -f "$disable_marker" ]]; then
-    echo "[WARN] ${label}: c_pileup previously marked unstable; using Python parser fallback."
-    return 0
-  fi
-
-  if [[ ! -f "$src_parsers" || ! -f "$src_pileup" ]]; then
-    echo "[WARN] ${label}: c_pileup sources not found; using Python parser fallback."
-    return 0
-  fi
-
-  if PYTHONPATH="${sequtils_root}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY' >/dev/null 2>&1
-import importlib.util
-raise SystemExit(0 if importlib.util.find_spec("sequenza.c_pileup") else 1)
-PY
-  then
-    echo "[INFO] ${label}: c_pileup extension already available."
-  else
-    echo "[INFO] Building ${label} c_pileup extension in-place"
-    if ! (
-      cd "$sequtils_root" &&
-      python3 setup.py build_ext --inplace --force
-    )
-    then
-      echo "[WARN] ${label}: failed to build c_pileup; using Python parser fallback."
-      return 0
-    fi
-
-    if PYTHONPATH="${sequtils_root}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY' >/dev/null 2>&1
-import importlib.util
-raise SystemExit(0 if importlib.util.find_spec("sequenza.c_pileup") else 1)
-PY
-    then
-      echo "[INFO] ${label}: c_pileup extension build complete."
-    else
-      echo "[WARN] ${label}: c_pileup build did not pass import check; using Python parser fallback."
-      return 0
-    fi
-  fi
-
-  # Runtime smoke check to catch ABI/runtime crashes (e.g. segfault in acgt).
-  if PYTHONPATH="${sequtils_root}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY' >/dev/null 2>&1
-from sequenza import c_pileup
-
-normal = ('T\t29\t,C.C,c,C,c,,,c,cCccC,c,,c,c,,\tBB/'
-          '<FFFBFFFFFFBFFFF/7/7FBFFFF')
-tumor = ('T\t46\tc$ccc,cCcc.cc,cGcC.Ccc,c,C.CC,.CcC.ccc,Cc,ccccg'
-         '\t/FFFFFgBF/FF/F/F<//FF/FFk</BF/<F/BF/FFB/FBFF</')
-n = normal.split('\t')
-t = tumor.split('\t')
-c_pileup.acgt(pileup=n[2], quality=n[3], depth=int(n[1]), reference=n[0])
-c_pileup.acgt(pileup=t[2], quality=t[3], depth=int(t[1]), reference=t[0])
-PY
-  then
-    echo "[INFO] ${label}: c_pileup runtime smoke check passed."
-    return 0
-  fi
-
-  ext_path="$(PYTHONPATH="${sequtils_root}${PYTHONPATH:+:${PYTHONPATH}}" python3 - <<'PY'
-import importlib.util
-spec = importlib.util.find_spec("sequenza.c_pileup")
-print(spec.origin if spec and spec.origin else "")
-PY
-)"
-  if [[ -n "$ext_path" && -f "$ext_path" ]]; then
-    mv -f "$ext_path" "${ext_path}.disabled"
-    echo "[WARN] ${label}: disabled unstable c_pileup extension: ${ext_path}"
-  fi
   touch "$disable_marker"
-  echo "[WARN] ${label}: using Python parser fallback (remove ${disable_marker} to retry c_pileup)."
+  echo "[WARN] ${label}: c_pileup is hard-disabled; using pure Python parser."
   return 0
 }
 
@@ -649,11 +593,12 @@ results_dir="$outdir/results"
 mkdir -p "$results_dir"
 
 echo "[INFO] Running sequenza in R"
-Rscript - "$r_seqz_input" "$sample_id" "$results_dir" <<'RS'
+Rscript - "$r_seqz_input" "$sample_id" "$results_dir" "$assembly" <<'RS'
 args <- commandArgs(trailingOnly = TRUE)
 seqz_file <- args[[1]]
 sample_id <- args[[2]]
 out_dir <- args[[3]]
+assembly <- args[[4]]
 options(lifecycle_verbosity = "quiet")
 if (!nzchar(Sys.getenv("VROOM_CONNECTION_SIZE"))) {
   Sys.setenv(VROOM_CONNECTION_SIZE = "67108864")
@@ -661,7 +606,7 @@ if (!nzchar(Sys.getenv("VROOM_CONNECTION_SIZE"))) {
 
 suppressPackageStartupMessages(library(sequenza))
 
-seqz_data <- sequenza.extract(seqz_file, verbose = TRUE)
+seqz_data <- sequenza.extract(seqz_file, verbose = TRUE, assembly = assembly)
 cp_table <- sequenza.fit(seqz_data)
 sequenza.results(
   sequenza.extract = seqz_data,

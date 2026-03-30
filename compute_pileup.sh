@@ -169,11 +169,11 @@ cleanup() {
 trap cleanup EXIT
 
 declare -a part_files=()
-declare -a batch_pids=()
 
 run_one_chromosome() {
   local chrom="$1"
   local part="$2"
+  echo "[INFO] Pileup chunk start: ${chrom}"
   "$samtools_bin" mpileup \
     --input-fmt-option "nthreads=1" \
     -r "$chrom" \
@@ -182,42 +182,37 @@ run_one_chromosome() {
     -Q 20 \
     "$bam" \
     | "$bgzip_bin" -@ 1 -l 0 -c > "$part"
-}
-
-wait_batch() {
-  local pid
-  local fail=0
-  for pid in "${batch_pids[@]}"; do
-    if ! wait "$pid"; then
-      fail=1
-    fi
-  done
-  batch_pids=()
-  return "$fail"
+  echo "[INFO] Pileup chunk complete: ${chrom}"
 }
 
 echo "[INFO] Building pileup by chromosome: $output (chromosomes=${#chromosomes[@]}, threads=${threads})"
+running_jobs=0
+wait_fail=0
 for i in "${!chromosomes[@]}"; do
   chrom="${chromosomes[$i]}"
   safe_name="$(sanitize_name "$chrom")"
   printf -v part "%s/%04d_%s.pileup.gz" "$tmp_dir" "$i" "$safe_name"
   part_files+=("$part")
-  echo "[INFO] Pileup chunk: ${chrom} -> ${part}"
   run_one_chromosome "$chrom" "$part" &
-  batch_pids+=("$!")
-  if [[ "${#batch_pids[@]}" -ge "$threads" ]]; then
-    if ! wait_batch; then
-      echo "Error: one or more chromosome pileup jobs failed" >&2
-      exit 1
+  running_jobs=$((running_jobs + 1))
+  if [[ "$running_jobs" -ge "$threads" ]]; then
+    if ! wait -n; then
+      wait_fail=1
     fi
+    running_jobs=$((running_jobs - 1))
   fi
 done
 
-if [[ "${#batch_pids[@]}" -gt 0 ]]; then
-  if ! wait_batch; then
-    echo "Error: one or more chromosome pileup jobs failed" >&2
-    exit 1
+while [[ "$running_jobs" -gt 0 ]]; do
+  if ! wait -n; then
+    wait_fail=1
   fi
+  running_jobs=$((running_jobs - 1))
+done
+
+if [[ "$wait_fail" -ne 0 ]]; then
+  echo "Error: one or more chromosome pileup jobs failed" >&2
+  exit 1
 fi
 
 tmp_output="${output}.tmp"

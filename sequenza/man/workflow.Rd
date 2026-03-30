@@ -14,7 +14,7 @@
     mufreq.treshold = 0.10, min.reads = 40, min.reads.normal = 10,
     min.reads.baf = 1, max.mut.types = 1, min.type.freq = 0.9,
     min.fw.freq = 0, verbose = TRUE, chromosome.list = NULL,
-    breaks = NULL, breaks.method = "het", assembly = "hg19",
+    breaks = NULL, breaks.method = "het", assembly = "hg38",
     weighted.mean = TRUE, normalization.method = "mean",
     ignore.normal = FALSE, parallel = 1, gc.stats = NULL,
     segments.samples = FALSE)

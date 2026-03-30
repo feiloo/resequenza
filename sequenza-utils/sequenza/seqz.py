@@ -1,12 +1,5 @@
 from __future__ import division
-try:
-    import __pypy__
-    from sequenza.pileup import acgt
-except ImportError:
-    try:
-        from sequenza.c_pileup import acgt
-    except ImportError:
-        from sequenza.pileup import acgt
+from sequenza.pileup import acgt
 
 
 def seqz_header():

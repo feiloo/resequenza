@@ -20,6 +20,8 @@ Required:
 Optional:
   --outdir DIR           Output directory (default: ./ephemeral_build_testdata/sequenza_redesign_run)
   --sample-id ID         Sample prefix (default: tumor_vs_normal)
+  --assembly NAME        Genome assembly / cytoband set for segmentation
+                         (default: hg38)
   --threads N            Parallel workers for preprocessing (default: all CPUs)
   --chromosome-selection MODE
                          Chromosome selection for auto-selected regions:
@@ -56,6 +58,7 @@ original_args=("$@")
 data_root="${script_dir}/ephemeral_build_testdata"
 outdir="${data_root}/sequenza_redesign_run"
 sample_id="tumor_vs_normal"
+assembly="hg38"
 detect_default_threads() {
   if command -v nproc >/dev/null 2>&1; then
     nproc
@@ -93,6 +96,8 @@ while [[ $# -gt 0 ]]; do
       outdir="$2"; shift 2 ;;
     --sample-id)
       sample_id="$2"; shift 2 ;;
+    --assembly)
+      assembly="$2"; shift 2 ;;
     --threads)
       threads="$2"; shift 2 ;;
     --chromosome-selection)
@@ -144,6 +149,15 @@ check_cmd() {
   local c="$1"
   if ! command -v "$c" >/dev/null 2>&1; then
     echo "Error: required command not found: $c" >&2
+    exit 1
+  fi
+}
+
+check_nonempty_value() {
+  local name="$1"
+  local value="$2"
+  if [[ -z "$value" ]]; then
+    echo "Error: ${name} must be non-empty" >&2
     exit 1
   fi
 }
@@ -250,6 +264,7 @@ check_file "$tumor_pileup"
 if [[ -n "$reference" ]]; then
   check_file "$reference"
 fi
+check_nonempty_value "--assembly" "$assembly"
 if ! has_index "$normal_pileup"; then
   echo "Error: missing index for normal pileup ($normal_pileup). Expected .tbi or .csi" >&2
   exit 1
@@ -461,11 +476,12 @@ results_dir="$outdir/results"
 mkdir -p "$results_dir"
 
 echo "[INFO] Running sequenza in R"
-Rscript - "$r_seqz_input" "$sample_id" "$results_dir" <<'RS'
+Rscript - "$r_seqz_input" "$sample_id" "$results_dir" "$assembly" <<'RS'
 args <- commandArgs(trailingOnly = TRUE)
 seqz_file <- args[[1]]
 sample_id <- args[[2]]
 out_dir <- args[[3]]
+assembly <- args[[4]]
 options(lifecycle_verbosity = "quiet")
 if (!nzchar(Sys.getenv("VROOM_CONNECTION_SIZE"))) {
   Sys.setenv(VROOM_CONNECTION_SIZE = "67108864")
@@ -473,7 +489,7 @@ if (!nzchar(Sys.getenv("VROOM_CONNECTION_SIZE"))) {
 
 suppressPackageStartupMessages(library(sequenza))
 
-seqz_data <- sequenza.extract(seqz_file, verbose = TRUE)
+seqz_data <- sequenza.extract(seqz_file, verbose = TRUE, assembly = assembly)
 cp_table <- sequenza.fit(seqz_data)
 sequenza.results(
   sequenza.extract = seqz_data,

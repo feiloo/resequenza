@@ -23,6 +23,8 @@ Options:
   --new-sequenza-utils-src DIR
                          Redesign sequenza-utils source dir (default: sequenza-utils_redesign)
   --sample-id ID         Sample id/prefix (default: tumor_vs_normal)
+  --assembly NAME        Genome assembly / cytoband set for segmentation
+                         (default: hg38)
   --threads N            Threads/workers (default: 20)
   --bin-width N          seqz binning window (default: 50)
   --old-outdir DIR       Baseline output directory (default: ephemeral_build_testdata/out_wes_old300)
@@ -78,6 +80,7 @@ new_sequenza_src="${script_dir}/sequenza_redesign"
 new_sequenza_utils_src="${script_dir}/sequenza-utils_redesign"
 compose_redesign_script="${script_dir}/compose_sequenza_redesign_cran_bundle.sh"
 sample_id="tumor_vs_normal"
+assembly="hg38"
 threads=20
 bin_width=50
 old_outdir="${work_root}/out_wes_old300"
@@ -123,6 +126,8 @@ while [[ $# -gt 0 ]]; do
       new_sequenza_utils_src="$2"; shift 2 ;;
     --sample-id)
       sample_id="$2"; shift 2 ;;
+    --assembly)
+      assembly="$2"; shift 2 ;;
     --threads)
       threads="$2"; shift 2 ;;
     --bin-width)
@@ -1123,6 +1128,7 @@ run_baseline_if_needed() {
       --tumor-bam "$tumor_bam" \
       --normal-bam "$normal_bam" \
       --reference "$reference" \
+      --assembly "$assembly" \
       --sample-id "$sample_id" \
       --threads "$threads" \
       --bin-width "$bin_width" \
@@ -1148,6 +1154,7 @@ run_redesign_if_needed() {
       --normal-pileup "$normal_pileup" \
       --tumor-pileup "$tumor_pileup" \
       --reference "$reference_fasta" \
+      --assembly "$assembly" \
       --ignore-nonchr-contigs \
       --sequenza-src "$new_sequenza_test_src" \
       --sequenza-utils-src "$new_sequenza_utils_src" \
