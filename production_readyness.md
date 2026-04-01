@@ -30,12 +30,13 @@ It is a strong working prototype and an internal-production candidate for the ma
 1. Packaging is improved, but not fully hardened.
 - The package now builds in a CRAN-style way, but that alone is not enough.
 - It should not be considered production-grade until a fresh strict `R CMD check --as-cran` passes again after the recent structural changes.
-- There are still script/package inconsistencies. For example, `run_sequenza_redesign.sh` still contains redesign-side `iotools` install/update logic even though `sequenza_redesign` no longer depends on `iotools`.
+- The Fedora 42 clean-container equality rerun now passes, which is strong evidence that the main workflow is reproducible from a fresh environment.
+- Remaining hardening work is now mostly around package quality and test coverage rather than the main clean-environment execution path.
 
-2. Fresh-environment reproducibility is not fully closed out yet.
+2. Fresh-environment reproducibility is improved, but not complete.
 - The local equality test now works.
-- The clean Fedora 42 container path has been improved significantly, but it still needs to be rerun cleanly after the latest old-baseline fixes to demonstrate reproducible from-scratch behavior.
-- Until the clean container workflow is green, the project is not yet at production-readiness level.
+- The Fedora 42 clean-container path is now green.
+- Fresh-environment confidence is materially better than before, but this still does not replace package-level hardening such as strict `R CMD check --as-cran` and broader platform coverage.
 
 3. The test strategy is still too integration-heavy.
 - The equality/parity test is valuable and gives strong evidence.
@@ -60,16 +61,10 @@ It is not yet ready to be described as a fully production-grade software package
 
 ## Highest-Value Next Steps
 
-1. Pass the clean Fedora 42 container equality test after the latest fixes.
-- This is the most important remaining proof that the workflow is reproducible from a fresh environment.
-
-2. Re-run and clean up strict `R CMD check --as-cran`.
+1. Re-run and clean up strict `R CMD check --as-cran`.
 - That is the strongest remaining packaging-quality gate.
 
-3. Remove stale redesign-side dependency and bootstrap logic.
-- In particular, clean up leftover `iotools` installation/update behavior and any other script logic that no longer matches the current package dependencies.
-
-4. Add focused unit tests.
+2. Add focused unit tests.
 - Add unit coverage for:
   - `sequenza_core`
   - chromosome/region selection
@@ -77,7 +72,7 @@ It is not yet ready to be described as a fully production-grade software package
   - R wrapper argument propagation
   - assembly handling
 
-5. Reduce special-case harness behavior.
+3. Reduce special-case harness behavior.
 - Production-ready systems should rely less on ad hoc script logic and more on explicit, stable, testable interfaces.
 
 ## Practical Interpretation

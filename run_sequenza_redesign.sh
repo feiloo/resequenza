@@ -289,89 +289,8 @@ mkdir -p "$outdir" "$outdir/seqz" "$outdir/results"
 check_file "${sequenza_src}/DESCRIPTION"
 check_cmd cmake
 
-ensure_sequenza_iotools_latest() {
-  local lib_dir="$1"
-
-  R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
-    Rscript --vanilla - "$lib_dir" <<'RS'
-args <- commandArgs(trailingOnly = TRUE)
-lib_dir <- args[[1]]
-
-iotools_version_in_lib <- function() {
-  ip <- tryCatch(installed.packages(lib.loc = lib_dir), error = function(e) NULL)
-  if (is.null(ip) || !("iotools" %in% rownames(ip))) {
-    return("")
-  }
-  as.character(ip["iotools", "Version"])
-}
-
-is_iotools_available_anywhere <- function() {
-  suppressWarnings(requireNamespace("iotools", quietly = TRUE))
-}
-
-iotools_version_anywhere <- function() {
-  if (!is_iotools_available_anywhere()) {
-    return("")
-  }
-  as.character(utils::packageVersion("iotools"))
-}
-
-current <- iotools_version_in_lib()
-if (nzchar(current)) {
-  cat("[INFO] redesign iotools currently installed:", current, "\n")
-} else {
-  cat("[INFO] redesign iotools not installed in lib; installing latest from CRAN.\n")
-}
-
-repos <- getOption("repos")
-repos_cran <- if (!is.null(repos) && ("CRAN" %in% names(repos))) unname(repos["CRAN"]) else ""
-if (is.null(repos) || !("CRAN" %in% names(repos)) ||
-    identical(repos_cran, "@CRAN@") || !nzchar(repos_cran)) {
-  repos["CRAN"] <- "https://cloud.r-project.org"
-}
-options(repos = repos)
-
-ok <- TRUE
-tryCatch(
-  install.packages("iotools", lib = lib_dir, dependencies = TRUE),
-  error = function(e) {
-    cat("[WARN] Failed to install/update iotools from CRAN:", conditionMessage(e), "\n")
-    ok <<- FALSE
-  }
-)
-
-updated <- iotools_version_in_lib()
-updated_any <- iotools_version_anywhere()
-
-if (!nzchar(updated_any)) {
-  cat("[ERROR] iotools is not available after update attempt.\n")
-  quit(status = 1)
-}
-
-if (!nzchar(updated)) {
-  cat("[WARN] iotools not installed in redesign lib; using available iotools from .libPaths().\n")
-}
-
-if (ok && nzchar(current) && nzchar(updated) && !identical(current, updated)) {
-  cat("[INFO] Updated redesign iotools in lib:", current, "->", updated, "\n")
-} else if (ok && !nzchar(current)) {
-  if (nzchar(updated)) {
-    cat("[INFO] Installed redesign iotools in lib:", updated, "\n")
-  } else {
-    cat("[INFO] Using available redesign iotools version:", updated_any, "\n")
-  }
-} else if (ok && nzchar(updated)) {
-  cat("[INFO] Using redesign iotools version in lib:", updated, "\n")
-} else {
-  cat("[INFO] Using available redesign iotools version:", updated_any, "\n")
-}
-
-RS
-}
-
 # Ensure R + sequenza package
 check_cmd Rscript
-ensure_sequenza_iotools_latest "$r_lib"
 
 bundled_sequenza_core=0
 if is_bundled_sequenza_source "$sequenza_src"; then
