@@ -83,7 +83,7 @@ breaks_fast <- function(ratio_win, baf_win, chr, gamma, kmin, assembly) {
 
 find.breaks <- function(seqz.baf, gamma = 80, kmin = 10,
     baf.thres = c(0, 0.5), verbose = FALSE, seg.algo = "aspcf",
-    assembly = "hg19", ...) {
+    assembly = "hg38", ...) {
     chromosome <- gsub(x = seqz.baf$chromosome,
         pattern = "chr", replacement = "")
     logR = data.frame(chrom = chromosome,

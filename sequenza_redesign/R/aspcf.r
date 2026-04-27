@@ -22,17 +22,14 @@
 
 # Main function for allele-specific PCF to be called by user
 
-aspcf <- function(logR, BAF, pos.unit = "bp", arms = NULL, kmin = 5, gamma = 40, baf.thres = c(0.1, 0.9), skew = 3, assembly = "hg19", digits = 4, return.est = FALSE, save.res = FALSE, file.names = NULL, verbose = TRUE) {
+aspcf <- function(logR, BAF, pos.unit = "bp", arms = NULL, kmin = 5, gamma = 40, baf.thres = c(0.1, 0.9), skew = 3, assembly = "hg38", digits = 4, return.est = FALSE, save.res = FALSE, file.names = NULL, verbose = TRUE) {
 
   # Check pos.unit input:
   if (!pos.unit %in% c("bp", "kbp", "mbp")) {
     stop("pos.unit must be one of bp, kbp and mbp", call. = FALSE)
   }
 
-  # Check assembly input:
-  if (!assembly %in% c("hg38", "hg19", "hg18", "hg17", "hg16", "mm7", "mm8", "mm9", "mm10")) {
-    stop("assembly must be one of hg{16, 17, 18, 19, 38}, mm{7, 8, 9, 10}", call. = FALSE)
-  }
+  cyto.data <- get_cytobands(assembly)
 
   # Check if logR and BAF are files:
   isfile.logR <- class(logR) == "character"
@@ -80,7 +77,7 @@ aspcf <- function(logR, BAF, pos.unit = "bp", arms = NULL, kmin = 5, gamma = 40,
 
   # Get character arms:
   if (is.null(arms)) {
-    arms <- getArms(num.chrom, position, pos.unit, get(assembly))
+    arms <- getArms(num.chrom, position, pos.unit, cyto.data)
   } else {
     stopifnot(length(arms) == nProbe)
   }

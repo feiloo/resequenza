@@ -40,7 +40,7 @@
 ### pcf (exactPcf)
 ### medianFilter
 
-winsorize <- function(data, pos.unit = "bp", arms = NULL, method = "mad", tau = 2.5, k = 25, gamma = 40, iter = 1, assembly = "hg19", digits = 4, return.outliers = FALSE, save.res = FALSE, file.names = NULL, verbose = TRUE) {
+winsorize <- function(data, pos.unit = "bp", arms = NULL, method = "mad", tau = 2.5, k = 25, gamma = 40, iter = 1, assembly = "hg38", digits = 4, return.outliers = FALSE, save.res = FALSE, file.names = NULL, verbose = TRUE) {
 
   # Check pos.unit input:
   stopifnot(pos.unit %in% c("bp", "kbp", "mbp"))
@@ -48,11 +48,7 @@ winsorize <- function(data, pos.unit = "bp", arms = NULL, method = "mad", tau = 
   # Check method input:
   stopifnot(method %in% c("mad", "pcf"))
 
-  # Check assembly input:
-  if (!assembly %in% c("hg38", "hg19", "hg18", "hg17", "hg16", "mm7", "mm8", "mm9", "mm10")) {
-    stop("assembly must be one of hg{16, 17, 18, 19, 38}, mm{7, 8, 9, 10}", call. = FALSE)
-  }
-
+  cyto.data <- get_cytobands(assembly)
 
   # Check data input: can either be a matrix/data frame or a filename
   stopifnot(class(data) %in% c("matrix", "data.frame", "character"))
@@ -101,7 +97,7 @@ winsorize <- function(data, pos.unit = "bp", arms = NULL, method = "mad", tau = 
 
   # Get character arms:
   if (is.null(arms)) {
-    arms <- getArms(num.chrom, pos, pos.unit, get(assembly))
+    arms <- getArms(num.chrom, pos, pos.unit, cyto.data)
   } else {
     if (length(arms) != nProbe) {
       stop("'arms' must be the same length as number of rows in data", call. = FALSE)

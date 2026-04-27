@@ -180,7 +180,8 @@ echo "[INFO] Composing sequenza_core source from: $core_src"
 rm -f "${stage_pkg_dir}/configure" \
       "${stage_pkg_dir}/src/Makevars" \
       "${stage_pkg_dir}/src/Makevars.in" \
-      "${stage_pkg_dir}/src/Makevars.win"
+      "${stage_pkg_dir}/src/Makevars.win" \
+      "${stage_pkg_dir}/R/sysdata.rda"
 rm -rf "${stage_pkg_dir}/src/sequenza_core"
 cp -a "$core_src" "${stage_pkg_dir}/src/sequenza_core"
 

@@ -11,7 +11,7 @@
 
 \usage{
 find.breaks(seqz.baf, gamma = 80, kmin = 10, baf.thres = c(0, 0.5),
-            verbose = FALSE, seg.algo = "aspcf", assembly = "hg19", ...)
+            verbose = FALSE, seg.algo = "aspcf", assembly = "hg38", ...)
 segment.breaks(seqz.tab, breaks, min.reads.baf = 1, weighted.mean = TRUE)
 }
 

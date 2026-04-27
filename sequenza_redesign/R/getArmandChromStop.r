@@ -6,15 +6,14 @@
 ## Reference: Nilsen and Liestl et al. (2012), BMC Genomics
 ####################################################################
 
-#Function that finds p-arm and chromosome stopping positions based on cytoband information
+#Function that finds p-arm stopping positions based on minimized cytoband information
 
 ##Input:
-### cyto.data: dataframe with cytoband information
+### cyto.data: dataframe with chromosome, end, band, and arm columns
 ### unit: the unit used to represent positions in data to be plotted (bp,kbp,mbp)
 
 ##Output:
 ### pstop: a vector giving the stopping positions for each p-arm (adjusted to match unit)
-### chromstop: a vector giving the stopping position for each chromosome (adjusted to match unit)
 
 ##Required by:
 ### getArms
@@ -27,36 +26,39 @@
 
 getArmandChromStop <- function(cyto.data, unit){
 
-	#Sort cyto.data by chromosome number; let be represented by X=23 and Y=24:
-	chrom <- cyto.data[,1]
-	use.chrom <- gsub("chr","",chrom)  #Remove 'chr' from chrom-strings
-	use.chrom[use.chrom=="X"] <- "23"	#Replace X by 23
-	use.chrom[use.chrom=="Y"] <- "24"	#Replace Y by 24
-	num.chrom <- as.numeric(use.chrom)	#Convert to numeric chromosomes
-	
-	#Order such that chromosomes are in increasing order from 1:24:
-	ord.chrom <- order(num.chrom)
-	cyto.data <- cyto.data[ord.chrom,,drop=FALSE] 	
+	if (!all(c("chromosome", "end", "arm") %in% names(cyto.data))) {
+		stop("cyto.data must contain chromosome, end, and arm columns", call. = FALSE)
+	}
 
-	#Get chromosome stopping positions:
-	chrom <- cyto.data[,1]
-	chrom.stop <- which(chrom[1:length(chrom)-1]!=chrom[2:length(chrom)])
-	chrom.stop <- c(chrom.stop,length(chrom))  #include last chromstop as well
+	chrom <- cyto.data$chromosome
+	use.chrom <- gsub("chr","",chrom)
+	use.chrom[use.chrom=="X"] <- "23"
+	use.chrom[use.chrom=="Y"] <- "24"
+	num.chrom <- as.integer(use.chrom)
 
-	#Get p-arm stopping positions:
-	arm.char <- substring(cyto.data[,4],1,1)   #Retrive first character in name which identifies p and q arms
-	arm.stop <- which(arm.char[1:length(arm.char)-1]!=arm.char[2:length(arm.char)])
-	p.stop <- arm.stop[-which(arm.stop%in%chrom.stop)]  #Remove qstops
+	p.rows <- cyto.data$arm == "p"
+	if (anyNA(p.rows) || !any(p.rows)) {
+		stop("cyto.data does not contain p-arm rows", call. = FALSE)
+	}
 
-	pos.chromstop <- cyto.data[chrom.stop,3]  #Local stopping position for each chromosome
-	pos.pstop <- cyto.data[p.stop,3]		#Local stopping position for each p-arm
+	pos.pstop <- tapply(
+		as.integer(cyto.data$end[p.rows]),
+		num.chrom[p.rows],
+		max
+	)
+	pstop <- rep(NA_real_, 24)
+	pstop[as.integer(names(pos.pstop))] <- as.numeric(pos.pstop)
+	if (anyNA(pstop)) {
+		stop("cyto.data must contain p-arm boundaries for chr1..chr22, chrX, and chrY", call. = FALSE)
+	}
 
 	#Factor used to convert positions into desired unit
 	f <- switch(unit,
 		bp = 1,
 		kbp = 10^(-3),
-		mbp = 10^(-6))
+		mbp = 10^(-6),
+		stop("unit must be one of bp, kbp, or mbp", call. = FALSE))
 
-	return(list(pstop=pos.pstop*f,chromstop=pos.chromstop*f))
+	return(list(pstop=pstop*f))
 
 }

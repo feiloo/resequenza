@@ -6,7 +6,7 @@
 }
 \usage{
 winsorize(data, pos.unit = "bp", arms = NULL, method = "mad", tau = 2.5, 
-          k = 25, gamma = 40, iter = 1, assembly = "hg19", digits = 4, 
+          k = 25, gamma = 40, iter = 1, assembly = "hg38", digits = 4, 
           return.outliers = FALSE, save.res = FALSE, file.names = NULL, 
           verbose = TRUE)
 }
@@ -19,7 +19,7 @@ winsorize(data, pos.unit = "bp", arms = NULL, method = "mad", tau = 2.5,
   \item{k}{the half window size to be applied in median filtering, default is 25.}
   \item{gamma}{penalty for each discontinuity in the pcf curve, default is 40. Only applicable when \code{method="pcf"}.}
   \item{iter}{number of iterations in PCF Winsorization, default is 1.}
-  \item{assembly}{a string specifying which genome assembly version should be applied to determine chromosome arms. Allowed options are "hg19", "hg18", "hg17" and "hg16" (corresponding to the four latest human genome annotations in the UCSC genome browser).}
+  \item{assembly}{a string specifying which genome assembly version should be applied to determine chromosome arms. Only "hg38" is packaged in sequenza_redesign.}
   \item{digits}{the number of decimals to be applied when reporting results. Default is 4.}
   \item{return.outliers}{logical value indicating whether a data frame identifying outliers should be returned, default is FALSE.}
   \item{save.res}{logical value indicating whether results should be saved in text files, default is FALSE.}

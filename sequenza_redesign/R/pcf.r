@@ -26,17 +26,14 @@
 
 ## Main function for pcf-analysis to be called by the user
 
-pcf <- function(data, pos.unit = "bp", arms = NULL, Y = NULL, kmin = 5, gamma = 40, normalize = TRUE, fast = TRUE, assembly = "hg19", digits = 4, return.est = FALSE, save.res = FALSE, file.names = NULL, verbose = TRUE) {
+pcf <- function(data, pos.unit = "bp", arms = NULL, Y = NULL, kmin = 5, gamma = 40, normalize = TRUE, fast = TRUE, assembly = "hg38", digits = 4, return.est = FALSE, save.res = FALSE, file.names = NULL, verbose = TRUE) {
 
   # Check pos.unit input:
   if (!pos.unit %in% c("bp", "kbp", "mbp")) {
     stop("pos.unit must be one of bp, kbp and mbp", call. = FALSE)
   }
 
-  # Check assembly input:
-  if (!assembly %in% c("hg38", "hg19", "hg18", "hg17", "hg16", "mm7", "mm8", "mm9", "mm10")) {
-    stop("assembly must be one of hg{16, 17, 18, 19, 38}, mm{7, 8, 9, 10}", call. = FALSE)
-  }
+  cyto.data <- get_cytobands(assembly)
 
   # Is data a file:
   isfile.data <- class(data) == "character"
@@ -84,7 +81,7 @@ pcf <- function(data, pos.unit = "bp", arms = NULL, Y = NULL, kmin = 5, gamma = 
   }
   # Get character arms:
   if (is.null(arms)) {
-    arms <- getArms(num.chrom, position, pos.unit, get(assembly))
+    arms <- getArms(num.chrom, position, pos.unit, cyto.data)
   } else {
     stopifnot(length(arms) == nProbe)
   }

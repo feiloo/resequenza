@@ -45,7 +45,7 @@
 
 \source{
 This is derived from a TCGA specimen, but has been scrambled to anonymize the source.
-The reference genome is hg19.  The GC content was calculated in 50-base windows.
+The reference genome is hg38.  The GC content was calculated in 50-base windows.
 }
 
 \details{

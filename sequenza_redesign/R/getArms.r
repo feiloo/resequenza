@@ -38,10 +38,9 @@ getArms <- function(chrom, pos, pos.unit="bp", cyto.data){
 	chrom.list <- unique(chrom)
 	nChrom <- length(chrom.list)
   
-	#Get local stopping posistions for each p-arm and each chromosome from cytoband data 
+	#Get local stopping positions for each p-arm from minimized cytoband data
 	l <- getArmandChromStop(cyto.data=cyto.data,unit=pos.unit)
 	pStop <- l$pstop
-	chromStop <- l$chromstop 
 	
 	#Intitialize
 	arms <- rep(NA,nProbe)
@@ -59,4 +58,3 @@ getArms <- function(chrom, pos, pos.unit="bp", cyto.data){
 	
 	return(arms)
 }
-

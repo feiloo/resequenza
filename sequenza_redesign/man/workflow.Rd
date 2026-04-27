@@ -14,7 +14,7 @@
     mufreq.treshold = 0.10, min.reads = 40, min.reads.normal = 10,
     min.reads.baf = 1, max.mut.types = 1, min.type.freq = 0.9,
     min.fw.freq = 0, verbose = TRUE, chromosome.list = NULL,
-    breaks = NULL, breaks.method = "het", assembly = "hg19",
+    breaks = NULL, breaks.method = "het", assembly = "hg38",
     weighted.mean = TRUE, normalization.method = "mean",
     ignore.normal = FALSE, gc.stats = NULL,
     segments.samples = FALSE)
@@ -51,7 +51,7 @@
   \item{chromosome.list}{vector containing the index or the names of the chromosome to include in the model fitting.}
   \item{breaks}{Optional data.frame in the format chrom, start.pos, end.pos, defining a pre-existing segmentation. When the argument is set the built-in segmentation will be skipped in favor of the suggested breaks.}
   \item{breaks.method}{Argument indicating the resolution of the segmentation. Possible values are \code{fast}, \code{het} and \code{full}, where \code{fast} allows the lower resolution and \code{full} the higher. Custom values of \code{gamma} and \code{kmin} need to be adjusted to have optimal results.}
-  \item{assembly}{assembly version of the genome, see \code{\link{aspcf}} or \code{\link{pcf}}.}
+  \item{assembly}{genome assembly used for chromosome-arm assignment. sequenza_redesign packages hg38 cytobands only.}
   \item{weighted.mean}{boolean to select if the segments should be calculated using the read depth as weights to calculate depth ratio and B-allele frequency means.}
   \item{normalization.method}{string defining the operation to perform during the GC-normalization process. Possible values are \code{mean} (default) and \code{median}. A \code{median} normalization is preferable with noisy data.}
   \item{ignore.normal}{boolean, when set to TRUE the process will ignore the normal coverage and perform the analysis by using the normalized tumor coverage.}
