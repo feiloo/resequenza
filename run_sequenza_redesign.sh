@@ -292,6 +292,41 @@ check_cmd cmake
 # Ensure R + sequenza package
 check_cmd Rscript
 
+ensure_redesign_r_deps() {
+  local lib_dir="$1"
+
+  R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir${R_LIBS:+:${R_LIBS}}" R_LIBS_SITE="" \
+    Rscript --vanilla - "$lib_dir" <<'RS'
+args <- commandArgs(trailingOnly = TRUE)
+lib_dir <- args[[1]]
+
+repos <- getOption("repos")
+repos_cran <- if (!is.null(repos) && ("CRAN" %in% names(repos))) unname(repos["CRAN"]) else ""
+if (is.null(repos) || !("CRAN" %in% names(repos)) ||
+    identical(repos_cran, "@CRAN@") || !nzchar(repos_cran)) {
+  repos["CRAN"] <- "https://cloud.r-project.org"
+}
+options(repos = repos)
+
+hard_dep_types <- c("Depends", "Imports", "LinkingTo")
+required <- c("readr", "squash")
+missing <- required[!vapply(required, requireNamespace, logical(1), quietly = TRUE)]
+if (length(missing)) {
+  cat("[INFO] Installing redesign R deps:", paste(missing, collapse = ", "), "\n")
+  install.packages(
+    missing,
+    lib = lib_dir,
+    dependencies = hard_dep_types,
+    Ncpus = max(1L, parallel::detectCores() - 1L)
+  )
+} else {
+  cat("[INFO] Redesign R deps already available:", paste(required, collapse = ", "), "\n")
+}
+RS
+}
+
+ensure_redesign_r_deps "$r_lib"
+
 bundled_sequenza_core=0
 if is_bundled_sequenza_source "$sequenza_src"; then
   bundled_sequenza_core=1
