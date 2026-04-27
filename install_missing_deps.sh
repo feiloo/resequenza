@@ -28,22 +28,38 @@ install_system_deps() {
       bwa samtools htslib htslib-tools \
       python3 python3-pip python3-setuptools python3-devel \
       R R-devel \
-      gcc gcc-c++ make diffutils \
+      gcc gcc-c++ make cmake \
+      diffutils git which findutils patch tar gzip xz bzip2 \
       zlib-ng-compat-devel bzip2-devel xz-devel \
       libuv-devel \
-      libcurl-devel openssl-devel libxml2-devel
+      libcurl-devel openssl-devel libxml2-devel \
+      ca-certificates curl pkgconf-pkg-config
   elif need_cmd apt-get; then
     as_root apt-get update
     as_root apt-get install -y \
       bwa samtools tabix \
-      python3 python3-pip python3-dev \
+      python3 python3-pip python3-setuptools python3-dev \
       r-base r-base-dev \
-      build-essential diffutils \
+      build-essential cmake \
+      diffutils git which findutils patch tar gzip xz-utils bzip2 \
       zlib1g-dev libbz2-dev liblzma-dev \
       libuv1-dev \
-      libcurl4-openssl-dev libssl-dev libxml2-dev
+      libcurl4-openssl-dev libssl-dev libxml2-dev \
+      ca-certificates curl pkg-config
+  elif need_cmd zypper; then
+    as_root zypper --gpg-auto-import-keys refresh
+    as_root zypper -n install --no-recommends \
+      bwa samtools tabix \
+      python3 python3-pip python3-setuptools python3-devel \
+      R-base R-base-devel \
+      gcc gcc-c++ make cmake \
+      diffutils git-core which findutils patch tar gzip xz bzip2 \
+      zlib-devel libbz2-devel xz-devel \
+      libuv-devel \
+      libcurl-devel libopenssl-devel libxml2-devel \
+      ca-certificates curl pkg-config
   else
-    echo "Error: supported package manager not found (dnf/apt-get)." >&2
+    echo "Error: supported package manager not found (dnf/apt-get/zypper)." >&2
     exit 1
   fi
 }
