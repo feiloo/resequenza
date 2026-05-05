@@ -44,6 +44,70 @@ is.seqz.partition.prefix <- function(prefix) {
     length(seqz.partition.files(prefix, strict = FALSE)) > 0
 }
 
+seqz.colspec.to.colclasses <- function(col_types) {
+    if (!is.character(col_types) || length(col_types) != 1L) {
+        stop("col_types must be a single compact column type string.")
+    }
+
+    spec <- strsplit(col_types, split = "", fixed = TRUE)[[1]]
+    mapping <- c(
+        c = "character",
+        i = "integer",
+        d = "numeric",
+        n = "numeric",
+        l = "logical",
+        T = "POSIXct",
+        D = "Date",
+        t = "character",
+        `_` = "NULL",
+        `-` = "NULL",
+        `?` = NA_character_
+    )
+
+    bad <- spec[!(spec %in% names(mapping))]
+    if (length(bad) > 0L) {
+        stop("Unsupported col_types value(s): ", paste(unique(bad),
+            collapse = ", "), call. = FALSE)
+    }
+
+    unname(mapping[spec])
+}
+
+read.seqz.tsv <- function(file, col_types, skip = 0L, n_max = Inf,
+    col_names = TRUE, progress = FALSE, ...) {
+    col_classes <- seqz.colspec.to.colclasses(col_types)
+    keep <- is.na(col_classes) | col_classes != "NULL"
+    nrows <- -1L
+    if (!is.null(n_max) && is.finite(n_max)) {
+        nrows <- as.integer(n_max)
+    }
+
+    x <- utils::read.delim(
+        file = file,
+        sep = "\t",
+        header = identical(col_names, TRUE),
+        skip = skip,
+        nrows = nrows,
+        colClasses = col_classes,
+        stringsAsFactors = FALSE,
+        check.names = FALSE,
+        comment.char = "",
+        quote = "",
+        ...
+    )
+
+    if (is.character(col_names)) {
+        if (length(col_names) != length(col_classes)) {
+            stop("col_names length must match col_types length.")
+        }
+        names(x) <- col_names[keep]
+    } else if (identical(col_names, FALSE)) {
+        names(x) <- paste0("X", which(keep))
+    }
+
+    x
+}
+
 read.seqz.partition <- function(prefix, chr_name, col_names, col_types, ...) {
     files <- seqz.partition.files(prefix, strict = TRUE)
     chr_name <- normalize.seqz.chromosome(chr_name)
@@ -55,7 +119,7 @@ read.seqz.partition <- function(prefix, chr_name, col_names, col_types, ...) {
             )
         )
     }
-    read_tsv(file = files[[chr_name]], col_types = col_types, skip = 1,
+    read.seqz.tsv(file = files[[chr_name]], col_types = col_types, skip = 1,
         n_max = Inf, col_names = col_names, progress = FALSE, ...)
 }
 

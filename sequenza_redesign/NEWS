@@ -1,7 +1,7 @@
 Changes in version 3.0.0 (2019-05-09)
  - Code cleanup and refactoring
  - Bug fixes
- - Use readr and stop relying on system commands (grep, sed, gunzip) to read seqz files
+ - Use a typed base-R TSV reader and stop relying on system commands (grep, sed, gunzip) to read seqz files
  - Use the package pbapply for progress bar
  - Normalize each sample separately
  - Provide coverage profile of the 2 samples separately, before and after normalization

@@ -77,8 +77,7 @@ Behavior:
 - reads the currently working host package versions for:
   - `pbapply`
   - `squash`
-  - `readr`
-  - redesign `iotools`
+  - old-baseline `readr`
 - installs those package versions fresh from CRAN into the clone-local
   `ephemeral_build_testdata/r_libs/...` before running the equality harness
 - passes the mounted BAM/reference paths explicitly to `test_redesign_equal.sh`

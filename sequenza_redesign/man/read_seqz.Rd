@@ -18,9 +18,9 @@
 \arguments{
     \item{file}{partitioned seqz prefix. The package expects files with
         pattern \code{<prefix>_chrXX}, as produced by \code{sequenza_core}.}
-    \item{col_types}{a string describing the classes of each columns of the
-        input file (see \code{\link{read_tsv}}). The default value corresponds
-        to the columns of a seqz file.}
+    \item{col_types}{a compact string describing the classes of each column
+        in the input file. The default value corresponds to the columns of a
+        seqz file and is parsed by the package's base-R TSV reader.}
     \item{chr_name}{if specified, only the selected chromosome will be
         extracted instead of the entire file. The value must resolve to one
         of the partition chromosomes, for example \code{"chr5"} or \code{5}.}
@@ -29,7 +29,7 @@
         seqz inputs and will raise an error if specified.}
     \item{col_names}{names of the columns of the seqz file. The default
         corresponds to the column names of a seqz file.}
-    \item{...}{any arguments accepted by \code{read_tsv}.}
+    \item{...}{additional arguments passed to the base-R TSV reader.}
 }
 
 \details{
@@ -79,7 +79,7 @@
 }
 
 \seealso{
-  \code{read_delim}.
+  \code{read.delim}.
 }
 
 \examples{

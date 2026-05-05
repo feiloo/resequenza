@@ -67,8 +67,7 @@ containerfile or system dependency set changed.
 7. Installs the host-known working R package versions for:
    - `pbapply`
    - `squash`
-   - `readr`
-   - redesign `iotools`
+   - old-baseline `readr`
 8. Runs:
 
 ```bash

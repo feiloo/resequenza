@@ -24,9 +24,10 @@
 \arguments{
   \item{file}{partitioned seqz prefix in the seqz format. The package expects
         files with pattern \code{<prefix>_chrXX}.}
-  \item{col_types}{a string describing the classes of each columns of the
-        input file (see \code{\link{read_tsv}}). The default value corresponds
-        to the columns of a seqz file used for carculating GC statistics.}
+  \item{col_types}{a compact string describing the classes of each column
+        in the input file. The default value corresponds to the columns of a
+        seqz file used for calculating GC statistics and is parsed by the
+        package's base-R TSV reader.}
   \item{verbose}{logical. If TRUE (the default) the function retuns information
         in the console.}
   \item{gc_list}{a normal or tumor list resulting from the

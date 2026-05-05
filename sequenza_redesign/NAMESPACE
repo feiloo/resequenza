@@ -37,9 +37,6 @@ importFrom("squash",
     "colorgram",
     "makecmap"
 )
-importFrom("readr",
-    "read_tsv"
-)
 
 importFrom("grDevices",
     "colorRampPalette",

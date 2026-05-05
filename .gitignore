@@ -14,3 +14,7 @@ primary_testdata/*
 sequenza-utils/sequenza/.c_pileup_disabled
 sequenza-utils/sequenza/c_pileup.*.so.disabled
 sequenza-utils_redesign/build-cmake/
+
+.codex
+sequenza.Rcheck/
+

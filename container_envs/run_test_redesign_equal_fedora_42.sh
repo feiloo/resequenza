@@ -117,10 +117,8 @@ host_squash_version=$(
 )
 host_readr_version=$(
     first_nonempty \
-        "$(pkg_version_from_lib "${host_old_lib}" readr)" \
-        "$(pkg_version_from_lib "${host_redesign_lib}" readr)"
+        "$(pkg_version_from_lib "${host_old_lib}" readr)"
 )
-host_redesign_iotools_version="$(pkg_version_from_lib "${host_redesign_lib}" iotools)"
 
 required_primary_files=(
     "${primary_testdata_dir}/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam"
@@ -187,17 +185,18 @@ mkdir -p /work/repo/ephemeral_build_testdata/r_libs/old_sequenza_300 /work/repo/
 HOST_PBAPPLY_VERSION='${host_pbapply_version}' \\
 HOST_SQUASH_VERSION='${host_squash_version}' \\
 HOST_READR_VERSION='${host_readr_version}' \\
-HOST_REDESIGN_IOTOOLS_VERSION='${host_redesign_iotools_version}' \\
 Rscript --vanilla - /work/repo/ephemeral_build_testdata/r_libs/old_sequenza_300 /work/repo/ephemeral_build_testdata/r_libs/redesign_sequenza_300 <<'RS'
 args <- commandArgs(trailingOnly = TRUE)
 old_lib <- args[[1]]
 redesign_lib <- args[[2]]
-host_versions <- c(
+old_versions <- c(
   pbapply = Sys.getenv("HOST_PBAPPLY_VERSION"),
   squash = Sys.getenv("HOST_SQUASH_VERSION"),
   readr = Sys.getenv("HOST_READR_VERSION")
 )
-redesign_iotools_version <- Sys.getenv("HOST_REDESIGN_IOTOOLS_VERSION")
+redesign_versions <- c(
+  squash = Sys.getenv("HOST_SQUASH_VERSION")
+)
 hard_dep_types <- c("Depends", "Imports", "LinkingTo")
 repos <- getOption("repos")
 repos_cran <- if (!is.null(repos) && ("CRAN" %in% names(repos))) unname(repos["CRAN"]) else ""
@@ -249,11 +248,12 @@ ensure_pkg <- function(lib_dir, pkg, target_version) {
 }
 dir.create(old_lib, recursive = TRUE, showWarnings = FALSE)
 dir.create(redesign_lib, recursive = TRUE, showWarnings = FALSE)
-for (pkg in names(host_versions)) {
-  ensure_pkg(old_lib, pkg, host_versions[[pkg]])
-  ensure_pkg(redesign_lib, pkg, host_versions[[pkg]])
+for (pkg in names(old_versions)) {
+  ensure_pkg(old_lib, pkg, old_versions[[pkg]])
 }
-ensure_pkg(redesign_lib, "iotools", redesign_iotools_version)
+for (pkg in names(redesign_versions)) {
+  ensure_pkg(redesign_lib, pkg, redesign_versions[[pkg]])
+}
 RS
 bash test_redesign_equal.sh \\
   --tumor-bam /primary_testdata_ro/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam \\

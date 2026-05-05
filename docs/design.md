@@ -28,7 +28,7 @@ The main user workflow is:
 ## Dependencies
 From `DESCRIPTION` and build files:
 - **R/runtime:** `R (>= 4.0.0)`.
-- **R packages:** `Rcpp`, `stringr`, `dplyr`, `tibble`, `readr`, `pbapply`, `squash`, `iotools`, `seqminer`, `ks`, `Runuran`, `digest`.
+- **R packages:** `Rcpp`, `stringr`, `dplyr`, `tibble`, `pbapply`, `squash`, `iotools`, `seqminer`, `ks`, `Runuran`, `digest`.
 - **Linking/system:** `RcppArmadillo`, `RcppProgress`, BLAS/LAPACK/OpenMP toolchain, and `pandoc` for vignette builds.
 - **External preprocessing companion:** `sequenza-utils` (plus common BAM/tabix tooling) to generate `.seqz` from aligned sequencing data.
 

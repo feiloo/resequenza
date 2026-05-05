@@ -18,7 +18,7 @@ gc.sample.stats.partition <- function(file, col_types, verbose = TRUE) {
     }
     idx <- 1
     for (chr_name in names(part_files)) {
-        x <- read_tsv(file = part_files[[chr_name]], col_types = col_types,
+        x <- read.seqz.tsv(file = part_files[[chr_name]], col_types = col_types,
             col_names = FALSE, skip = 1, n_max = Inf, progress = FALSE)
         rows[[idx]] <- gc.chunk.stats(x, verbose = verbose)
         idx <- idx + 1

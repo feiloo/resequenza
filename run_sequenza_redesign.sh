@@ -82,7 +82,6 @@ r_lib="${data_root}/r_libs/run_sequenza_redesign"
 memory_max="100G"
 memory_swap_max="0"
 enable_systemd_limit=1
-vroom_connection_size="${VROOM_CONNECTION_SIZE:-67108864}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -244,7 +243,6 @@ if [[ "$enable_systemd_limit" -eq 1 && "${SEQUENZA_IN_SYSTEMD:-0}" != "1" ]]; th
     --property "MemoryMax=${memory_max}" \
     --property "MemorySwapMax=${memory_swap_max}" \
     --setenv=SEQUENZA_IN_SYSTEMD=1 \
-    --setenv=VROOM_CONNECTION_SIZE="${vroom_connection_size}" \
     "$0" "${original_args[@]}"
 fi
 
@@ -281,7 +279,6 @@ if [[ -n "${R_LIBS:-}" ]]; then
 else
   export R_LIBS="${r_lib}"
 fi
-export VROOM_CONNECTION_SIZE="${vroom_connection_size}"
 
 mkdir -p "$outdir" "$outdir/seqz" "$outdir/results"
 
@@ -309,7 +306,7 @@ if (is.null(repos) || !("CRAN" %in% names(repos)) ||
 options(repos = repos)
 
 hard_dep_types <- c("Depends", "Imports", "LinkingTo")
-required <- c("readr", "squash")
+required <- c("squash")
 missing <- required[!vapply(required, requireNamespace, logical(1), quietly = TRUE)]
 if (length(missing)) {
   cat("[INFO] Installing redesign R deps:", paste(missing, collapse = ", "), "\n")
@@ -394,9 +391,6 @@ ignore_nonchr <- identical(args[[7]], "1")
 chromosome_selection <- args[[8]]
 
 options(lifecycle_verbosity = "quiet")
-if (!nzchar(Sys.getenv("VROOM_CONNECTION_SIZE"))) {
-  Sys.setenv(VROOM_CONNECTION_SIZE = "67108864")
-}
 
 suppressPackageStartupMessages(library(sequenza))
 
@@ -437,9 +431,6 @@ sample_id <- args[[2]]
 out_dir <- args[[3]]
 assembly <- args[[4]]
 options(lifecycle_verbosity = "quiet")
-if (!nzchar(Sys.getenv("VROOM_CONNECTION_SIZE"))) {
-  Sys.setenv(VROOM_CONNECTION_SIZE = "67108864")
-}
 
 suppressPackageStartupMessages(library(sequenza))
 
