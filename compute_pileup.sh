@@ -21,6 +21,10 @@ Optional:
   --samtools BIN       samtools binary (default: samtools)
   --bgzip BIN          bgzip binary (default: bgzip)
   --tabix BIN          tabix binary (default: tabix)
+  --memory-max SIZE    Process-tree memory budget where supported
+                       (default: 64G)
+  --memory-swap-max N  Swap budget where supported (default: 0)
+  --no-memory-limit    Disable memory limiting
   -h, --help           Show this help
 
 Notes:
@@ -28,6 +32,9 @@ Notes:
   - This script reads BAM/index/reference only; it does not create BAM indexes.
 USAGE
 }
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+original_args=("$@")
 
 detect_default_threads() {
   if command -v nproc >/dev/null 2>&1; then
@@ -77,6 +84,9 @@ force=0
 samtools_bin="samtools"
 bgzip_bin="bgzip"
 tabix_bin="tabix"
+memory_max="64G"
+memory_swap_max="0"
+enable_memory_limit=1
 declare -a chromosomes=()
 
 while [[ $# -gt 0 ]]; do
@@ -99,6 +109,12 @@ while [[ $# -gt 0 ]]; do
       bgzip_bin="$2"; shift 2 ;;
     --tabix)
       tabix_bin="$2"; shift 2 ;;
+    --memory-max)
+      memory_max="$2"; shift 2 ;;
+    --memory-swap-max)
+      memory_swap_max="$2"; shift 2 ;;
+    --no-memory-limit|--no-systemd-limit)
+      enable_memory_limit=0; shift ;;
     -h|--help)
       usage
       exit 0 ;;
@@ -113,6 +129,15 @@ if [[ -z "$bam" || -z "$reference" || -z "$output" ]]; then
   echo "Error: --bam, --reference, and --output are required" >&2
   usage >&2
   exit 1
+fi
+
+if [[ "$enable_memory_limit" -eq 1 && "${SEQUENZA_MEMORY_LIMITED:-0}" != "1" ]]; then
+  check_file "${script_dir}/scripts/run_with_memory_limit.sh"
+  exec "${script_dir}/scripts/run_with_memory_limit.sh" \
+    --memory-max "$memory_max" \
+    --memory-swap-max "$memory_swap_max" \
+    --label "sequenza-compute-pileup" \
+    -- "$0" "${original_args[@]}"
 fi
 
 if ! [[ "$threads" =~ ^[0-9]+$ ]] || [[ "$threads" -lt 1 ]]; then

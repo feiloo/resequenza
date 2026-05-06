@@ -29,9 +29,11 @@ Optional:
   --threads N          Threads for alignment and bam2seqz parallelism (default: 8)
   --bin-width N        seqz binning window (default: 50)
   --r-lib DIR          R library dir (default: ./ephemeral_build_testdata/r_libs/run_sequenza_cnv)
-  --memory-max SIZE    systemd MemoryMax (default: 100G)
-  --memory-swap-max N  systemd MemorySwapMax (default: 0)
-  --no-systemd-limit   Disable systemd-run resource limiting
+  --memory-max SIZE    Process-tree memory budget where supported
+                       (default: 64G)
+  --memory-swap-max N  Swap budget where supported (default: 0)
+  --no-memory-limit    Disable memory limiting
+  --no-systemd-limit   Legacy alias for --no-memory-limit
   -h, --help           Show this help
 
 Example (FASTQ mode):
@@ -65,7 +67,7 @@ bin_width=50
 reference=""
 r_lib="${data_root}/r_libs/run_sequenza_cnv"
 old_iotools_pin="0.3-2"
-memory_max="100G"
+memory_max="64G"
 memory_swap_max="0"
 enable_systemd_limit=1
 vroom_connection_size="${VROOM_CONNECTION_SIZE:-67108864}"
@@ -110,6 +112,8 @@ while [[ $# -gt 0 ]]; do
       memory_max="$2"; shift 2 ;;
     --memory-swap-max)
       memory_swap_max="$2"; shift 2 ;;
+    --no-memory-limit)
+      enable_systemd_limit=0; shift ;;
     --no-systemd-limit)
       enable_systemd_limit=0; shift ;;
     -h|--help)
@@ -231,25 +235,15 @@ assert_gc_wig_scope_ok() {
   fi
 }
 
-# Re-run the full script under systemd with memory limits.
-# Use an env flag to prevent recursive systemd-run calls.
-if [[ "$enable_systemd_limit" -eq 1 && "${SEQUENZA_IN_SYSTEMD:-0}" != "1" ]]; then
-  check_cmd systemd-run
-  unit_safe="$(echo "${sample_id}" | tr -cs 'A-Za-z0-9_.-' '_')"
-  unit_name="sequenza-cnv-${unit_safe}-$(date +%s)"
-  echo "[INFO] Launching under systemd-run (${unit_name}) with MemoryMax=${memory_max}, MemorySwapMax=${memory_swap_max}"
-  exec systemd-run \
-    --quiet \
-    --wait \
-    --collect \
-    --pipe \
-    --same-dir \
-    --unit "${unit_name}" \
-    --property "MemoryMax=${memory_max}" \
-    --property "MemorySwapMax=${memory_swap_max}" \
-    --setenv=SEQUENZA_IN_SYSTEMD=1 \
-    --setenv=VROOM_CONNECTION_SIZE="${vroom_connection_size}" \
-    "$0" "${original_args[@]}"
+# Re-run the full script under the shared memory limiter.
+# Prefer systemd-run, then cgroup v2, then per-process ulimit fallback.
+if [[ "$enable_systemd_limit" -eq 1 && "${SEQUENZA_MEMORY_LIMITED:-0}" != "1" ]]; then
+  check_file "${script_dir}/scripts/run_with_memory_limit.sh"
+  exec "${script_dir}/scripts/run_with_memory_limit.sh" \
+    --memory-max "$memory_max" \
+    --memory-swap-max "$memory_swap_max" \
+    --label "sequenza-cnv-${sample_id}" \
+    -- "$0" "${original_args[@]}"
 fi
 
 if [[ -z "$reference" ]]; then

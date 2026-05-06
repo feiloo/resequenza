@@ -21,6 +21,10 @@ Options:
                       (default: ./ephemeral_build_testdata/sequenza_redesign_cran_bundle)
   --install-lib DIR   Optional R library dir for R CMD INSTALL of built tarball
   --no-check          Skip the default strict R CMD check --as-cran step
+  --memory-max SIZE   Process-tree memory budget where supported
+                      (default: 64G)
+  --memory-swap-max N Swap budget where supported (default: 0)
+  --no-memory-limit   Disable memory limiting
   --force             Replace an existing staged package dir
   -h, --help          Show this help
 
@@ -38,6 +42,7 @@ USAGE
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+original_args=("$@")
 
 package_src="${script_dir}/sequenza_redesign"
 core_src=""
@@ -45,6 +50,9 @@ workdir="${script_dir}/ephemeral_build_testdata/sequenza_redesign_cran_bundle"
 install_lib=""
 run_check=1
 force=0
+memory_max="64G"
+memory_swap_max="0"
+enable_memory_limit=1
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -58,6 +66,12 @@ while [[ $# -gt 0 ]]; do
       install_lib="$2"; shift 2 ;;
     --no-check)
       run_check=0; shift ;;
+    --memory-max)
+      memory_max="$2"; shift 2 ;;
+    --memory-swap-max)
+      memory_swap_max="$2"; shift 2 ;;
+    --no-memory-limit|--no-systemd-limit)
+      enable_memory_limit=0; shift ;;
     --force)
       force=1; shift ;;
     -h|--help)
@@ -133,6 +147,15 @@ EOF
 check_cmd R
 check_cmd sed
 check_cmd cp
+
+if [[ "$enable_memory_limit" -eq 1 && "${SEQUENZA_MEMORY_LIMITED:-0}" != "1" ]]; then
+  check_file "${script_dir}/scripts/run_with_memory_limit.sh"
+  exec "${script_dir}/scripts/run_with_memory_limit.sh" \
+    --memory-max "$memory_max" \
+    --memory-swap-max "$memory_swap_max" \
+    --label "sequenza-redesign-cran-bundle" \
+    -- "$0" "${original_args[@]}"
+fi
 
 check_dir "$package_src"
 check_file "${package_src}/DESCRIPTION"

@@ -30,9 +30,11 @@ Options:
   --sequenza-utils-src D  sequenza_core provider source (default: ./sequenza-utils_redesign)
   --r-lib DIR             R library dir
                           (default: ./ephemeral_build_testdata/r_libs/run_seqc2_wgs_redesign)
-  --memory-max SIZE       Passed to run_sequenza_redesign.sh (default: 100G)
-  --memory-swap-max N     Passed to run_sequenza_redesign.sh (default: 0)
-  --no-systemd-limit      Disable systemd resource limiting in redesign runner
+  --memory-max SIZE       Process-tree memory budget for each heavy stage
+                          where supported (default: 64G)
+  --memory-swap-max N     Swap budget where supported (default: 0)
+  --no-memory-limit       Disable memory limiting
+  --no-systemd-limit      Legacy alias for --no-memory-limit
   -h, --help              Show this help
 
 Example:
@@ -79,7 +81,7 @@ ignore_nonchr_contigs=1
 sequenza_src="${script_dir}/sequenza_redesign"
 sequenza_utils_src="${script_dir}/sequenza-utils_redesign"
 r_lib="${script_dir}/ephemeral_build_testdata/r_libs/run_seqc2_wgs_redesign"
-memory_max="100G"
+memory_max="64G"
 memory_swap_max="0"
 enable_systemd_limit=1
 outdir=""
@@ -115,6 +117,8 @@ while [[ $# -gt 0 ]]; do
       memory_max="$2"; shift 2 ;;
     --memory-swap-max)
       memory_swap_max="$2"; shift 2 ;;
+    --no-memory-limit)
+      enable_systemd_limit=0; shift ;;
     --no-systemd-limit)
       enable_systemd_limit=0; shift ;;
     -h|--help)
@@ -162,8 +166,23 @@ if [[ "$force_pileup" -eq 1 ]]; then
   pileup_force_args+=(--force)
 fi
 
+run_maybe_limited() {
+  local label="$1"
+  shift
+  if [[ "$enable_systemd_limit" -eq 1 ]]; then
+    bash "${script_dir}/scripts/run_with_memory_limit.sh" \
+      --memory-max "$memory_max" \
+      --memory-swap-max "$memory_swap_max" \
+      --label "$label" \
+      -- "$@"
+  else
+    "$@"
+  fi
+}
+
 echo "[INFO] Computing WGS pileups for pair ${pair}"
-bash "${script_dir}/compute_pileup.sh" \
+run_maybe_limited "seqc2-wgs-${sample_id}-normal-pileup" \
+  bash "${script_dir}/compute_pileup.sh" \
   --bam "$normal_bam" \
   --reference "$reference" \
   --output "$normal_pileup" \
@@ -171,7 +190,8 @@ bash "${script_dir}/compute_pileup.sh" \
   "${pileup_force_args[@]}" &
 normal_pid=$!
 
-bash "${script_dir}/compute_pileup.sh" \
+run_maybe_limited "seqc2-wgs-${sample_id}-tumor-pileup" \
+  bash "${script_dir}/compute_pileup.sh" \
   --bam "$tumor_bam" \
   --reference "$reference" \
   --output "$tumor_pileup" \

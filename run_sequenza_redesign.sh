@@ -35,9 +35,11 @@ Optional:
                          sequenza_core provider source for non-bundled installs
                          (default: ./sequenza-utils_redesign)
   --r-lib DIR            R library dir (default: ./ephemeral_build_testdata/r_libs/run_sequenza_redesign)
-  --memory-max SIZE      systemd MemoryMax (default: 100G)
-  --memory-swap-max N    systemd MemorySwapMax (default: 0)
-  --no-systemd-limit     Disable systemd-run resource limiting
+  --memory-max SIZE      Process-tree memory budget where supported
+                         (default: 64G)
+  --memory-swap-max N    Swap budget where supported (default: 0)
+  --no-memory-limit      Disable memory limiting
+  --no-systemd-limit     Legacy alias for --no-memory-limit
   -h, --help             Show this help
 
 Example:
@@ -79,7 +81,7 @@ reference=""
 sequenza_src="${script_dir}/sequenza_redesign"
 sequenza_utils_src="${script_dir}/sequenza-utils_redesign"
 r_lib="${data_root}/r_libs/run_sequenza_redesign"
-memory_max="100G"
+memory_max="64G"
 memory_swap_max="0"
 enable_systemd_limit=1
 
@@ -115,6 +117,8 @@ while [[ $# -gt 0 ]]; do
       memory_max="$2"; shift 2 ;;
     --memory-swap-max)
       memory_swap_max="$2"; shift 2 ;;
+    --no-memory-limit)
+      enable_systemd_limit=0; shift ;;
     --no-systemd-limit)
       enable_systemd_limit=0; shift ;;
     -h|--help)
@@ -226,24 +230,15 @@ assert_all_seqz_partitions() {
   exit 1
 }
 
-# Re-run the full script under systemd with memory limits.
-# Use an env flag to prevent recursive systemd-run calls.
-if [[ "$enable_systemd_limit" -eq 1 && "${SEQUENZA_IN_SYSTEMD:-0}" != "1" ]]; then
-  check_cmd systemd-run
-  unit_safe="$(echo "${sample_id}" | tr -cs 'A-Za-z0-9_.-' '_')"
-  unit_name="sequenza-redesign-${unit_safe}-$(date +%s)"
-  echo "[INFO] Launching under systemd-run (${unit_name}) with MemoryMax=${memory_max}, MemorySwapMax=${memory_swap_max}"
-  exec systemd-run \
-    --quiet \
-    --wait \
-    --collect \
-    --pipe \
-    --same-dir \
-    --unit "${unit_name}" \
-    --property "MemoryMax=${memory_max}" \
-    --property "MemorySwapMax=${memory_swap_max}" \
-    --setenv=SEQUENZA_IN_SYSTEMD=1 \
-    "$0" "${original_args[@]}"
+# Re-run the full script under the shared memory limiter.
+# Prefer systemd-run, then cgroup v2, then per-process ulimit fallback.
+if [[ "$enable_systemd_limit" -eq 1 && "${SEQUENZA_MEMORY_LIMITED:-0}" != "1" ]]; then
+  check_file "${script_dir}/scripts/run_with_memory_limit.sh"
+  exec "${script_dir}/scripts/run_with_memory_limit.sh" \
+    --memory-max "$memory_max" \
+    --memory-swap-max "$memory_swap_max" \
+    --label "sequenza-redesign-${sample_id}" \
+    -- "$0" "${original_args[@]}"
 fi
 
 if [[ -z "$normal_pileup" || -z "$tumor_pileup" ]]; then
@@ -314,7 +309,7 @@ if (length(missing)) {
     missing,
     lib = lib_dir,
     dependencies = hard_dep_types,
-    Ncpus = max(1L, parallel::detectCores() - 1L)
+    Ncpus = 1L
   )
 } else {
   cat("[INFO] Redesign R deps already available:", paste(required, collapse = ", "), "\n")

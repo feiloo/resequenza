@@ -23,6 +23,7 @@ Authors@R: c(
   )
 Depends: R (>= 3.2.0)
 Imports: squash
+Suggests: testthat
 SystemRequirements: C++17, zlib, prebuilt sequenza_core static library
 License: GPL-3
 URL: https://sequenzatools.bitbucket.io, Mailing list:

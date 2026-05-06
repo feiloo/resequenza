@@ -37,6 +37,10 @@ Options:
   --copynumber-src DIR   Legacy alias for --old-copynumber-src
   --old-r-lib DIR        R library for baseline run (default: ephemeral_build_testdata/r_libs/old_sequenza_300)
   --new-r-lib DIR        R library for redesign run (default: ephemeral_build_testdata/r_libs/redesign_sequenza_300)
+  --memory-max SIZE      Process-tree memory budget where supported
+                         (default: 64G)
+  --memory-swap-max N    Swap budget where supported (default: 0)
+  --no-memory-limit      Disable memory limiting
   --wipe-cache           Remove cached seqz/results artifacts before running
   --wipe-caches          Alias of --wipe-cache
   --wipe-pileups         Also remove cached normal/tumor pileups
@@ -69,6 +73,7 @@ USAGE
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+original_args=("$@")
 input_root="${script_dir}/primary_testdata"
 work_root="${script_dir}/ephemeral_build_testdata"
 
@@ -95,6 +100,9 @@ wipe_caches=0
 wipe_pileups=0
 deps_only=0
 force=0
+memory_max="64G"
+memory_swap_max="0"
+enable_memory_limit=1
 
 detect_sequenza_core_src() {
   local candidate
@@ -148,6 +156,12 @@ while [[ $# -gt 0 ]]; do
       old_r_lib="$2"; shift 2 ;;
     --new-r-lib)
       new_r_lib="$2"; shift 2 ;;
+    --memory-max)
+      memory_max="$2"; shift 2 ;;
+    --memory-swap-max)
+      memory_swap_max="$2"; shift 2 ;;
+    --no-memory-limit|--no-systemd-limit)
+      enable_memory_limit=0; shift ;;
     --wipe-cache|--wipe-caches)
       wipe_caches=1; shift ;;
     --wipe-pileups)
@@ -185,6 +199,20 @@ has_index() {
   local f="$1"
   [[ -f "${f}.tbi" || -f "${f}.csi" ]]
 }
+
+if [[ "$enable_memory_limit" -eq 1 && "${SEQUENZA_MEMORY_LIMITED:-0}" != "1" ]]; then
+  check_file "${script_dir}/scripts/run_with_memory_limit.sh"
+  exec "${script_dir}/scripts/run_with_memory_limit.sh" \
+    --memory-max "$memory_max" \
+    --memory-swap-max "$memory_swap_max" \
+    --label "sequenza-redesign-equality-${sample_id}" \
+    -- "$0" "${original_args[@]}"
+fi
+
+memory_limit_child_args=(--memory-max "$memory_max" --memory-swap-max "$memory_swap_max")
+if [[ "$enable_memory_limit" -eq 0 ]]; then
+  memory_limit_child_args+=(--no-memory-limit)
+fi
 
 wipe_run_cache() {
   local outdir="$1"
@@ -283,6 +311,8 @@ compose_redesign_test_source_if_needed() {
       --package-src "$new_sequenza_src" \
       --core-src "$new_sequenza_core_src" \
       --workdir "$new_sequenza_bundle_workdir" \
+      --memory-max "$memory_max" \
+      --memory-swap-max "$memory_swap_max" \
       --no-check \
       --force
     touch "$new_sequenza_bundle_marker"
@@ -319,6 +349,7 @@ lib_label <- args[[3]]
 cache_lib <- ifelse(length(args) >= 4, args[[4]], "")
 copynumber_src <- ifelse(length(args) >= 5, args[[5]], "")
 pinned_iotools_version <- ifelse(length(args) >= 6, args[[6]], "0.3-2")
+options(Ncpus = 1L)
 
 dir.create(lib_dir, recursive = TRUE, showWarnings = FALSE)
 unlink(Sys.glob(file.path(lib_dir, "00LOCK*")), recursive = TRUE, force = TRUE)
@@ -1134,7 +1165,7 @@ run_baseline_if_needed() {
       --bin-width "$bin_width" \
       --r-lib "$old_r_lib" \
       --outdir "$old_outdir" \
-      --no-systemd-limit
+      "${memory_limit_child_args[@]}"
 }
 
 run_redesign_if_needed() {
@@ -1163,7 +1194,7 @@ run_redesign_if_needed() {
       --bin-width "$bin_width" \
       --r-lib "$new_r_lib" \
       --outdir "$new_outdir" \
-      --no-systemd-limit
+      "${memory_limit_child_args[@]}"
 }
 
 compare_file() {

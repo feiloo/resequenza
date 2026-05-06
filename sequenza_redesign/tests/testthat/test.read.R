@@ -45,6 +45,58 @@ test_that("Reading single chromosome from partitioned prefix", {
     expect_equal(dim(chr_17), c(2988, 14))
 })
 
+test_that("Typed base TSV reader preserves explicit seqz column classes", {
+    path <- tempfile(fileext = ".seqz")
+    writeLines(c(
+        paste(col_names, collapse = "\t"),
+        "chr1\t1\tA\t10\t20\t2.0\t0.1\t0.2\thet\t50\t30\t10:0\t20:0\t+",
+        "chr1\t2\tC\t11\t21\t1.9\t0.3\t0.4\thom\t51\t31\t11:0\t21:0\t-"
+    ), con = path)
+
+    x <- sequenza:::read.seqz.tsv(
+        file = path,
+        col_types = "ciciidddcddccc",
+        skip = 1,
+        col_names = col_names
+    )
+
+    expect_equal(names(x), col_names)
+    expect_equal(vapply(x, function(col) class(col)[1], character(1)),
+        c("character", "integer", "character", "integer", "integer",
+          "numeric", "numeric", "numeric", "character", "numeric",
+          "numeric", "character", "character", "character"))
+})
+
+test_that("Typed base TSV reader supports skipped columns", {
+    path <- tempfile(fileext = ".tsv")
+    writeLines(c(
+        "a\tb\tc\td",
+        "chr1\t1\tignored\t1.5",
+        "chr2\t2\tignored\t2.5"
+    ), con = path)
+
+    x <- sequenza:::read.seqz.tsv(
+        file = path,
+        col_types = "c--d",
+        skip = 1,
+        col_names = FALSE
+    )
+
+    expect_equal(names(x), c("X1", "X4"))
+    expect_equal(dim(x), c(2, 2))
+    expect_equal(vapply(x, function(col) class(col)[1], character(1)),
+        c("character", "numeric"))
+})
+
+test_that("Partition validation reports missing chromosomes", {
+    prefix <- file.path(tempdir(), "incomplete_partitioned.seqz")
+    writeLines(paste(col_names, collapse = "\t"), con = paste0(prefix, "_chr1"))
+
+    expect_error(sequenza:::seqz.partition.files(prefix, strict = TRUE),
+        "Missing partitioned seqz chromosome files")
+    expect_false(sequenza:::is.seqz.partition.prefix(prefix))
+})
+
 test_that("GC stats work on partitioned prefix", {
     gc_info <- gc.sample.stats(seqz_prefix, verbose = FALSE)
     expect_true(is.list(gc_info))

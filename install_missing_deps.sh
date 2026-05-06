@@ -79,11 +79,11 @@ required <- c(
 
 missing <- required[!vapply(required, requireNamespace, logical(1), quietly = TRUE)]
 if (length(missing)) {
-  install.packages(missing, repos = repos, lib = lib, Ncpus = max(1L, parallel::detectCores() - 1L))
+  install.packages(missing, repos = repos, lib = lib, Ncpus = 1L)
 }
 
 if (!requireNamespace("BiocManager", quietly = TRUE)) {
-  install.packages("BiocManager", repos = repos, lib = lib, Ncpus = max(1L, parallel::detectCores() - 1L))
+  install.packages("BiocManager", repos = repos, lib = lib, Ncpus = 1L)
 }
 
 bioc_required <- c("BiocGenerics", "S4Vectors", "IRanges", "GenomicRanges")
@@ -94,7 +94,7 @@ if (length(bioc_missing)) {
     ask = FALSE,
     update = FALSE,
     lib = lib,
-    Ncpus = max(1L, parallel::detectCores() - 1L)
+    Ncpus = 1L
   )
 }
 
