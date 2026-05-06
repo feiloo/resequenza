@@ -21,6 +21,8 @@ Optional:
   --samtools BIN       samtools binary (default: samtools)
   --bgzip BIN          bgzip binary (default: bgzip)
   --tabix BIN          tabix binary (default: tabix)
+  --min-free-gb N      Required free disk reserve on the output filesystem.
+                       Checked before writing and before merge (default: 20)
   --memory-max SIZE    Process-tree memory budget where supported
                        (default: 64G)
   --memory-swap-max N  Swap budget where supported (default: 0)
@@ -34,6 +36,7 @@ USAGE
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+script_path="${script_dir}/$(basename "${BASH_SOURCE[0]}")"
 original_args=("$@")
 
 detect_default_threads() {
@@ -68,6 +71,54 @@ has_index() {
   [[ -f "${f}.tbi" || -f "${f}.csi" ]]
 }
 
+available_kb_for_path() {
+  local path="$1"
+  df -Pk "$path" | awk 'NR == 2 {print $4}'
+}
+
+require_free_space_gb() {
+  local path="$1"
+  local min_gb="$2"
+  local label="$3"
+  local available_kb
+  local required_kb
+
+  if [[ "$min_gb" -eq 0 ]]; then
+    return
+  fi
+
+  available_kb="$(available_kb_for_path "$path")"
+  required_kb=$((min_gb * 1024 * 1024))
+  if [[ "$available_kb" -lt "$required_kb" ]]; then
+    echo "Error: insufficient free disk before ${label}" >&2
+    echo "Error: available=$((available_kb / 1024 / 1024))G required_reserve=${min_gb}G path=$path" >&2
+    exit 1
+  fi
+}
+
+require_free_space_for_merge() {
+  local path="$1"
+  local parts_dir="$2"
+  local min_gb="$3"
+  local available_kb
+  local parts_kb
+  local required_kb
+
+  if [[ "$min_gb" -eq 0 ]]; then
+    return
+  fi
+
+  available_kb="$(available_kb_for_path "$path")"
+  parts_kb="$(du -sk "$parts_dir" | awk '{print $1}')"
+  required_kb=$((parts_kb + min_gb * 1024 * 1024))
+  if [[ "$available_kb" -lt "$required_kb" ]]; then
+    echo "Error: insufficient free disk to merge pileup parts" >&2
+    echo "Error: available=$((available_kb / 1024 / 1024))G parts=$((parts_kb / 1024 / 1024))G required_reserve=${min_gb}G path=$path" >&2
+    echo "Error: stopping before creating a duplicate merged pileup that could fill the filesystem" >&2
+    exit 1
+  fi
+}
+
 sanitize_name() {
   local s="$1"
   s="${s//\//_}"
@@ -84,6 +135,7 @@ force=0
 samtools_bin="samtools"
 bgzip_bin="bgzip"
 tabix_bin="tabix"
+min_free_gb=20
 memory_max="64G"
 memory_swap_max="0"
 enable_memory_limit=1
@@ -109,6 +161,8 @@ while [[ $# -gt 0 ]]; do
       bgzip_bin="$2"; shift 2 ;;
     --tabix)
       tabix_bin="$2"; shift 2 ;;
+    --min-free-gb)
+      min_free_gb="$2"; shift 2 ;;
     --memory-max)
       memory_max="$2"; shift 2 ;;
     --memory-swap-max)
@@ -137,7 +191,7 @@ if [[ "$enable_memory_limit" -eq 1 && "${SEQUENZA_MEMORY_LIMITED:-0}" != "1" ]];
     --memory-max "$memory_max" \
     --memory-swap-max "$memory_swap_max" \
     --label "sequenza-compute-pileup" \
-    -- "$0" "${original_args[@]}"
+    -- "$script_path" "${original_args[@]}"
 fi
 
 if ! [[ "$threads" =~ ^[0-9]+$ ]] || [[ "$threads" -lt 1 ]]; then
@@ -150,6 +204,11 @@ if [[ "$output" != *.gz ]]; then
   exit 1
 fi
 
+if ! [[ "$min_free_gb" =~ ^[0-9]+$ ]]; then
+  echo "Error: --min-free-gb must be an integer >= 0 (got: $min_free_gb)" >&2
+  exit 1
+fi
+
 check_cmd "$samtools_bin"
 check_cmd "$bgzip_bin"
 check_cmd "$tabix_bin"
@@ -159,10 +218,24 @@ check_file "${bam}.bai"
 check_file "$reference"
 check_file "${reference}.fai"
 
+mkdir -p "$(dirname "$output")"
+tmp_parent="$(dirname "$output")"
+output_base="$(basename "$output")"
+
+echo "[INFO] Removing stale temporary pileup parts for: $output"
+find "$tmp_parent" -maxdepth 1 -type d -name ".${output_base}.parts.*" -prune -exec rm -rf {} +
+
 if [[ "$force" -eq 0 && -s "$output" ]] && has_index "$output"; then
   echo "[INFO] Reusing cached pileup: $output"
   exit 0
 fi
+
+if [[ "$force" -eq 1 ]]; then
+  echo "[INFO] Removing stale pileup output for forced rebuild: $output"
+  rm -f "$output" "${output}.tbi" "${output}.csi" "${output}.tmp" "${output}.tmp.tbi" "${output}.tmp.csi"
+fi
+
+require_free_space_gb "$tmp_parent" "$min_free_gb" "pileup generation"
 
 if [[ "${#chromosomes[@]}" -eq 0 ]]; then
   mapfile -t chromosomes < <(
@@ -185,13 +258,15 @@ if [[ "${#chromosomes[@]}" -eq 0 ]]; then
   exit 1
 fi
 
-mkdir -p "$(dirname "$output")"
-tmp_parent="$(dirname "$output")"
 tmp_dir="$(mktemp -d "${tmp_parent}/.$(basename "$output").parts.XXXXXX")"
 cleanup() {
-  rm -rf "$tmp_dir"
+  if [[ -n "${tmp_dir:-}" && -d "$tmp_dir" ]]; then
+    rm -rf "$tmp_dir"
+  fi
 }
 trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 declare -a part_files=()
 
@@ -224,6 +299,7 @@ for i in "${!chromosomes[@]}"; do
     if ! wait -n; then
       wait_fail=1
     fi
+    require_free_space_gb "$tmp_parent" "$min_free_gb" "pileup generation"
     running_jobs=$((running_jobs - 1))
   fi
 done
@@ -232,6 +308,7 @@ while [[ "$running_jobs" -gt 0 ]]; do
   if ! wait -n; then
     wait_fail=1
   fi
+  require_free_space_gb "$tmp_parent" "$min_free_gb" "pileup generation"
   running_jobs=$((running_jobs - 1))
 done
 
@@ -244,6 +321,8 @@ tmp_output="${output}.tmp"
 tmp_index_tbi="${tmp_output}.tbi"
 tmp_index_csi="${tmp_output}.csi"
 rm -f "$tmp_output" "$tmp_index_tbi" "$tmp_index_csi"
+
+require_free_space_for_merge "$tmp_parent" "$tmp_dir" "$min_free_gb"
 
 echo "[INFO] Merging chromosome pileups -> $output"
 cat "${part_files[@]}" > "$tmp_output"

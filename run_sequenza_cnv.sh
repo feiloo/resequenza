@@ -55,6 +55,7 @@ USAGE
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+script_path="${script_dir}/$(basename "${BASH_SOURCE[0]}")"
 original_args=("$@")
 
 # Defaults
@@ -243,7 +244,7 @@ if [[ "$enable_systemd_limit" -eq 1 && "${SEQUENZA_MEMORY_LIMITED:-0}" != "1" ]]
     --memory-max "$memory_max" \
     --memory-swap-max "$memory_swap_max" \
     --label "sequenza-cnv-${sample_id}" \
-    -- "$0" "${original_args[@]}"
+    -- "$script_path" "${original_args[@]}"
 fi
 
 if [[ -z "$reference" ]]; then

@@ -42,6 +42,7 @@ USAGE
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+script_path="${script_dir}/$(basename "${BASH_SOURCE[0]}")"
 original_args=("$@")
 
 package_src="${script_dir}/sequenza_redesign"
@@ -154,7 +155,7 @@ if [[ "$enable_memory_limit" -eq 1 && "${SEQUENZA_MEMORY_LIMITED:-0}" != "1" ]];
     --memory-max "$memory_max" \
     --memory-swap-max "$memory_swap_max" \
     --label "sequenza-redesign-cran-bundle" \
-    -- "$0" "${original_args[@]}"
+    -- "$script_path" "${original_args[@]}"
 fi
 
 check_dir "$package_src"

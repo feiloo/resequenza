@@ -34,6 +34,14 @@ There is no test framework configured yet. Contributors should:
 
 If automated tests are not possible for a change, document manual verification steps in the PR.
 
+## Operational Safety
+Long-running bioinformatics tests and preprocessing can create very large intermediate files. Agents must monitor filesystem usage during these runs:
+- Check available disk space with `df -h .` before starting large tests or pipelines.
+- Periodically check growth of `ephemeral_build_testdata/`, especially pileup, seqz, BAM, reference, and container build outputs.
+- Treat rapid disk growth or low free space as a stop condition. Stop the run before the filesystem fills, then report the active stage, current disk usage, and largest directories.
+- Do not let cached or stale intermediates hide the real storage cost of a clean run. Verify wipe-cache paths only remove ephemeral build/test data, never `primary_testdata/`.
+- Prefer smaller/canonical chromosome scopes for smoke and equality tests unless the task explicitly requires all contigs or full WGS scale.
+
 ## Commit & Pull Request Guidelines
 Because this repository has no commit history yet, use Conventional Commits from the start:
 - `feat: add initial parser`

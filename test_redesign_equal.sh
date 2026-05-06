@@ -41,6 +41,8 @@ Options:
                          (default: 64G)
   --memory-swap-max N    Swap budget where supported (default: 0)
   --no-memory-limit      Disable memory limiting
+  --min-free-gb N        Required free disk reserve before pileup work
+                         and pileup merge (default: 20; 0 disables)
   --wipe-cache           Remove cached seqz/results artifacts before running
   --wipe-caches          Alias of --wipe-cache
   --wipe-pileups         Also remove cached normal/tumor pileups
@@ -54,7 +56,8 @@ Behavior:
   - Reuses cached package dirs from --cache-r-lib when available.
   - --wipe-cache/--wipe-caches removes cached run artifacts (not pileups).
   - --wipe-pileups additionally removes cached pileup artifacts.
-  - --force re-runs steps even if cached outputs exist.
+  - --force re-runs steps even if cached outputs exist and removes stale
+    redesign pileups before rebuilding them.
   - With --deps-only, skips pipeline execution after dependency install.
   - Installs sequenza from each source dir into its corresponding lib.
   - Composes a CRAN-style staged copy of sequenza_redesign with bundled
@@ -73,6 +76,7 @@ USAGE
 }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+script_path="${script_dir}/$(basename "${BASH_SOURCE[0]}")"
 original_args=("$@")
 input_root="${script_dir}/primary_testdata"
 work_root="${script_dir}/ephemeral_build_testdata"
@@ -103,6 +107,8 @@ force=0
 memory_max="64G"
 memory_swap_max="0"
 enable_memory_limit=1
+min_free_gb=20
+declare -a pileup_chromosomes=()
 
 detect_sequenza_core_src() {
   local candidate
@@ -162,6 +168,8 @@ while [[ $# -gt 0 ]]; do
       memory_swap_max="$2"; shift 2 ;;
     --no-memory-limit|--no-systemd-limit)
       enable_memory_limit=0; shift ;;
+    --min-free-gb)
+      min_free_gb="$2"; shift 2 ;;
     --wipe-cache|--wipe-caches)
       wipe_caches=1; shift ;;
     --wipe-pileups)
@@ -200,13 +208,69 @@ has_index() {
   [[ -f "${f}.tbi" || -f "${f}.csi" ]]
 }
 
+canonical_dir() {
+  local dir="$1"
+  mkdir -p "$dir"
+  (cd "$dir" && pwd -P)
+}
+
+assert_under_work_root() {
+  local dir="$1"
+  local label="$2"
+  local abs_dir
+  local abs_work_root
+
+  abs_dir="$(canonical_dir "$dir")"
+  abs_work_root="$(canonical_dir "$work_root")"
+  case "${abs_dir}/" in
+    "${abs_work_root}/"*) ;;
+    *)
+      echo "Error: refusing to wipe ${label} outside ephemeral_build_testdata: $abs_dir" >&2
+      echo "Error: expected path below: $abs_work_root" >&2
+      exit 1
+      ;;
+  esac
+}
+
+available_kb_for_path() {
+  local path="$1"
+  df -Pk "$path" | awk 'NR == 2 {print $4}'
+}
+
+require_free_space_gb() {
+  local path="$1"
+  local min_gb="$2"
+  local label="$3"
+  local available_kb
+  local required_kb
+
+  if [[ "$min_gb" -eq 0 ]]; then
+    return
+  fi
+
+  mkdir -p "$path"
+  available_kb="$(available_kb_for_path "$path")"
+  required_kb=$((min_gb * 1024 * 1024))
+  if [[ "$available_kb" -lt "$required_kb" ]]; then
+    echo "Error: insufficient free disk before ${label}" >&2
+    echo "Error: available=$((available_kb / 1024 / 1024))G required_reserve=${min_gb}G path=$path" >&2
+    echo "Error: clean stale files in ephemeral_build_testdata or rerun with a larger filesystem" >&2
+    exit 1
+  fi
+}
+
+if ! [[ "$min_free_gb" =~ ^[0-9]+$ ]]; then
+  echo "Error: --min-free-gb must be an integer >= 0 (got: $min_free_gb)" >&2
+  exit 1
+fi
+
 if [[ "$enable_memory_limit" -eq 1 && "${SEQUENZA_MEMORY_LIMITED:-0}" != "1" ]]; then
   check_file "${script_dir}/scripts/run_with_memory_limit.sh"
   exec "${script_dir}/scripts/run_with_memory_limit.sh" \
     --memory-max "$memory_max" \
     --memory-swap-max "$memory_swap_max" \
     --label "sequenza-redesign-equality-${sample_id}" \
-    -- "$0" "${original_args[@]}"
+    -- "$script_path" "${original_args[@]}"
 fi
 
 memory_limit_child_args=(--memory-max "$memory_max" --memory-swap-max "$memory_swap_max")
@@ -228,14 +292,38 @@ wipe_run_cache() {
   rm -f "${outdir}/results/${sid}_"*
 }
 
+wipe_stale_pileup_parts() {
+  local tmp="$1"
+  local sid="$2"
+  local pileup_dir="${tmp}/pileup"
+
+  assert_under_work_root "$pileup_dir" "stale pileup parts"
+  find "$pileup_dir" -maxdepth 1 -type d \
+    \( -name ".${sid}.normal.pileup.gz.parts.*" -o -name ".${sid}.tumor.pileup.gz.parts.*" \) \
+    -prune -exec rm -rf {} +
+}
+
 wipe_pileup_cache() {
   local tmp="$1"
   local sid="$2"
   local pileup_dir="${tmp}/pileup"
 
+  assert_under_work_root "$pileup_dir" "pileup cache"
   echo "[INFO] Wiping cached pileups in: $pileup_dir"
-  rm -f "${pileup_dir}/${sid}.normal.pileup.gz" "${pileup_dir}/${sid}.normal.pileup.gz.tbi" "${pileup_dir}/${sid}.normal.pileup.gz.csi"
-  rm -f "${pileup_dir}/${sid}.tumor.pileup.gz" "${pileup_dir}/${sid}.tumor.pileup.gz.tbi" "${pileup_dir}/${sid}.tumor.pileup.gz.csi"
+  rm -f \
+    "${pileup_dir}/${sid}.normal.pileup.gz" \
+    "${pileup_dir}/${sid}.normal.pileup.gz.tbi" \
+    "${pileup_dir}/${sid}.normal.pileup.gz.csi" \
+    "${pileup_dir}/${sid}.normal.pileup.gz.tmp" \
+    "${pileup_dir}/${sid}.normal.pileup.gz.tmp.tbi" \
+    "${pileup_dir}/${sid}.normal.pileup.gz.tmp.csi" \
+    "${pileup_dir}/${sid}.tumor.pileup.gz" \
+    "${pileup_dir}/${sid}.tumor.pileup.gz.tbi" \
+    "${pileup_dir}/${sid}.tumor.pileup.gz.csi" \
+    "${pileup_dir}/${sid}.tumor.pileup.gz.tmp" \
+    "${pileup_dir}/${sid}.tumor.pileup.gz.tmp.tbi" \
+    "${pileup_dir}/${sid}.tumor.pileup.gz.tmp.csi"
+  wipe_stale_pileup_parts "$tmp" "$sid"
 }
 
 check_cmd samtools
@@ -280,13 +368,14 @@ new_sequenza_bundle_marker="${new_sequenza_bundle_workdir}/.compose_complete"
 new_sequenza_test_src="$new_sequenza_bundle_src"
 
 mkdir -p "$old_r_lib" "$new_r_lib" "$tmpdir" "$old_outdir" "$new_outdir"
+wipe_stale_pileup_parts "$tmpdir" "$sample_id"
 
 if [[ "$wipe_caches" -eq 1 || "$force" -eq 1 ]]; then
   wipe_run_cache "$old_outdir" "$sample_id"
   wipe_run_cache "$new_outdir" "$sample_id"
 fi
 
-if [[ "$wipe_pileups" -eq 1 ]]; then
+if [[ "$wipe_pileups" -eq 1 || "$force" -eq 1 ]]; then
   wipe_pileup_cache "$tmpdir" "$sample_id"
 fi
 
@@ -923,10 +1012,16 @@ build_pair_pileups() {
   local parallel_jobs=1
   local threads_per_job=1
   local -a force_args=()
+  local -a disk_args=(--min-free-gb "$min_free_gb")
+  local -a chromosome_args=()
+  local chr
 
   if [[ "$force" -eq 1 ]]; then
     force_args=(--force)
   fi
+  for chr in "${pileup_chromosomes[@]}"; do
+    chromosome_args+=(--chromosome "$chr")
+  done
 
   if [[ "$force" -eq 0 && -s "$normal_out" ]] && has_index "$normal_out"; then
     normal_needed=0
@@ -940,6 +1035,8 @@ build_pair_pileups() {
     echo "[INFO] Reusing cached pileups: $normal_out and $tumor_out"
     return
   fi
+
+  require_free_space_gb "$(dirname "$normal_out")" "$min_free_gb" "redesign pileup generation"
 
   parallel_jobs="$jobs_needed"
   if [[ "$parallel_jobs" -gt 2 ]]; then
@@ -959,12 +1056,14 @@ build_pair_pileups() {
 
   if [[ "$parallel_jobs" -ge 2 && "$normal_needed" -eq 1 && "$tumor_needed" -eq 1 ]]; then
     local fail=0
-    echo "[INFO] Building pileups concurrently (parallel_jobs=${parallel_jobs}, threads_per_job=${threads_per_job})"
+    echo "[INFO] Building pileups concurrently (parallel_jobs=${parallel_jobs}, threads_per_job=${threads_per_job}, chromosomes=${#pileup_chromosomes[@]})"
     bash "${script_dir}/compute_pileup.sh" \
       --bam "$normal_bam_in" \
       --reference "$reference" \
       --output "$normal_out" \
       --threads "$threads_per_job" \
+      "${disk_args[@]}" \
+      "${chromosome_args[@]}" \
       "${force_args[@]}" &
     local pid_normal=$!
     bash "${script_dir}/compute_pileup.sh" \
@@ -972,6 +1071,8 @@ build_pair_pileups() {
       --reference "$reference" \
       --output "$tumor_out" \
       --threads "$threads_per_job" \
+      "${disk_args[@]}" \
+      "${chromosome_args[@]}" \
       "${force_args[@]}" &
     local pid_tumor=$!
 
@@ -982,13 +1083,15 @@ build_pair_pileups() {
       exit 1
     fi
   else
-    echo "[INFO] Building pileups serially (parallel_jobs=${parallel_jobs}, threads_per_job=${threads_per_job})"
+    echo "[INFO] Building pileups serially (parallel_jobs=${parallel_jobs}, threads_per_job=${threads_per_job}, chromosomes=${#pileup_chromosomes[@]})"
     if [[ "$normal_needed" -eq 1 ]]; then
       bash "${script_dir}/compute_pileup.sh" \
         --bam "$normal_bam_in" \
         --reference "$reference" \
         --output "$normal_out" \
         --threads "$threads_per_job" \
+        "${disk_args[@]}" \
+        "${chromosome_args[@]}" \
         "${force_args[@]}"
     else
       echo "[INFO] Reusing cached pileup: $normal_out"
@@ -999,6 +1102,8 @@ build_pair_pileups() {
         --reference "$reference" \
         --output "$tumor_out" \
         --threads "$threads_per_job" \
+        "${disk_args[@]}" \
+        "${chromosome_args[@]}" \
         "${force_args[@]}"
     else
       echo "[INFO] Reusing cached pileup: $tumor_out"
@@ -1146,6 +1251,19 @@ assert_gc_wig_scope_ok() {
   fi
 }
 
+list_equality_pileup_chromosomes() {
+  local gc_file="$1"
+  local chr
+  local present
+
+  present="$(list_gc_wig_canonical_chroms "$gc_file")"
+  for chr in $(canonical_seqz_partition_chromosomes); do
+    if grep -Fxq "$chr" <<<"$present"; then
+      printf '%s\n' "$chr"
+    fi
+  done
+}
+
 run_baseline_if_needed() {
   local old_segments="${old_outdir}/results/${sample_id}_segments.txt"
   if [[ "$force" -eq 0 && -s "$old_segments" ]]; then
@@ -1227,6 +1345,12 @@ run_baseline_if_needed
 gc_wig="${old_outdir}/seqz/$(basename "$reference").gc${bin_width}.wig.gz"
 check_file "$gc_wig"
 assert_gc_wig_scope_ok "$gc_wig" "old GC wig"
+mapfile -t pileup_chromosomes < <(list_equality_pileup_chromosomes "$gc_wig")
+if [[ "${#pileup_chromosomes[@]}" -eq 0 ]]; then
+  echo "Error: no canonical chromosomes detected for redesign pileup generation from: $gc_wig" >&2
+  exit 1
+fi
+echo "[INFO] Redesign pileup chromosome scope: ${#pileup_chromosomes[@]} (${pileup_chromosomes[*]})"
 
 pileup_dir="${tmpdir}/pileup"
 normal_pileup="${pileup_dir}/${sample_id}.normal.pileup.gz"
