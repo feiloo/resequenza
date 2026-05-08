@@ -285,8 +285,14 @@ wipe_run_cache() {
 
   echo "[INFO] Wiping cached run artifacts in: $outdir"
   rm -f "$gc_file"
+  rm -f "${outdir}/seqz/${sid}.seqz" "${outdir}/seqz/${sid}.seqz.tbi" "${outdir}/seqz/${sid}.seqz.csi"
+  rm -f "${outdir}/seqz/${sid}.seqz.tmp" "${outdir}/seqz/${sid}.seqz.tmp.tbi" "${outdir}/seqz/${sid}.seqz.tmp.csi"
   rm -f "${outdir}/seqz/${sid}.seqz.gz" "${outdir}/seqz/${sid}.seqz.gz.tbi" "${outdir}/seqz/${sid}.seqz.gz.csi"
+  rm -f "${outdir}/seqz/${sid}.seqz.gz.tmp" "${outdir}/seqz/${sid}.seqz.gz.tmp.tbi" "${outdir}/seqz/${sid}.seqz.gz.tmp.csi"
+  rm -f "${outdir}/seqz/${sid}.small.seqz" "${outdir}/seqz/${sid}.small.seqz.tbi" "${outdir}/seqz/${sid}.small.seqz.csi"
+  rm -f "${outdir}/seqz/${sid}.small.seqz.tmp" "${outdir}/seqz/${sid}.small.seqz.tmp.tbi" "${outdir}/seqz/${sid}.small.seqz.tmp.csi"
   rm -f "${outdir}/seqz/${sid}.small.seqz.gz" "${outdir}/seqz/${sid}.small.seqz.gz.tbi" "${outdir}/seqz/${sid}.small.seqz.gz.csi"
+  rm -f "${outdir}/seqz/${sid}.small.seqz.gz.tmp" "${outdir}/seqz/${sid}.small.seqz.gz.tmp.tbi" "${outdir}/seqz/${sid}.small.seqz.gz.tmp.csi"
   rm -f "${outdir}/seqz/${sid}.small.seqz"_chr*
   rm -f "${outdir}/seqz/${sid}.parallel"*.seqz.gz "${outdir}/seqz/${sid}.parallel"*.seqz.gz.tbi "${outdir}/seqz/${sid}.parallel"*.seqz.gz.csi
   rm -f "${outdir}/results/${sid}_"*

@@ -65,13 +65,16 @@ importFrom("graphics",
     "text"
 )
 importFrom("stats",
+    "aggregate",
     "dbinom",
     "density",
     "dpois",
     "dt",
+    "mad",
     "median",
     "na.exclude",
     "quantile",
+    "runmed",
     "sd",
     "setNames",
     "weighted.mean"

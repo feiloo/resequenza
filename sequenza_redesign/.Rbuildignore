@@ -1,1 +1,6 @@
 ^R/sysdata[.]rda$
+^codecov[.]R$
+^cytobands$
+^data-raw$
+^sequenza_files$
+^vignettes$

@@ -37,6 +37,7 @@ plotWindows(seqz.window, m.lty = 1, m.lwd = 3, m.col = "black",
 }
 
 \examples{
+    \dontrun{
     data.file <- "/path/to/sample.small.seqz"
     seqz.data <- read.seqz(data.file, chr_name = "chr1")
     # 1Mb windows, each window is overlapping with 1 other adjacent
@@ -53,4 +54,5 @@ plotWindows(seqz.window, m.lty = 1, m.lwd = 3, m.col = "black",
     plotWindows(seqz.ratio[[17]], log2.plot = FALSE, ylab = "Depth ratio",
         xlab = "Position (bases)", main = names(seqz.ratio)[1], las = 1,
         n.min = 1, ylim = c(0, 2.5))
+    }
 }

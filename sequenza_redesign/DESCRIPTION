@@ -5,7 +5,7 @@ Description: Tools to analyze genomic sequencing data from
  and copy number (allele-specific and total copy number) detection, quantification
  and visualization.
 Version: 3.0.0
-Date: 2019-05-09
+Date: 2026-05-07
 Authors@R: c(
    person(given = "Francesco", family = "Favero",
           email = "favero.francesco@gmail.com",
@@ -26,7 +26,7 @@ Imports: squash
 Suggests: testthat
 SystemRequirements: C++17, zlib, prebuilt sequenza_core static library
 License: GPL-3
-URL: https://sequenzatools.bitbucket.io, Mailing list:
+URL: https://sequenzatools.bitbucket.io,
         https://groups.google.com/forum/#!forum/sequenza-user-group
 BugReports: https://bitbucket.org/sequenzatools/sequenza/issues
 Encoding: UTF-8

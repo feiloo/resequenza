@@ -231,6 +231,19 @@ assert_all_seqz_partitions() {
   exit 1
 }
 
+remove_stale_monolithic_seqz_outputs() {
+  local prefix="$1"
+
+  # The redesign runtime consumes partition files named <prefix>_chrXX. Remove
+  # exact monolithic files at the same prefix so stale outputs cannot be used or
+  # reported as current artifacts.
+  rm -f \
+    "$prefix" "$prefix.tbi" "$prefix.csi" \
+    "$prefix.tmp" "$prefix.tmp.tbi" "$prefix.tmp.csi" \
+    "${prefix}.gz" "${prefix}.gz.tbi" "${prefix}.gz.csi" \
+    "${prefix}.gz.tmp" "${prefix}.gz.tmp.tbi" "${prefix}.gz.tmp.csi"
+}
+
 # Re-run the full script under the shared memory limiter.
 # Prefer systemd-run, then cgroup v2, then per-process ulimit fallback.
 if [[ "$enable_systemd_limit" -eq 1 && "${SEQUENZA_MEMORY_LIMITED:-0}" != "1" ]]; then
@@ -369,8 +382,12 @@ fi
 check_cmd tabix
 
 # sequenza_core preprocessing (merged-only redesign workflow)
+raw_seqz_prefix="$outdir/seqz/${sample_id}.seqz"
 binned_seqz_prefix="$outdir/seqz/${sample_id}.small.seqz"
 r_seqz_input="$binned_seqz_prefix"
+
+remove_stale_monolithic_seqz_outputs "$raw_seqz_prefix"
+remove_stale_monolithic_seqz_outputs "$binned_seqz_prefix"
 
 if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
   echo "[INFO] Running sequenza_core preprocessing"

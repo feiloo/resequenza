@@ -20,6 +20,8 @@ Options:
   --workdir DIR       Staging root dir
                       (default: ./ephemeral_build_testdata/sequenza_redesign_cran_bundle)
   --install-lib DIR   Optional R library dir for R CMD INSTALL of built tarball
+  --check-lib DIR     R library dir visible to R CMD check
+                      (default: ./ephemeral_build_testdata/r_libs/redesign_sequenza_300)
   --no-check          Skip the default strict R CMD check --as-cran step
   --memory-max SIZE   Process-tree memory budget where supported
                       (default: 64G)
@@ -49,6 +51,7 @@ package_src="${script_dir}/sequenza_redesign"
 core_src=""
 workdir="${script_dir}/ephemeral_build_testdata/sequenza_redesign_cran_bundle"
 install_lib=""
+check_lib="${script_dir}/ephemeral_build_testdata/r_libs/redesign_sequenza_300"
 run_check=1
 force=0
 memory_max="64G"
@@ -65,6 +68,8 @@ while [[ $# -gt 0 ]]; do
       workdir="$2"; shift 2 ;;
     --install-lib)
       install_lib="$2"; shift 2 ;;
+    --check-lib)
+      check_lib="$2"; shift 2 ;;
     --no-check)
       run_check=0; shift ;;
     --memory-max)
@@ -134,7 +139,6 @@ PKG_LIBS = -lz
 
 OBJECTS = core_bindings.o sequenza_core_core.o sequenza_core_parsers.o
 
-.DEFAULT_GOAL := all
 all: $(SHLIB)
 
 sequenza_core_core.o: $(SEQUENZA_CORE_DIR)/src/core.cpp
@@ -242,9 +246,12 @@ if [[ "$run_check" -eq 1 ]]; then
   checkdir="${workdir}/check"
   mkdir -p "$checkdir"
   echo "[INFO] Running strict R CMD check --as-cran"
+  echo "[INFO] R CMD check library: $check_lib"
+  mkdir -p "$check_lib"
   (
     cd "$checkdir"
-    _R_CHECK_FORCE_SUGGESTS_=false R CMD check --as-cran "$tarball"
+    R_LIBS_USER="$check_lib" R_LIBS="$check_lib" R_LIBS_SITE="" \
+      _R_CHECK_FORCE_SUGGESTS_=false R CMD check --as-cran "$tarball"
   )
   echo "[OK] R CMD check --as-cran completed"
 fi
