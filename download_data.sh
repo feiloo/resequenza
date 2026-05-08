@@ -6,6 +6,8 @@ usage() {
 Usage: download_data.sh [-o OUTPUT_DIR] [-t THREADS]
 
 Download matched WES tumor/normal SEQC BAMs plus derived paired FASTQs.
+The BAM indexes are generated locally with `samtools index`; `.bai` files are
+not downloaded.
 
 Options:
   -o OUTPUT_DIR  Directory to store downloaded and derived files
@@ -41,6 +43,14 @@ while getopts ":o:t:h" opt; do
 done
 
 mkdir -p "${output_dir}"
+
+check_cmd() {
+  local cmd="$1"
+  if ! command -v "${cmd}" >/dev/null 2>&1; then
+    echo "Error: required command not found: ${cmd}" >&2
+    exit 1
+  fi
+}
 
 download_file() {
   local url="$1"
@@ -79,23 +89,31 @@ convert_bam_to_fastq_gz() {
   gzip -f "${r1_path}" "${r2_path}"
 }
 
+index_bam() {
+  local bam_path="$1"
+  local bai_path="${bam_path}.bai"
+  local tmp_path="${bai_path}.tmp.$$"
+
+  rm -f "${tmp_path}"
+  echo "Generating BAM index locally: ${bai_path}"
+  samtools index -@ "${threads}" -b "${bam_path}" "${tmp_path}"
+  mv -f "${tmp_path}" "${bai_path}"
+}
+
 tumor_bam="${output_dir}/WES_EA_T_1.bwa.dedup.bam"
-tumor_bai="${output_dir}/WES_EA_T_1.bwa.dedup.bam.bai"
 normal_bam="${output_dir}/WES_EA_N_1.bwa.dedup.bam"
-normal_bai="${output_dir}/WES_EA_N_1.bwa.dedup.bam.bai"
+
+check_cmd samtools
 
 download_file \
   "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/seqc/Somatic_Mutation_WG/data/WES/WES_EA_T_1.bwa.dedup.bam" \
   "${tumor_bam}"
 download_file \
-  "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/seqc/Somatic_Mutation_WG/data/WES/WES_EA_T_1.bwa.dedup.bai" \
-  "${tumor_bai}"
-download_file \
   "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/seqc/Somatic_Mutation_WG/data/WES/WES_EA_N_1.bwa.dedup.bam" \
   "${normal_bam}"
-download_file \
-  "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/seqc/Somatic_Mutation_WG/data/WES/WES_EA_N_1.bwa.dedup.bai" \
-  "${normal_bai}"
+
+index_bam "${tumor_bam}"
+index_bam "${normal_bam}"
 
 # These FASTQs are reconstructed from deduplicated alignments, not raw instrument FASTQs.
 convert_bam_to_fastq_gz \

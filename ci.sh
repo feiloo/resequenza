@@ -47,7 +47,8 @@ Options:
 Notes:
   - Large downloads are written directly under --primary-testdata.
   - Temporary download files are created next to their final destination, not in /tmp.
-  - WES and GRCh38 reference inputs are pinned by hardcoded SHA-256 hashes.
+  - WES BAMs and GRCh38 reference inputs are pinned by hardcoded SHA-256 hashes.
+  - BAM indexes are never downloaded; they are generated locally with samtools.
   - WGS inputs are too large to bootstrap casually; CI requires a WGS hash
     manifest unless --bootstrap-wgs-hashes is used explicitly.
 USAGE
@@ -243,6 +244,53 @@ fetch_hashed() {
   verify_hash "$dest" "$expected"
 }
 
+ensure_local_bam_index() {
+  local bam="$1"
+  local bai="$2"
+  local expected="${3:-}"
+  local force="${4:-0}"
+  local tmp="${bai}.local-index.$$"
+  local actual
+
+  if [[ ! -s "$bam" ]]; then
+    echo "Error: BAM not found or empty: $bam" >&2
+    exit 1
+  fi
+
+  if [[ "$force" -eq 1 ]]; then
+    echo "[INFO] Regenerating BAM index locally: $bai"
+  elif [[ -n "$expected" && -s "$bai" ]]; then
+    actual="$(sha256sum "$bai" | awk '{print $1}')"
+    if [[ "$actual" == "$expected" ]]; then
+      echo "[OK] existing local BAM index hash matches: $bai"
+      return
+    fi
+    echo "Error: cached BAM index SHA-256 mismatch: $bai" >&2
+    echo "Error: expected $expected" >&2
+    echo "Error: actual   $actual" >&2
+    echo "Error: refusing to overwrite a mismatching cached artifact automatically." >&2
+    echo "Error: remove it manually, then rerun:" >&2
+    echo "Error:   rm -f '$bai'" >&2
+    exit 1
+  elif [[ -s "$bai" ]]; then
+    echo "[INFO] Reusing existing BAM index: $bai"
+    return
+  fi
+
+  rm -f "$tmp"
+  echo "[INFO] Generating BAM index locally: $bai"
+  samtools index -@ "$threads" -b "$bam" "$tmp"
+  if [[ -n "$expected" ]]; then
+    verify_hash "$tmp" "$expected"
+  fi
+  mv -f "$tmp" "$bai"
+  if [[ -n "$expected" ]]; then
+    verify_hash "$bai" "$expected"
+  else
+    echo "[OK] generated BAM index: $bai"
+  fi
+}
+
 fetch_unpinned_for_bootstrap() {
   local url="$1"
   local dest="$2"
@@ -274,13 +322,16 @@ download_and_verify_wes() {
   fetch_hashed "${base_url}/WES_EA_T_1.bwa.dedup.bam" \
     "${wes_dir}/WES_EA_T_1.bwa.dedup.bam" \
     "9303ebfaa46e006e7d7de36704c3ca01a5eb249945db71a9f92c78a77df46be6"
-  fetch_hashed "${base_url}/WES_EA_T_1.bwa.dedup.bai" \
-    "${wes_dir}/WES_EA_T_1.bwa.dedup.bam.bai" \
-    "e639f04735980962461f9ad866179e47b16cc051a58252184ac49682da607e37"
   fetch_hashed "${base_url}/WES_EA_N_1.bwa.dedup.bam" \
     "${wes_dir}/WES_EA_N_1.bwa.dedup.bam" \
     "00201aeb890908339831f58022cb8aa6304a36f5c209edce9f919f87dc227ff5"
-  fetch_hashed "${base_url}/WES_EA_N_1.bwa.dedup.bai" \
+
+  ensure_local_bam_index \
+    "${wes_dir}/WES_EA_T_1.bwa.dedup.bam" \
+    "${wes_dir}/WES_EA_T_1.bwa.dedup.bam.bai" \
+    "e639f04735980962461f9ad866179e47b16cc051a58252184ac49682da607e37"
+  ensure_local_bam_index \
+    "${wes_dir}/WES_EA_N_1.bwa.dedup.bam" \
     "${wes_dir}/WES_EA_N_1.bwa.dedup.bam.bai" \
     "f9c5ee3bc0b146e149ad30747471205e0c922c9b7eec1655a38b93ff1567069e"
 }
@@ -302,9 +353,7 @@ wgs_rel_paths() {
   local platform="${wgs_pair%_*}"
   local replicate="${wgs_pair##*_}"
   printf 'seqc2_wgs_data/WGS_%s_T_%s.bwa.dedup.bam\n' "$platform" "$replicate"
-  printf 'seqc2_wgs_data/WGS_%s_T_%s.bwa.dedup.bam.bai\n' "$platform" "$replicate"
   printf 'seqc2_wgs_data/WGS_%s_N_%s.bwa.dedup.bam\n' "$platform" "$replicate"
-  printf 'seqc2_wgs_data/WGS_%s_N_%s.bwa.dedup.bam.bai\n' "$platform" "$replicate"
 }
 
 wgs_url_for_rel() {
@@ -313,11 +362,7 @@ wgs_url_for_rel() {
   local filename remote
 
   filename="$(basename "$rel")"
-  if [[ "$filename" == *.bam.bai ]]; then
-    remote="${filename%.bam.bai}.bai"
-  else
-    remote="$filename"
-  fi
+  remote="$filename"
   printf '%s/%s\n' "$base_url" "$remote"
 }
 
@@ -348,6 +393,8 @@ bootstrap_wgs_manifest() {
     fetch_unpinned_for_bootstrap "$url" "$dest"
     sha256sum "$dest" | awk -v base="${primary_dir}/" '{ sub("^" base, "", $2); print $1 "  " $2 }' >> "$tmp_manifest"
   done < <(wgs_rel_paths)
+
+  ensure_wgs_indexes
 
   mv -f "$tmp_manifest" "$wgs_hash_manifest"
   echo "[WARN] Wrote bootstrapped WGS hash manifest: $wgs_hash_manifest"
@@ -384,6 +431,19 @@ EOF
     fi
     fetch_hashed "$url" "$dest" "$expected"
   done < <(wgs_rel_paths)
+
+  ensure_wgs_indexes
+}
+
+ensure_wgs_indexes() {
+  local platform="${wgs_pair%_*}"
+  local replicate="${wgs_pair##*_}"
+  local wgs_dir="${primary_dir}/seqc2_wgs_data"
+  local tumor_bam="${wgs_dir}/WGS_${platform}_T_${replicate}.bwa.dedup.bam"
+  local normal_bam="${wgs_dir}/WGS_${platform}_N_${replicate}.bwa.dedup.bam"
+
+  ensure_local_bam_index "$tumor_bam" "${tumor_bam}.bai" "" 1
+  ensure_local_bam_index "$normal_bam" "${normal_bam}.bai" "" 1
 }
 
 write_verified_manifest() {
@@ -411,6 +471,7 @@ check_cmd curl
 check_cmd df
 check_cmd du
 check_cmd sha256sum
+check_cmd samtools
 check_cmd tee
 
 memory_args=(--memory-max "$memory_max" --memory-swap-max "$memory_swap_max")

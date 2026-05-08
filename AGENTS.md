@@ -41,6 +41,7 @@ Long-running bioinformatics tests and preprocessing can create very large interm
 - Treat rapid disk growth or low free space as a stop condition. Stop the run before the filesystem fills, then report the active stage, current disk usage, and largest directories.
 - Do not let cached or stale intermediates hide the real storage cost of a clean run. Verify wipe-cache paths only remove ephemeral build/test data, never `primary_testdata/`.
 - Prefer smaller/canonical chromosome scopes for smoke and equality tests unless the task explicitly requires all contigs or full WGS scale.
+- For cached artifacts with an expected hash, never auto-repair a hash mismatch. If the artifact is missing, the workflow may create or download it; if it exists and matches, reuse it; if it exists and does not match, fail hard and report the expected hash, actual hash, path, and a manual cleanup command. Do not overwrite or regenerate the mismatching artifact automatically.
 
 ## Commit & Pull Request Guidelines
 Because this repository has no commit history yet, use Conventional Commits from the start:
