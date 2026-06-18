@@ -1,3 +1,18 @@
+sequenza.optional_squash_function <- function(name) {
+    fn <- tryCatch(getExportedValue("squash", name),
+        error = function(e) NULL)
+    if (is.null(fn)) {
+        stop("Plotting requires optional R package 'squash'. ",
+            "Core TSV results do not require it.", call. = FALSE)
+    }
+    fn
+}
+
+sequenza.require.plotting_deps <- function() {
+    invisible(lapply(c("colorgram", "makecmap"),
+        sequenza.optional_squash_function))
+}
+
 plotWindows <- function(seqz.window, m.lty = 1, m.lwd = 3,
                          m.col = "black", q.bg = "lightblue",
                          log2.plot = FALSE, n.min = 1, xlim, ylim,
@@ -23,6 +38,7 @@ plotWindows <- function(seqz.window, m.lty = 1, m.lwd = 3,
 }
 
 gc.plot <- function(gc_list, range.gc = NULL, range.depth = NULL, ...) {
+    colorgram <- sequenza.optional_squash_function("colorgram")
     n <- gc_list$n
     n[n == 0] <- NA
     gc <- gc_list$gc
@@ -57,6 +73,8 @@ gc.summary.plot <- function(gc_list, mean.col = 1, median.col = 2,
 cp.plot <- function (cp.table, xlab = "Ploidy", ylab = "Cellularity",
     zlab = "Scaled rank LPP",
     colFn = colorRampPalette(c("white", "lightblue")), ...) {
+    colorgram <- sequenza.optional_squash_function("colorgram")
+    makecmap <- sequenza.optional_squash_function("makecmap")
     z <- matrix(rank(cp.table$lpp), nrow = nrow(cp.table$lpp)) /
         length(cp.table$lpp)
     map <- makecmap(c(0, 1), colFn = colFn, include.lowest = TRUE)
@@ -410,6 +428,8 @@ plotRawGenome <- function(sequenza.extract, cellularity,
 baf.model.view <- function(cellularity, ploidy, segs,
     BAF.space = seq(0.001, 0.5, 0.005), ratio.space = seq(0.01, 2.5, 0.05),
     avg.depth.ratio = 1, CNt.max = 7, segment.filter = 3e6, col = "black") {
+    colorgram <- sequenza.optional_squash_function("colorgram")
+    makecmap <- sequenza.optional_squash_function("makecmap")
     s.b   <- mean(segs$sd.BAF, na.rm = TRUE)
     s.r   <- mean(segs$sd.ratio, na.rm = TRUE)
     l.s   <- segs$end.pos - segs$start.pos

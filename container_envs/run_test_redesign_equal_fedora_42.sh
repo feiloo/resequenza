@@ -112,8 +112,7 @@ host_pbapply_version=$(
 )
 host_squash_version=$(
     first_nonempty \
-        "$(pkg_version_from_lib "${host_old_lib}" squash)" \
-        "$(pkg_version_from_lib "${host_redesign_lib}" squash)"
+        "$(pkg_version_from_lib "${host_old_lib}" squash)"
 )
 host_readr_version=$(
     first_nonempty \
@@ -194,9 +193,7 @@ old_versions <- c(
   squash = Sys.getenv("HOST_SQUASH_VERSION"),
   readr = Sys.getenv("HOST_READR_VERSION")
 )
-redesign_versions <- c(
-  squash = Sys.getenv("HOST_SQUASH_VERSION")
-)
+redesign_versions <- character()
 hard_dep_types <- c("Depends", "Imports", "LinkingTo")
 repos <- getOption("repos")
 repos_cran <- if (!is.null(repos) && ("CRAN" %in% names(repos))) unname(repos["CRAN"]) else ""

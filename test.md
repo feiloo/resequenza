@@ -66,7 +66,7 @@ containerfile or system dependency set changed.
    - `/work/repo/ephemeral_build_testdata/r_libs/redesign_sequenza_300`
 7. Installs the host-known working R package versions for:
    - `pbapply`
-   - `squash`
+   - old-baseline `squash`
    - old-baseline `readr`
 8. Runs:
 

@@ -36,7 +36,8 @@
   \item{median.col}{color for the median in the summary plot.}
   \item{scale.subset}{scale the depth values to sho in the plot. A value of 1
     will show the average depth at the center of the plot.}
-  \item{...}{additional parametrers from \code{\link[squash:colorgram]{colorgram}}.}
+  \item{...}{additional plotting arguments. The plotting helper requires the
+    optional \pkg{squash} package.}
 }
 
 \details{

@@ -108,7 +108,7 @@ test <- sequenza.extract(data.file, verbose = FALSE)
 CP <- sequenza.fit(test)
 ```
 
--   sequenza.results: write files and plots using suggested or selected solution
+-   sequenza.results: write portable TSV result files using suggested or selected solution
 
 ``` r
 sequenza.results(sequenza.extract = test,
@@ -119,7 +119,10 @@ sequenza.results(sequenza.extract = test,
 Plots and Results
 -----------------
 
-The function *sequenza.results* outputs various files in the specified path. The result files are either output in pdf of in plain text file, and comprise quality control assessments (eg evaluate GC-correction), visualization of the data and results files, such as segmentation and mutation lists
+The function *sequenza.results* outputs portable tab-separated result files in
+the specified path. Core results do not require plotting dependencies. No
+default output uses RData. Optional PDF plots can be generated in the same R
+session with *sequenza.results.plots*.
 
 ### Result files
 
@@ -127,20 +130,16 @@ Each generated file is briefly explained in the following table
 
 | Files                            | Description                                                                                                                                                                                |
 |:---------------------------------|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Test\_alternative\_fit.pdf       | Alternative solution fir to the segments. One solution per slide                                                                                                                           |
 | Test\_alternative\_solutions.txt | List of all ploidy/cellularity alternative solution                                                                                                                                        |
-| Test\_chromosome\_depths.pdf     | Visualization of sequencing coverage in the normal and in the tumor samples, before and after normalization                                                                                |
-| Test\_chromosome\_view.pdf       | Visualization per chromosome of depth.ratio, B-allele frequency and mutations, using the selected or estimated solution. One chromosome per slide                                          |
-| Test\_CN\_bars.pdf               | Bar plot representing the percentage of genome in the detected copy number states                                                                                                          |
+| Test\_baf\_windows.tsv           | Window-level B-allele frequency summaries for external plotting                                                                                                                            |
 | Test\_confints\_CP.txt           | Table of the confidence inerval of the best solution from the model                                                                                                                        |
-| Test\_CP\_contours.pdf           | Visualization of the likelihood density for each pair of cellularity/ploidy solution. The local maximum-likelihood points and confidence interval of the best estimate are also visualized |
-| Test\_gc\_plots.pdf              | Visualization of the GC correction in the normal and in the tumor sample                                                                                                                   |
-| Test\_genome\_view.pdf           | Genome-whide visualization of the allele-specific and absolute copy number results, and raw profile of the depth ratio and allele frequency                                                |
-| Test\_model\_fit.pdf             | model\_fit.pdf                                                                                                                                                                             |
+| Test\_cp\_lpp\_grid.tsv          | Cellularity/ploidy likelihood grid for external plotting                                                                                                                                   |
+| Test\_depth\_windows.tsv         | Window-level raw and GC-normalized depth summaries for normal and tumor samples                                                                                                            |
+| Test\_gc\_depth.tsv              | GC/depth count table for external GC-bias plotting                                                                                                                                         |
+| Test\_metadata.tsv               | Run metadata, selected solution, and package version                                                                                                                                       |
 | Test\_mutations.txt              | Table with mutation and estimated number of mutated alleles (Mt)                                                                                                                           |
+| Test\_ratio\_windows.tsv         | Window-level raw and GC-normalized depth-ratio summaries for external plotting                                                                                                             |
 | Test\_segments.txt               | Table listing the detected segments, with estimated copy number state at each sement                                                                                                       |
-| Test\_sequenza\_cp\_table.RData  | RData object dump of the maxima a posteriori computation                                                                                                                                   |
-| Test\_sequenza\_extract.RData    | RData object dump of all the sample information                                                                                                                                            |
 | Test\_sequenza\_log.txt          | Log with version and time information                                                                                                                                                      |
 
 ### Segments results

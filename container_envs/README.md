@@ -76,7 +76,7 @@ Behavior:
   - `compose_sequenza_redesign_cran_bundle.sh`
 - reads the currently working host package versions for:
   - `pbapply`
-  - `squash`
+  - old-baseline `squash`
   - old-baseline `readr`
 - installs those package versions fresh from CRAN into the clone-local
   `ephemeral_build_testdata/r_libs/...` before running the equality harness

@@ -141,7 +141,7 @@ test <- sequenza.extract(data.file, verbose = FALSE)
 CP <- sequenza.fit(test)
 ```
 
- - sequenza.results: write files and plots using suggested or selected solution
+ - sequenza.results: write portable TSV result files using suggested or selected solution
 ```{r results, eval=FALSE}
 sequenza.results(sequenza.extract = test,
     cp.table = CP, sample.id = "Test",
@@ -151,9 +151,9 @@ sequenza.results(sequenza.extract = test,
 # Plots and Results
 
 The function _sequenza.results_ outputs various files in the specified path.
-The resulting files are either output in pdf of in plain text. The files include
-quality control assessments (eg evaluate GC-correction), visualization of the
-data and files such as segmentation with copy number calling and mutation lists.
+The resulting files are portable tab-separated files for automated pipelines and
+external plotting. No default output uses RData. Optional PDF plots can be
+generated in the same R session with _sequenza.results.plots_.
 
 ## Result files
 
@@ -163,31 +163,23 @@ Each generated file is briefly explained in the following table
 
 # create results list 
 # 
-res_list <- c("alternative_fit.pdf", "alternative_solutions.txt",
-    "chromosome_depths.pdf", "chromosome_view.pdf",
-    "CN_bars.pdf", "confints_CP.txt",
-    "CP_contours.pdf", "gc_plots.pdf",
-    "genome_view.pdf", "model_fit.pdf",
-    "mutations.txt", "segments.txt",
-    "sequenza_cp_table.RData", "sequenza_extract.RData",
-    "sequenza_log.txt")
+res_list <- c("alternative_solutions.txt", "baf_windows.tsv",
+    "confints_CP.txt", "cp_lpp_grid.tsv", "depth_windows.tsv",
+    "gc_depth.tsv", "metadata.tsv", "mutations.txt",
+    "ratio_windows.tsv", "segments.txt", "sequenza_log.txt")
 res_list <- paste("Test", res_list, sep = "_")
 
 description_list <- c(
-    "Alternative solution fir to the segments. One solution per slide",
     "List of all ploidy/cellularity alternative solution",
-    "Visualization of sequencing coverage in the normal and in the tumor samples, before and after normalization",
-    "Visualization per chromosome of depth.ratio, B-allele frequency and mutations, using the selected or estimated solution. One chromosome per slide",
-    "Bar plot representing the percentage of genome in the detected copy number states",
+    "Window-level B-allele frequency summaries for external plotting",
     "Table of the confidence inerval of the best solution from the model",
-    "Visualization of the likelihood density for each pair of cellularity/ploidy solution. The local maximum-likelihood points and confidence interval of the best estimate are also visualized",
-    "Visualization of the GC correction in the normal and in the tumor sample",
-    "Genome-whide visualization of the allele-specific and absolute copy number results, and raw profile of the depth ratio and allele frequency",
-    "model_fit.pdf",
+    "Cellularity/ploidy likelihood grid for external plotting",
+    "Window-level raw and GC-normalized depth summaries for normal and tumor samples",
+    "GC/depth count table for external GC-bias plotting",
+    "Run metadata, selected solution, and package version",
     "Table with mutation and estimated number of mutated alleles (Mt)",
+    "Window-level raw and GC-normalized depth-ratio summaries for external plotting",
     "Table listing the detected segments, with estimated copy number state at each sement",
-    "RData object dump of the maxima a posteriori computation",
-    "RData object dump of all the sample information",
     "Log with version and time information")
 knitr::kable(data.frame(Files = res_list, Description = description_list))
 #dir("TEST", pattern = "Test")

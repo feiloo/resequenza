@@ -166,6 +166,7 @@ check_dir "$package_src"
 check_file "${package_src}/DESCRIPTION"
 check_file "${package_src}/NAMESPACE"
 check_file "${package_src}/src/core_bindings.cpp"
+package_src="$(cd "$package_src" && pwd -P)"
 
 if [[ -z "$core_src" ]]; then
   if ! core_src="$(detect_core_src)"; then
@@ -180,8 +181,10 @@ check_file "${core_src}/include/sequenza_core/core.hpp"
 check_file "${core_src}/src/core.cpp"
 check_file "${core_src}/src/parsers.cpp"
 check_file "${core_src}/src/parsers.h"
+core_src="$(cd "$core_src" && pwd -P)"
 
 mkdir -p "$workdir"
+workdir="$(cd "$workdir" && pwd -P)"
 distdir="${workdir}/dist"
 mkdir -p "$distdir"
 

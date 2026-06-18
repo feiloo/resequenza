@@ -2,6 +2,7 @@
 \alias{sequenza.extract}
 \alias{sequenza.fit}
 \alias{sequenza.results}
+\alias{sequenza.results.plots}
 \title{Sequenza convenience functions for standard analysis}
 
 \description{
@@ -30,7 +31,13 @@
   sequenza.results(sequenza.extract, cp.table = NULL, sample.id, out.dir = getwd(),
                    cellularity = NULL, ploidy = NULL, female = TRUE, CNt.max = 20,
                    ratio.priority = FALSE, XY = c(X = "X", Y = "Y"),
-                   chromosome.list = 1:24)
+                   chromosome.list = 1:24, make.plots = FALSE)
+
+  sequenza.results.plots(sequenza.extract, cp.table = NULL, sample.id,
+                   out.dir = getwd(), cellularity = NULL, ploidy = NULL,
+                   female = TRUE, CNt.max = 20, ratio.priority = FALSE,
+                   XY = c(X = "X", Y = "Y"), chromosome.list = 1:24,
+                   result = NULL)
 }
 
 \arguments{
@@ -56,7 +63,7 @@
   \item{normalization.method}{string defining the operation to perform during the GC-normalization process. Possible values are \code{mean} (default) and \code{median}. A \code{median} normalization is preferable with noisy data.}
   \item{ignore.normal}{boolean, when set to TRUE the process will ignore the normal coverage and perform the analysis by using the normalized tumor coverage.}
   \item{gc.stats}{object returned from the function \code{\link{gc.sample.stats}}. If \code{NULL} the object will be computed from the input file.}
-  \item{segments.samples}{EXPERIMENTAL. Segment both tumor and normal samples separately, and add it to the QC plots.}
+  \item{segments.samples}{EXPERIMENTAL. Segment both tumor and normal samples separately.}
   \item{sequenza.extract}{a list of objects as output from the \code{sequenza.extract} function.}
   \item{method}{method to use to fit the data; possible values are \code{baf} to use \code{\link{baf.model.fit}} or \code{mufreq} to use the \code{\link{mufreq.model.fit}} function to fit the data.}
   \item{cp.table}{a list of objects as output from the \code{sequenza.fit} function.}
@@ -76,6 +83,12 @@
   helper uses \code{\link[parallel]{mclapply}} on Unix-like systems and a
   PSOCK cluster with \code{\link[parallel]{parLapply}} on Windows when set to
   an integer greater than 1.}
+  \item{make.plots}{logical. If TRUE, also run \code{sequenza.results.plots}
+  to write the legacy PDF plots. Default FALSE keeps the core pipeline free of
+  plotting dependencies.}
+  \item{result}{optional in-memory result object returned invisibly by
+  \code{sequenza.results}. Supplying it avoids recomputing result tables when
+  generating plots in the same R session.}
 
 }
 
@@ -86,15 +99,21 @@
 
    The second function, \code{sequenza.fit}, accepts the output from \code{sequenza.extract} and calls \code{\link{baf.model.fit}} to calculate the log-posterior probability for all pairs of the candidate ploidy and cellularity parameters.
 
-   The third function, \code{sequenza.results}, saves a number of objects in a specified directory (default is the working directory). The objects are:
+   The third function, \code{sequenza.results}, writes portable tab-separated
+   result tables in a specified directory (default is the working directory).
+   It does not save RData objects and does not generate plots by default.
+   The output tables are:
 \itemize{
  \item The list of segments with resulting copy numbers and major and minor alleles.
  \item The candidate mutation list with variant allele frequency, and copy number and number of mutated allele, in relation of the clonal population (for sub-clonal population it needs to be processed with further methods).
- \item A plot of all the chromosomes in one image, representing the major and minor alleles and the absolute copy number changes (genome_view).
- \item Multiple plots with one chromosome per image, representing copy-number, B-allele frequency and mutation in parallel (chromosome_view).
- \item Results of the model fitting (CP_contours and confints_CP)
- \item A summary of the copy number state of the sample (CN_bars).
+ \item The cellularity/ploidy likelihood grid as \code{cp_lpp_grid.tsv}.
+ \item Window-level BAF, depth-ratio, depth, and GC-depth tables for external plotting.
+ \item Confidence intervals and alternative cellularity/ploidy solutions when a \code{cp.table} is supplied.
 }
+
+   Plot generation is split into \code{sequenza.results.plots}. The plotting
+   path requires the optional \pkg{squash} package; the core result writer does
+   not.
 }
 
 \seealso{

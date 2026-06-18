@@ -315,7 +315,7 @@ if (is.null(repos) || !("CRAN" %in% names(repos)) ||
 options(repos = repos)
 
 hard_dep_types <- c("Depends", "Imports", "LinkingTo")
-required <- c("squash")
+required <- character()
 missing <- required[!vapply(required, requireNamespace, logical(1), quietly = TRUE)]
 if (length(missing)) {
   cat("[INFO] Installing redesign R deps:", paste(missing, collapse = ", "), "\n")
@@ -326,7 +326,7 @@ if (length(missing)) {
     Ncpus = 1L
   )
 } else {
-  cat("[INFO] Redesign R deps already available:", paste(required, collapse = ", "), "\n")
+  cat("[INFO] Redesign R core has no extra CRAN runtime deps.\n")
 }
 RS
 }

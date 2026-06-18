@@ -7,9 +7,8 @@
  \code{\link{sequenza.fit}} function}
 
 \description{
-  This function uses the \code{\link[squash:colorgram]{colorgram}} function from the package
-  \pkg{squash} to plot log-posterior probability for the tested combinations of
-  cellularity and ploidy
+  Plot log-posterior probability for the tested combinations of cellularity
+  and ploidy. This plotting helper requires the optional \pkg{squash} package.
 }
 
 \usage{
@@ -24,17 +23,17 @@
 
 \arguments{
   \item{cp.table}{list, as output from \code{\link{baf.model.fit}} or \code{\link{mufreq.model.fit}}.}
-  \item{xlab}{xlab parameter as in the function \code{\link[squash:colorgram]{colorgram}}.}
-  \item{ylab}{ylab parameter as in the function \code{\link[squash:colorgram]{colorgram}}.}
-  \item{zlab}{zlab parameter as in the function \code{\link[squash:colorgram]{colorgram}}.}
-  \item{colFn}{colFn parameter as in the function \code{\link[squash:colorgram]{colorgram}}.}
+  \item{xlab}{x-axis label.}
+  \item{ylab}{y-axis label.}
+  \item{zlab}{color key label.}
+  \item{colFn}{color palette function.}
   \item{likThresh}{vector of quantiles to define tresholds for the confindent regions.}
   \item{alternative}{boolean parameter, if \code{TRUE} the alternative solutions are computed and plotted.}
   \item{col}{vector of colors.}
   \item{legend.pos}{position for placing the legend.}
   \item{pch}{character used to indicate the point estimate.}
   \item{alt.pch}{if \code{alternative} is set to \code{TRUE} defines the character to indicate alternative solutions.}
-  \item{...}{additional arguments accepted by the function \code{\link[squash:colorgram]{colorgram}} for \code{cp.plot}, or \code{\link{contour}} for \code{cp.plot.contours}.}
+  \item{...}{additional plotting arguments.}
   \item{level}{decimal value of the confidence interval}
 }
 

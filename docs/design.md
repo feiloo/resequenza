@@ -16,7 +16,9 @@ The main user workflow is:
   - `baf.bayes()` scores allele states using depth-ratio and BAF evidence.
   - `mufreq.bayes()` supports mutation-frequency-based inference.
 - **Cellularity/Ploidy search:** `baf.model.fit()` / `mufreq.model.fit()` perform grid search over cellularity × ploidy and produce posterior surfaces.
-- **Result rendering:** `sequenza.results()` writes tables and plots (genome/chromosome views, contours, diagnostics).
+- **Result rendering:** `sequenza.results()` writes portable core TSV result
+  tables. Plot generation is split into the optional
+  `sequenza.results.plots()` path.
 
 ## Architecture and Code Organization
 - `R/`: Orchestration and domain modules (`extract`, `fit`, `results`, `bayes`, `model`, `segments`, `mutations`, `graphics`, etc.).
@@ -27,9 +29,12 @@ The main user workflow is:
 
 ## Dependencies
 From `DESCRIPTION` and build files:
-- **R/runtime:** `R (>= 4.0.0)`.
-- **R packages:** `Rcpp`, `stringr`, `dplyr`, `tibble`, `pbapply`, `squash`, `iotools`, `seqminer`, `ks`, `Runuran`, `digest`.
-- **Linking/system:** `RcppArmadillo`, `RcppProgress`, BLAS/LAPACK/OpenMP toolchain, and `pandoc` for vignette builds.
+- **R/runtime:** `R (>= 3.2.0)`.
+- **R packages:** no mandatory CRAN runtime dependencies in
+  `sequenza_redesign`; plotting requires manually installing optional
+  `squash`.
+- **Linking/system:** C++17, zlib, and a prebuilt `sequenza_core` static
+  library.
 - **External preprocessing companion:** `sequenza-utils` (plus common BAM/tabix tooling) to generate `.seqz` from aligned sequencing data.
 
 ## Design Decision (2026-02-19): Pileup-First Preprocessing

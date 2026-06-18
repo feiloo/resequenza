@@ -26,16 +26,13 @@ export(
     sequenza.extract,
     sequenza.fit,
     sequenza.results,
+    sequenza.results.plots,
     theoretical.baf,
     theoretical.depth.ratio,
     theoretical.mufreq,
     windowBf,
     windowValues,
     winsorize
-)
-importFrom("squash",
-    "colorgram",
-    "makecmap"
 )
 
 importFrom("grDevices",
