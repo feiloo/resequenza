@@ -33,9 +33,11 @@
         y = CP.example$cellularity,
         z = CP.example$lpp)
 
-    ## A better plot
+    ## A better plot; requires the optional squash package.
+    \dontrun{
     cp.plot(CP.example)
     cp.plot.contours(CP.example, add = TRUE)
+    }
 }
 
 \keyword{datasets}

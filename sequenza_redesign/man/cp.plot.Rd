@@ -50,12 +50,14 @@
 \examples{
 
 data(CP.example)
+\dontrun{
 cp.plot(CP.example)
 cp.plot.contours(CP.example, add = TRUE)
 
 # Plot more contours
 cp.plot(CP.example)
 cp.plot.contours(CP.example, likThresh = c(0.95, 0.9999), add = TRUE)
+}
 
 # Return the 95% confidence interval
 CP.example.ci <- get.ci(CP.example)

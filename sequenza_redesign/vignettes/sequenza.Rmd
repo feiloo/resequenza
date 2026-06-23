@@ -249,7 +249,7 @@ sequenza:::plotRawGenome(test, cellularity = alt_res$cellularity[1],
 ## Grid search maximum likelihood
 
 
-```{r CPplot, echo=TRUE, fig.height=5, fig.width=5, fig.align='center'}
+```{r CPplot, echo=TRUE, eval=FALSE, fig.height=5, fig.width=5, fig.align='center'}
 cp.plot(CP)
 cp.plot.contours(CP, add = TRUE,
    likThresh = c(0.999, 0.95),
