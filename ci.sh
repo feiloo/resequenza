@@ -34,6 +34,8 @@ Options:
   --skip-wgs                  Skip full WGS redesign smoke test
   --no-wipe-wes-cache         Do not wipe WES seqz/results before equality test
   --wipe-wes-pileups          Also recompute WES pileups
+  --alt-slpp-abs-tol X        Absolute tolerance passed to WES equality for
+                               alternative_solutions SLPP drift (default: 0.01)
   --wgs-pair ID               SEQC2 WGS pair (default: IL_1)
   --wgs-hash-manifest FILE    SHA-256 manifest for WGS files
                                (default: <primary>/seqc2_wgs_data/SHA256SUMS.<pair>.sha256)
@@ -68,6 +70,7 @@ run_wes=1
 run_wgs=1
 wipe_wes_cache=1
 wipe_wes_pileups=0
+alt_slpp_abs_tol="0.01"
 wgs_pair="IL_1"
 wgs_hash_manifest=""
 bootstrap_wgs_hashes=0
@@ -102,6 +105,8 @@ while [[ $# -gt 0 ]]; do
       wipe_wes_cache=0; shift ;;
     --wipe-wes-pileups)
       wipe_wes_pileups=1; shift ;;
+    --alt-slpp-abs-tol)
+      alt_slpp_abs_tol="$2"; shift 2 ;;
     --wgs-pair)
       wgs_pair="$2"; shift 2 ;;
     --wgs-hash-manifest)
@@ -128,6 +133,10 @@ if ! [[ "$threads" =~ ^[0-9]+$ ]] || [[ "$threads" -lt 1 ]]; then
 fi
 if ! [[ "$min_free_gb" =~ ^[0-9]+$ ]]; then
   echo "Error: --min-free-gb must be an integer >= 0 (got: $min_free_gb)" >&2
+  exit 1
+fi
+if ! [[ "$alt_slpp_abs_tol" =~ ^([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][-+]?[0-9]+)?$ ]]; then
+  echo "Error: --alt-slpp-abs-tol must be a non-negative number (got: $alt_slpp_abs_tol)" >&2
   exit 1
 fi
 if [[ ! "$wgs_pair" =~ ^(EA|FD|IL|LL|NC|NS)_[0-9]+$ ]]; then
@@ -539,6 +548,7 @@ if [[ "$run_wes" -eq 1 ]]; then
     --memory-max "$memory_max"
     --memory-swap-max "$memory_swap_max"
     --min-free-gb "$min_free_gb"
+    --alt-slpp-abs-tol "$alt_slpp_abs_tol"
     --tumor-bam "${primary_dir}/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam"
     --normal-bam "${primary_dir}/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam"
     --reference "${primary_dir}/reference/Homo_sapiens_assembly38.fasta"

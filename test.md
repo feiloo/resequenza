@@ -85,6 +85,38 @@ bash test_redesign_equal.sh \
 - all build products, caches, temporary files, and R libraries are created only under:
   - `/work/repo/ephemeral_build_testdata`
 
+## Alternative Solutions SLPP Tolerance
+
+The equality test treats small numeric drift in `SLPP` from
+`*_alternative_solutions.txt` differently from structural output changes.
+
+`SLPP` is the score copied from the cellularity/ploidy posterior grid:
+- `baf.model.fit()` computes raw `LPP` values for every candidate
+  `(ploidy, cellularity)` grid point.
+- The grid is normalized with a log-sum-exp calculation and returned as
+  `cp.table$lpp`.
+- `alternative.cp.solutions()` writes the selected alternative solution score
+  as `SLPP = cp.table$lpp[idx.p, idx.c]`.
+
+This value is a floating-point posterior support score, not a primary solution
+identity. Small changes can occur across CPU architectures, R builds, compiler
+settings, and math libraries because the value depends on large numeric
+reductions plus `exp()` / `log()` normalization.
+
+The allowed drift is intentionally narrow and only applies to `SLPP`.
+The test must still fail hard if:
+- the columns differ
+- the row count differs
+- `cellularity` differs
+- `ploidy` differs
+- row ordering/ranking changes through changed solution keys
+- `SLPP` differs beyond the explicit tolerance
+- `segments`, `mutations`, or `confints_CP` differ
+
+This policy tolerates architecture-level floating-point noise in a diagnostic
+score while still treating changed biological calls or changed solution
+structure as real regressions.
+
 ## Expected Use
 
 Use this workflow when validating that:

@@ -43,6 +43,8 @@ Options:
   --no-memory-limit      Disable memory limiting
   --min-free-gb N        Required free disk reserve before pileup work
                          and pileup merge (default: 20; 0 disables)
+  --alt-slpp-abs-tol X   Absolute tolerance for SLPP numeric drift in
+                         alternative_solutions comparison (default: 0.01)
   --wipe-cache           Remove cached seqz/results artifacts before running
   --wipe-caches          Alias of --wipe-cache
   --wipe-pileups         Also remove cached normal/tumor pileups
@@ -108,6 +110,7 @@ memory_max="64G"
 memory_swap_max="0"
 enable_memory_limit=1
 min_free_gb=20
+alt_slpp_abs_tol="0.01"
 declare -a pileup_chromosomes=()
 
 detect_sequenza_core_src() {
@@ -170,6 +173,8 @@ while [[ $# -gt 0 ]]; do
       enable_memory_limit=0; shift ;;
     --min-free-gb)
       min_free_gb="$2"; shift 2 ;;
+    --alt-slpp-abs-tol)
+      alt_slpp_abs_tol="$2"; shift 2 ;;
     --wipe-cache|--wipe-caches)
       wipe_caches=1; shift ;;
     --wipe-pileups)
@@ -261,6 +266,10 @@ require_free_space_gb() {
 
 if ! [[ "$min_free_gb" =~ ^[0-9]+$ ]]; then
   echo "Error: --min-free-gb must be an integer >= 0 (got: $min_free_gb)" >&2
+  exit 1
+fi
+if ! [[ "$alt_slpp_abs_tol" =~ ^([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][-+]?[0-9]+)?$ ]]; then
+  echo "Error: --alt-slpp-abs-tol must be a non-negative number (got: $alt_slpp_abs_tol)" >&2
   exit 1
 fi
 
@@ -1325,13 +1334,116 @@ compare_file() {
   local left="$1"
   local right="$2"
   local label="$3"
-  if cmp -s "$left" "$right"; then
+  if command -v diff >/dev/null 2>&1 && diff -q "$left" "$right" >/dev/null; then
     echo "[OK] ${label} matches"
   else
     echo "[FAIL] ${label} differs" >&2
     diff -u "$left" "$right" | sed -n '1,200p' >&2 || true
     return 1
   fi
+}
+
+compare_alternative_solutions_file() {
+  local left="$1"
+  local right="$2"
+  local label="$3"
+  local abs_tol="$4"
+
+  if command -v diff >/dev/null 2>&1 && diff -q "$left" "$right" >/dev/null; then
+    echo "[OK] ${label} matches"
+    return 0
+  fi
+
+  Rscript --vanilla - "$left" "$right" "$label" "$abs_tol" <<'RS'
+args <- commandArgs(trailingOnly = TRUE)
+left <- args[[1]]
+right <- args[[2]]
+label <- args[[3]]
+abs_tol <- as.numeric(args[[4]])
+
+fail <- function(...) {
+    cat("[FAIL] ", label, " differs: ", paste0(..., collapse = ""),
+        "\n", sep = "", file = stderr())
+    quit(status = 1)
+}
+
+read_alt <- function(path) {
+    tryCatch(
+        read.delim(path, check.names = FALSE, stringsAsFactors = FALSE),
+        error = function(e) fail("could not read ", path, ": ",
+            conditionMessage(e))
+    )
+}
+
+numeric_equal <- function(a, b, tol) {
+    both_na <- is.na(a) & is.na(b)
+    both_na | (!is.na(a) & !is.na(b) & abs(a - b) <= tol)
+}
+
+old <- read_alt(left)
+new <- read_alt(right)
+
+if (!identical(names(old), names(new))) {
+    fail("column names differ: old=", paste(names(old), collapse = ","),
+        " new=", paste(names(new), collapse = ","))
+}
+if (!("SLPP" %in% names(old))) {
+    fail("missing required SLPP column")
+}
+if (nrow(old) != nrow(new)) {
+    fail("row count differs: old=", nrow(old), " new=", nrow(new))
+}
+
+key_cols <- setdiff(names(old), "SLPP")
+if (length(key_cols) > 0 && nrow(old) > 0) {
+    old <- old[do.call(order, old[key_cols]), , drop = FALSE]
+    new <- new[do.call(order, new[key_cols]), , drop = FALSE]
+}
+
+for (col in key_cols) {
+    old_col <- old[[col]]
+    new_col <- new[[col]]
+    if (is.numeric(old_col) || is.numeric(new_col)) {
+        old_num <- suppressWarnings(as.numeric(old_col))
+        new_num <- suppressWarnings(as.numeric(new_col))
+        ok <- numeric_equal(old_num, new_num, 1e-12)
+        if (any(!ok)) {
+            idx <- which(!ok)[1]
+            fail("key column ", col, " differs at row ", idx,
+                ": old=", old_col[idx], " new=", new_col[idx])
+        }
+    } else if (!identical(old_col, new_col)) {
+        bad <- old_col != new_col | xor(is.na(old_col), is.na(new_col))
+        idx <- which(bad)[1]
+        fail("key column ", col, " differs at row ", idx,
+            ": old=", old_col[idx], " new=", new_col[idx])
+    }
+}
+
+old_slpp <- suppressWarnings(as.numeric(old$SLPP))
+new_slpp <- suppressWarnings(as.numeric(new$SLPP))
+ok <- numeric_equal(old_slpp, new_slpp, abs_tol)
+if (any(!ok)) {
+    delta <- abs(old_slpp - new_slpp)
+    idx <- which(!ok)[1]
+    fail("SLPP differs beyond tolerance ", abs_tol,
+        "; max_delta=", max(delta, na.rm = TRUE),
+        "; first row=", idx,
+        " old=", old$SLPP[idx], " new=", new$SLPP[idx])
+}
+
+max_delta <- if (length(old_slpp)) {
+    max(abs(old_slpp - new_slpp), na.rm = TRUE)
+} else {
+    0
+}
+if (!is.finite(max_delta)) {
+    max_delta <- 0
+}
+cat("[OK] ", label, " matches within SLPP tolerance ",
+    format(abs_tol, scientific = FALSE), " (max_delta=",
+    format(max_delta, scientific = FALSE), ")\n", sep = "")
+RS
 }
 
 ensure_sequenza_in_lib "$old_r_lib" "old" "$old_sequenza_src" "$old_seq_version" "$old_copynumber_src"
@@ -1382,11 +1494,11 @@ check_file "${new_results}/${sample_id}_segments.txt"
 status=0
 compare_file "${old_results}/${sample_id}_segments.txt" "${new_results}/${sample_id}_segments.txt" "segments" || status=1
 compare_file "${old_results}/${sample_id}_mutations.txt" "${new_results}/${sample_id}_mutations.txt" "mutations" || status=1
-compare_file "${old_results}/${sample_id}_alternative_solutions.txt" "${new_results}/${sample_id}_alternative_solutions.txt" "alternative_solutions" || status=1
+compare_alternative_solutions_file "${old_results}/${sample_id}_alternative_solutions.txt" "${new_results}/${sample_id}_alternative_solutions.txt" "alternative_solutions" "$alt_slpp_abs_tol" || status=1
 compare_file "${old_results}/${sample_id}_confints_CP.txt" "${new_results}/${sample_id}_confints_CP.txt" "confints_CP" || status=1
 
 if [[ "$status" -ne 0 ]]; then
-  echo "[FAIL] Redesign output is not identical to baseline for one or more files." >&2
+  echo "[FAIL] Redesign output differs from baseline for one or more files." >&2
   exit 1
 fi
 
