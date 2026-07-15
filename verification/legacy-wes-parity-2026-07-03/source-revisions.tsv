@@ -1,0 +1,13 @@
+kind	path	git_object	note
+inferred_commit	.	1ea494ba6368ebc175e93cfdffea826940d775f4	latest commit preceding historical run; run log did not record HEAD
+inferred_commit_tree	.	e996903f08e5e87d1b6b5232cf214940e70a4dc2	root tree of inferred commit
+tree	sequenza	dcde0ff39844b5d3dba63d74812e289c6d8e2eae	adapted old R baseline
+tree	sequenza-utils	aad9bfbc1bac3200b9ccda6119bc6a0f7f4adaaf	adapted old preprocessing baseline
+tree	sequenza_redesign	ff84b8613df184bcd7d17324f99dfc241b0ec7d4	rewrite R package source
+tree	sequenza-utils_redesign	52be8894c6afbfe5096ab30660cf7409f2aeba64	rewrite preprocessing source
+tree	copynumber	3c92d222303683d524459c21cc1633c9c772fadd	offline old-baseline dependency source
+blob	test_redesign_equal.sh	5ebb200c092520814480086bba0c39604adec629	equality harness
+blob	run_sequenza_cnv.sh	e74bef235945f6fb12f52653abdbc91c6bcf57ed	baseline runner
+blob	run_sequenza_redesign.sh	9c08de1d8a37944f7caf98006c50959aca1817db	rewrite runner
+blob	compose_sequenza_redesign_cran_bundle.sh	9509f408e2f967cdc32f75f4a1a0bf955a71b437	package composition
+collection_head	.	72e1ae963a2dab7d14d676496344d38f0a784b76	head when evidence was collected

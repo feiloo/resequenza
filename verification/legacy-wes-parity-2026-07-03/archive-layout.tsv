@@ -1,0 +1,14 @@
+archive_path	class	source	reason
+inputs/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam	required input	primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam	exact tumor input
+inputs/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam.bai	required input	primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam.bai	locally generated tumor index
+inputs/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam	required input	primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam	exact normal input
+inputs/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam.bai	required input	primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam.bai	locally generated normal index
+inputs/reference/Homo_sapiens_assembly38.fasta	required input	primary_testdata/reference/Homo_sapiens_assembly38.fasta	exact GRCh38 sequence
+inputs/reference/Homo_sapiens_assembly38.fasta.fai	required input	primary_testdata/reference/Homo_sapiens_assembly38.fasta.fai	exact FASTA index
+results/legacy/*.txt	required oracle	ephemeral_build_testdata/out_wes_old300/results	legacy expected output
+results/redesign/*.txt	required evidence	ephemeral_build_testdata/out_wes_redesign300/results	byte-identical rewrite output
+logs/*.log	required evidence	ephemeral_build_testdata/ci/logs	historical execution evidence
+logs/verified_inputs.sha256	required evidence	ephemeral_build_testdata/ci/manifests/verified_inputs.sha256	historical input verification
+environment/old-r-library.tar.gz	optional reproduction	ephemeral_build_testdata/r_libs/old_sequenza_300	exact installed baseline dependency tree
+environment/redesign-r-library.tar.gz	optional reproduction	ephemeral_build_testdata/r_libs/redesign_sequenza_300	exact installed rewrite dependency tree
+source/sequenza1-through-72e1ae9.bundle	required source	Git history	preserves baseline and collection source history

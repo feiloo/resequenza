@@ -1,0 +1,61 @@
+path	package	version	built_r	platform	built_utc
+old	R6	2.6.1	4.5.2		2026-02-19T15:22:54Z
+old	bit	4.6.0	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:54Z
+old	bit64	4.6.0-1	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:58Z
+old	cli	3.6.5	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:54Z
+old	clipr	0.8.0	4.5.2		2026-02-19T15:22:54Z
+old	copynumber	1.29.0.9000	4.5.2		2026-02-19T23:07:46Z
+old	cpp11	0.5.3	4.5.2		2026-02-19T15:22:54Z
+old	crayon	1.5.3	4.5.2		2026-02-19T15:22:54Z
+old	glue	1.8.0	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:54Z
+old	hms	1.1.4	4.5.2		2026-02-19T15:23:18Z
+old	iotools	0.3-2	4.5.2	aarch64-redhat-linux-gnu	2026-02-20T15:20:02Z
+old	lifecycle	1.0.5	4.5.2		2026-02-19T15:23:02Z
+old	magrittr	2.0.4	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:54Z
+old	pbapply	1.7-4	4.5.2		2026-02-19T15:22:55Z
+old	pillar	1.11.1	4.5.2		2026-02-19T15:23:18Z
+old	pkgconfig	2.0.3	4.5.2		2026-02-19T15:22:54Z
+old	prettyunits	1.2.0	4.5.2		2026-02-19T15:22:54Z
+old	progress	1.2.3	4.5.2		2026-02-19T15:23:19Z
+old	readr	2.1.6	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:23:57Z
+old	rlang	1.1.7	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:54Z
+old	seqminer	8.0	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T18:09:52Z
+old	sequenza	3.0.0	4.5.2		2026-03-27T18:28:20Z
+old	squash	1.0.9	4.5.2		2026-02-19T15:22:55Z
+old	tibble	3.3.1	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:23:20Z
+old	tidyselect	1.2.1	4.5.2		2026-02-19T15:23:18Z
+old	tzdb	0.5.0	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:55Z
+old	utf8	1.2.6	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:54Z
+old	vctrs	0.7.1	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:23:03Z
+old	vroom	1.7.0	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:23:22Z
+old	withr	3.0.2	4.5.2		2026-02-19T15:22:54Z
+redesign	R6	2.6.1	4.5.2		2026-02-19T15:22:54Z
+redesign	bit	4.6.0	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:54Z
+redesign	bit64	4.6.0-1	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:58Z
+redesign	cli	3.6.5	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:54Z
+redesign	clipr	0.8.0	4.5.2		2026-02-19T15:22:54Z
+redesign	copynumber	1.29.0.9000	4.5.2		2026-02-19T23:20:00Z
+redesign	cpp11	0.5.3	4.5.2		2026-02-19T15:22:54Z
+redesign	crayon	1.5.3	4.5.2		2026-02-19T15:22:54Z
+redesign	glue	1.8.0	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:54Z
+redesign	hms	1.1.4	4.5.2		2026-02-19T15:23:18Z
+redesign	iotools	0.4-0	4.5.2	aarch64-redhat-linux-gnu	2026-02-24T18:00:10Z
+redesign	lifecycle	1.0.5	4.5.2		2026-02-19T15:23:02Z
+redesign	magrittr	2.0.4	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:54Z
+redesign	pbapply	1.7-4	4.5.2		2026-02-19T15:22:55Z
+redesign	pillar	1.11.1	4.5.2		2026-02-19T15:23:18Z
+redesign	pkgconfig	2.0.3	4.5.2		2026-02-19T15:22:54Z
+redesign	prettyunits	1.2.0	4.5.2		2026-02-19T15:22:54Z
+redesign	progress	1.2.3	4.5.2		2026-02-19T15:23:19Z
+redesign	readr	2.1.6	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:23:57Z
+redesign	rlang	1.1.7	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:54Z
+redesign	seqminer	9.7	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:24:18Z
+redesign	sequenza	3.0.0	4.5.3	aarch64-redhat-linux-gnu	2026-07-03T16:19:42Z
+redesign	squash	1.0.9	4.5.2		2026-02-19T15:22:55Z
+redesign	tibble	3.3.1	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:23:20Z
+redesign	tidyselect	1.2.1	4.5.2		2026-02-19T15:23:18Z
+redesign	tzdb	0.5.0	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:55Z
+redesign	utf8	1.2.6	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:22:54Z
+redesign	vctrs	0.7.1	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:23:03Z
+redesign	vroom	1.7.0	4.5.2	aarch64-redhat-linux-gnu	2026-02-19T15:23:22Z
+redesign	withr	3.0.2	4.5.2		2026-02-19T15:22:54Z

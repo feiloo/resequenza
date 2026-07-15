@@ -129,6 +129,13 @@ This exact match is important compatibility evidence. It also demonstrates the
 central audit warning: both paths can agree exactly while both contain the same
 incorrect CN calls.
 
+The underlying run metadata, independently recomputed input and result hashes,
+dependency inventories, logs, and external-archive manifest are preserved in
+`verification/legacy-wes-parity-2026-07-03/`. The associated large reproducible
+payload is staged outside Git as documented by `external_archive/README.md`.
+That evidence is historical and does not replace a fresh equality gate for the
+later audit fixes.
+
 Focused C++/Python seqz tests passed in the available environment. The broader
 Python discovery run reported 33 tests: 25 passed, six command-level tests
 failed because `tabix` was unavailable in the host environment, and two were

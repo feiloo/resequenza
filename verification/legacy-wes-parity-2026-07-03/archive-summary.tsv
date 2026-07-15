@@ -1,0 +1,11 @@
+field	value
+archive_path	external_archive/legacy-wes-parity-2026-07-03
+payload_files	22
+logical_bytes	25774206957
+newly_allocated_components_approx	70M
+large_file_staging	hard links to immutable local inputs and results
+manifest_filename	MANIFEST.sha256
+manifest_sha256	9a293610efb85cbe0c60047d022ee256724c61fb5c4e87d9f50b2c82d54d0ad4
+source_bundle	sequenza1-through-72e1ae9.bundle
+source_bundle_complete_history	true
+full_payload_verification	passed 2026-07-15

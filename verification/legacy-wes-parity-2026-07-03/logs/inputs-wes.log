@@ -1,0 +1,6 @@
+[INFO] Reusing existing file: /root/sequenza1/primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam
+[OK] sha256 9303ebfaa46e006e7d7de36704c3ca01a5eb249945db71a9f92c78a77df46be6  /root/sequenza1/primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam
+[INFO] Reusing existing file: /root/sequenza1/primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam
+[OK] sha256 00201aeb890908339831f58022cb8aa6304a36f5c209edce9f919f87dc227ff5  /root/sequenza1/primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam
+[OK] existing local BAM index hash matches: /root/sequenza1/primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam.bai
+[OK] existing local BAM index hash matches: /root/sequenza1/primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam.bai

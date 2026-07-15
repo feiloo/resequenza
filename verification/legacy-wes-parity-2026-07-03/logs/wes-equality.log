@@ -1,0 +1,567 @@
+[WARN] Falling back to ulimit -v 67108864 KB; this is per process, not a process-tree memory cap.
+[INFO] Wiping cached run artifacts in: /root/sequenza1/ephemeral_build_testdata/out_wes_old300
+[INFO] Wiping cached run artifacts in: /root/sequenza1/ephemeral_build_testdata/out_wes_redesign300
+[INFO] Wiping cached pileups in: /root/sequenza1/ephemeral_build_testdata/tmp/redesign_equal/pileup
+[INFO] Composing staged redesign package for equality testing
+[INFO] Staging package copy: /root/sequenza1/ephemeral_build_testdata/sequenza_redesign_cran_bundle_for_equal/sequenza_redesign
+[INFO] Composing sequenza_core source from: /root/sequenza1/sequenza-utils_redesign/sequenza_core
+[INFO] Building CRAN-style source tarball
+* checking for file ‘/root/sequenza1/ephemeral_build_testdata/sequenza_redesign_cran_bundle_for_equal/sequenza_redesign/DESCRIPTION’ ... OK
+* preparing ‘sequenza’:
+* checking DESCRIPTION meta-information ... OK
+* cleaning src
+* checking for LF line-endings in source and make files and shell scripts
+* checking for empty or unneeded directories
+* looking to see if a ‘data/datalist’ file should be added
+* building ‘sequenza_3.0.0.tar.gz’
+
+[OK] Built tarball: /root/sequenza1/ephemeral_build_testdata/sequenza_redesign_cran_bundle_for_equal/dist/sequenza_3.0.0.tar.gz
+[OK] Staged package dir: /root/sequenza1/ephemeral_build_testdata/sequenza_redesign_cran_bundle_for_equal/sequenza_redesign
+[INFO] R deps already cached in old lib: /root/sequenza1/ephemeral_build_testdata/r_libs/old_sequenza_300 
+[INFO] sequenza version in old lib: 3.0.0 
+[INFO] R deps already cached in redesign lib: /root/sequenza1/ephemeral_build_testdata/r_libs/redesign_sequenza_300 
+[INFO] Installing sequenza 3.0.0 into redesign lib: /root/sequenza1/ephemeral_build_testdata/r_libs/redesign_sequenza_300
+* installing *source* package ‘sequenza’ ...
+** this is package ‘sequenza’ version ‘3.0.0’
+** using staged installation
+** libs
+using C++ compiler: ‘g++ (GCC) 15.2.1 20260123 (Red Hat 15.2.1-7)’
+using C++17
+g++ -std=gnu++17 -I"/usr/include/R" -DNDEBUG -Isequenza_core/include -Isequenza_core/src  -I/usr/local/include    -fPIC  -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer    -c core_bindings.cpp -o core_bindings.o
+g++ -std=gnu++17 -I"/usr/include/R" -DNDEBUG -Isequenza_core/include -Isequenza_core/src  -I/usr/local/include    -fPIC  -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer    -c sequenza_core/src/core.cpp -o sequenza_core_core.o
+sequenza_core/src/core.cpp:1377:6: warning: ‘bool sequenza_core::{anonymous}::round_decimal_text(const std::string&, int, std::string*)’ defined but not used [-Wunused-function]
+ 1377 | bool round_decimal_text(const std::string& decimal_text,
+      |      ^~~~~~~~~~~~~~~~~~
+sequenza_core/src/core.cpp:1355:13: warning: ‘std::string sequenza_core::{anonymous}::format_scaled_fixed(long long int, int)’ defined but not used [-Wunused-function]
+ 1355 | std::string format_scaled_fixed(long long scaled_value, int digits) {
+      |             ^~~~~~~~~~~~~~~~~~~
+g++ -std=gnu++17 -I"/usr/include/R" -DNDEBUG -Isequenza_core/include -Isequenza_core/src  -I/usr/local/include    -fPIC  -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer    -c sequenza_core/src/parsers.cpp -o sequenza_core_parsers.o
+g++ -std=gnu++17 -shared -L/usr/lib64/R/lib -Wl,-z,relro -Wl,--as-needed -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1 -Wl,--build-id=sha1 -o sequenza.so core_bindings.o sequenza_core_core.o sequenza_core_parsers.o -lz -L/usr/lib64/R/lib -lR
+installing to /root/sequenza1/ephemeral_build_testdata/r_libs/redesign_sequenza_300/00LOCK-sequenza_redesign/00new/sequenza/libs
+** R
+** data
+** inst
+** byte-compile and prepare package for lazy loading
+** help
+*** installing help indices
+Warning in file.copy(file.path(R.home("doc"), "html", "R.css"), outman) :
+  problem copying /usr/share/doc/R/html/R.css to /root/sequenza1/ephemeral_build_testdata/r_libs/redesign_sequenza_300/00LOCK-sequenza_redesign/00new/sequenza/html/R.css: No such file or directory
+** building package indices
+** installing vignettes
+** testing if installed package can be loaded from temporary location
+** checking absolute paths in shared objects and dynamic libraries
+** testing if installed package can be loaded from final location
+** testing if installed package keeps a record of temporary installation path
+* DONE (sequenza)
+[INFO] sequenza version in redesign lib: 3.0.0 
+[INFO] R dependency fingerprint (old):
+  - sequenza: 3.0.0
+  - iotools: 0.3-2
+  - readr: 2.1.6
+  - seqminer: 8.0
+  - copynumber: 1.29.0.9000
+  - pbapply: 1.7-4
+  - squash: 1.0.9
+[INFO] R dependency fingerprint (redesign):
+  - sequenza: 3.0.0
+  - iotools: 0.4-0
+  - readr: 2.1.6
+  - seqminer: 9.7
+  - copynumber: 1.29.0.9000
+  - pbapply: 1.7-4
+  - squash: 1.0.9
+[INFO] Running baseline pipeline (old script)
+[WARN] local sequenza-utils: c_pileup is hard-disabled; using pure Python parser.
+[INFO] old-sequenza iotools pin already satisfied: 0.3.2 
+[INFO] Building GC wiggle: /root/sequenza1/ephemeral_build_testdata/out_wes_old300/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz
+[INFO] GC wiggle canonical chromosome count: 24 (chr1 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr2 chr20 chr21 chr22 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chrX chrY)
+[INFO] Running sequenza-utils bam2seqz in parallel (8 workers)
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[INFO] Merging chromosome-level seqz outputs -> /root/sequenza1/ephemeral_build_testdata/out_wes_old300/seqz/tumor_vs_normal.seqz.gz
+[INFO] Running sequenza-utils seqz_binning
+[INFO] Preparing plain-text binned seqz for R: /root/sequenza1/ephemeral_build_testdata/out_wes_old300/seqz/tumor_vs_normal.small.seqz
+[INFO] Running sequenza in R
+Collecting GC information ........ done
+
+Processing chr1:
+   123 variant calls.
+   18 copy-number segments.
+   7139 heterozygous positions.
+   458268 homozygous positions.
+Processing chr2:
+   77 variant calls.
+   19 copy-number segments.
+   5262 heterozygous positions.
+   321012 homozygous positions.
+Processing chr3:
+   47 variant calls.
+   30 copy-number segments.
+   4233 heterozygous positions.
+   276443 homozygous positions.
+Processing chr4:
+   44 variant calls.
+   13 copy-number segments.
+   2987 heterozygous positions.
+   171054 homozygous positions.
+Processing chr5:
+   43 variant calls.
+   18 copy-number segments.
+   3275 heterozygous positions.
+   212562 homozygous positions.
+Processing chr6:
+   2345 variant calls.
+   26 copy-number segments.
+   2342 heterozygous positions.
+   239721 homozygous positions.
+Processing chr7:
+   60 variant calls.
+   23 copy-number segments.
+   4521 heterozygous positions.
+   287494 homozygous positions.
+Processing chr8:
+   46 variant calls.
+   24 copy-number segments.
+   3138 heterozygous positions.
+   180710 homozygous positions.
+Processing chr9:
+   44 variant calls.
+   14 copy-number segments.
+   3320 heterozygous positions.
+   190599 homozygous positions.
+Processing chr10:
+   23 variant calls.
+   18 copy-number segments.
+   3187 heterozygous positions.
+   172365 homozygous positions.
+Processing chr11:
+   52 variant calls.
+   19 copy-number segments.
+   4146 heterozygous positions.
+   256139 homozygous positions.
+Processing chr12:
+   45 variant calls.
+   24 copy-number segments.
+   3702 heterozygous positions.
+   234599 homozygous positions.
+Processing chr13:
+   11 variant calls.
+   4 copy-number segments.
+   1320 heterozygous positions.
+   77136 homozygous positions.
+Processing chr14:
+   74 variant calls.
+   19 copy-number segments.
+   2437 heterozygous positions.
+   175177 homozygous positions.
+Processing chr15:
+   36 variant calls.
+   7 copy-number segments.
+   2555 heterozygous positions.
+   167345 homozygous positions.
+Processing chr16:
+   871 variant calls.
+   6 copy-number segments.
+   1567 heterozygous positions.
+   220121 homozygous positions.
+Processing chr17:
+   41 variant calls.
+   31 copy-number segments.
+   4338 heterozygous positions.
+   259234 homozygous positions.
+Processing chr18:
+   22 variant calls.
+   7 copy-number segments.
+   1336 heterozygous positions.
+   81816 homozygous positions.
+Processing chr19:
+   55 variant calls.
+   25 copy-number segments.
+   5344 heterozygous positions.
+   285943 homozygous positions.
+Processing chr20:
+   32 variant calls.
+   5 copy-number segments.
+   2126 heterozygous positions.
+   126706 homozygous positions.
+Processing chr21:
+   5 variant calls.
+   5 copy-number segments.
+   1162 heterozygous positions.
+   41222 homozygous positions.
+Processing chr22:
+   34 variant calls.
+   21 copy-number segments.
+   2415 heterozygous positions.
+   129134 homozygous positions.
+Processing chrX:
+   593 variant calls.
+   4 copy-number segments.
+   95 heterozygous positions.
+   130303 homozygous positions.
+Processing chrY:
+   1 variant calls.
+   1 copy-number segments.
+   39 heterozygous positions.
+   115 homozygous positions.
+There were 50 or more warnings (use warnings() to see the first 50)
+[OK] Pipeline complete.
+- Segments/CNV calls: /root/sequenza1/ephemeral_build_testdata/out_wes_old300/results/tumor_vs_normal_segments.txt
+- Mutation table:     /root/sequenza1/ephemeral_build_testdata/out_wes_old300/results/tumor_vs_normal_mutations.txt
+- Full result folder: /root/sequenza1/ephemeral_build_testdata/out_wes_old300/results
+[INFO] old GC wig canonical chromosome count: 24 (chr1 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr2 chr20 chr21 chr22 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chrX chrY)
+[INFO] Redesign pileup chromosome scope: 24 (chr1 chr2 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr20 chr21 chr22 chrX chrY)
+[INFO] Building pileups concurrently (parallel_jobs=2, threads_per_job=4, chromosomes=24)
+[INFO] Removing stale temporary pileup parts for: /root/sequenza1/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz
+[INFO] Removing stale temporary pileup parts for: /root/sequenza1/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.normal.pileup.gz
+[INFO] Building pileup by chromosome: /root/sequenza1/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz (chromosomes=24, threads=4)
+[INFO] Building pileup by chromosome: /root/sequenza1/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.normal.pileup.gz (chromosomes=24, threads=4)
+[INFO] Pileup chunk start: chr1
+[INFO] Pileup chunk start: chr1
+[INFO] Pileup chunk start: chr2
+[INFO] Pileup chunk start: chr2
+[INFO] Pileup chunk start: chr3
+[INFO] Pileup chunk start: chr3
+[INFO] Pileup chunk start: chr4
+[INFO] Pileup chunk start: chr4
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr4
+[INFO] Pileup chunk start: chr5
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr4
+[INFO] Pileup chunk start: chr5
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr3
+[INFO] Pileup chunk start: chr6
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr3
+[INFO] Pileup chunk start: chr6
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr2
+[INFO] Pileup chunk start: chr7
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr2
+[INFO] Pileup chunk start: chr7
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr5
+[INFO] Pileup chunk start: chr8
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr6
+[INFO] Pileup chunk start: chr9
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr1
+[INFO] Pileup chunk start: chr10
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr5
+[INFO] Pileup chunk start: chr8
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr1
+[INFO] Pileup chunk start: chr9
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr7
+[INFO] Pileup chunk start: chr11
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr8
+[INFO] Pileup chunk start: chr12
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr6
+[INFO] Pileup chunk start: chr10
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr9
+[INFO] Pileup chunk start: chr13
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr10
+[INFO] Pileup chunk start: chr14
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr8
+[INFO] Pileup chunk start: chr11
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr13
+[INFO] Pileup chunk start: chr15
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr9
+[INFO] Pileup chunk start: chr12
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr14
+[INFO] Pileup chunk start: chr16
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr7
+[INFO] Pileup chunk start: chr13
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr12
+[INFO] Pileup chunk start: chr17
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr10
+[INFO] Pileup chunk start: chr14
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr11
+[INFO] Pileup chunk start: chr18
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr13
+[INFO] Pileup chunk start: chr15
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr15
+[INFO] Pileup chunk start: chr19
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr18
+[INFO] Pileup chunk start: chr20
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr16
+[INFO] Pileup chunk start: chr21
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr11
+[INFO] Pileup chunk start: chr16
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr21
+[INFO] Pileup chunk start: chr22
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr20
+[INFO] Pileup chunk start: chrX
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr12
+[INFO] Pileup chunk start: chr17
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr14
+[INFO] Pileup chunk start: chr18
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr17
+[INFO] Pileup chunk start: chrY
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chrY
+[INFO] Pileup chunk complete: chr15
+[INFO] Pileup chunk start: chr19
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr22
+[INFO] Pileup chunk complete: chrX
+[INFO] Pileup chunk complete: chr18
+[INFO] Pileup chunk start: chr20
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr19
+[INFO] Merging chromosome pileups -> /root/sequenza1/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.normal.pileup.gz
+[INFO] Pileup chunk complete: chr16
+[INFO] Pileup chunk start: chr21
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr20
+[INFO] Pileup chunk start: chr22
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr17
+[INFO] Pileup chunk start: chrX
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr21
+[INFO] Pileup chunk start: chrY
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chrY
+[INFO] Pileup complete: /root/sequenza1/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.normal.pileup.gz
+[INFO] Pileup chunk complete: chr19
+[INFO] Pileup chunk complete: chrX
+[INFO] Pileup chunk complete: chr22
+[INFO] Merging chromosome pileups -> /root/sequenza1/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz
+[INFO] Pileup complete: /root/sequenza1/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz
+[INFO] Running redesign pipeline (pileup-first script)
+[INFO] Redesign R core has no extra CRAN runtime deps.
+[INFO] Reusing cached sequenza install from redesign source: /root/sequenza1/ephemeral_build_testdata/sequenza_redesign_cran_bundle_for_equal/sequenza_redesign
+[INFO] Running sequenza_core preprocessing
+[INFO] Start mpile2seqz_binning
+[INFO] Indexing prerequisite pileup inputs
+[INFO] Resolving chromosome regions
+[INFO] Building GC windows
+[INFO] Cleaning stale partition outputs
+[INFO] Preparing chromosome worker tasks
+[INFO] Running chromosome workers
+[INFO] Running sequenza in R
+Collecting GC information ........................ done
+
+Processing chr1:
+   123 variant calls.
+   18 copy-number segments.
+   7139 heterozygous positions.
+   458268 homozygous positions.
+Processing chr2:
+   77 variant calls.
+   19 copy-number segments.
+   5262 heterozygous positions.
+   321012 homozygous positions.
+Processing chr3:
+   47 variant calls.
+   30 copy-number segments.
+   4233 heterozygous positions.
+   276443 homozygous positions.
+Processing chr4:
+   44 variant calls.
+   13 copy-number segments.
+   2987 heterozygous positions.
+   171054 homozygous positions.
+Processing chr5:
+   43 variant calls.
+   18 copy-number segments.
+   3275 heterozygous positions.
+   212562 homozygous positions.
+Processing chr6:
+   2345 variant calls.
+   26 copy-number segments.
+   2342 heterozygous positions.
+   239721 homozygous positions.
+Processing chr7:
+   60 variant calls.
+   23 copy-number segments.
+   4521 heterozygous positions.
+   287494 homozygous positions.
+Processing chr8:
+   46 variant calls.
+   24 copy-number segments.
+   3138 heterozygous positions.
+   180710 homozygous positions.
+Processing chr9:
+   44 variant calls.
+   14 copy-number segments.
+   3320 heterozygous positions.
+   190599 homozygous positions.
+Processing chr10:
+   23 variant calls.
+   18 copy-number segments.
+   3187 heterozygous positions.
+   172365 homozygous positions.
+Processing chr11:
+   52 variant calls.
+   19 copy-number segments.
+   4146 heterozygous positions.
+   256139 homozygous positions.
+Processing chr12:
+   45 variant calls.
+   24 copy-number segments.
+   3702 heterozygous positions.
+   234599 homozygous positions.
+Processing chr13:
+   11 variant calls.
+   4 copy-number segments.
+   1320 heterozygous positions.
+   77136 homozygous positions.
+Processing chr14:
+   74 variant calls.
+   19 copy-number segments.
+   2437 heterozygous positions.
+   175177 homozygous positions.
+Processing chr15:
+   36 variant calls.
+   7 copy-number segments.
+   2555 heterozygous positions.
+   167345 homozygous positions.
+Processing chr16:
+   871 variant calls.
+   6 copy-number segments.
+   1567 heterozygous positions.
+   220121 homozygous positions.
+Processing chr17:
+   41 variant calls.
+   31 copy-number segments.
+   4338 heterozygous positions.
+   259234 homozygous positions.
+Processing chr18:
+   22 variant calls.
+   7 copy-number segments.
+   1336 heterozygous positions.
+   81816 homozygous positions.
+Processing chr19:
+   55 variant calls.
+   25 copy-number segments.
+   5344 heterozygous positions.
+   285943 homozygous positions.
+Processing chr20:
+   32 variant calls.
+   5 copy-number segments.
+   2126 heterozygous positions.
+   126706 homozygous positions.
+Processing chr21:
+   5 variant calls.
+   5 copy-number segments.
+   1162 heterozygous positions.
+   41222 homozygous positions.
+Processing chr22:
+   34 variant calls.
+   21 copy-number segments.
+   2415 heterozygous positions.
+   129134 homozygous positions.
+Processing chrX:
+   593 variant calls.
+   4 copy-number segments.
+   95 heterozygous positions.
+   130303 homozygous positions.
+Processing chrY:
+   1 variant calls.
+   1 copy-number segments.
+   39 heterozygous positions.
+   115 homozygous positions.
+There were 50 or more warnings (use warnings() to see the first 50)
+[OK] Redesign pipeline complete.
+- Segments/CNV calls: /root/sequenza1/ephemeral_build_testdata/out_wes_redesign300/results/tumor_vs_normal_segments.txt
+- Mutation table:     /root/sequenza1/ephemeral_build_testdata/out_wes_redesign300/results/tumor_vs_normal_mutations.txt
+- Full result folder: /root/sequenza1/ephemeral_build_testdata/out_wes_redesign300/results
+[INFO] old raw seqz canonical chromosome count: 24 (chr1 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr2 chr20 chr21 chr22 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chrX chrY)
+[INFO] old binned seqz canonical chromosome count: 24 (chr1 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr2 chr20 chr21 chr22 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chrX chrY)
+[INFO] Redesign raw seqz not present (merged preprocessing default); skipping raw seqz scope check
+[INFO] redesign binned seqz partitions partition chromosome count: 24 (chr1 chr2 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr20 chr21 chr22 chrX chrY)
+[OK] segments matches
+[OK] mutations matches
+[OK] alternative_solutions matches
+[OK] confints_CP matches
+[OK] Redesign equality test passed.
+- Baseline output: /root/sequenza1/ephemeral_build_testdata/out_wes_old300
+- Redesign output: /root/sequenza1/ephemeral_build_testdata/out_wes_redesign300
+- Compared files:
+  - tumor_vs_normal_segments.txt
+  - tumor_vs_normal_mutations.txt
+  - tumor_vs_normal_alternative_solutions.txt
+  - tumor_vs_normal_confints_CP.txt

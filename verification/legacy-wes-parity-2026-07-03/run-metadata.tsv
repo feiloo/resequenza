@@ -1,0 +1,27 @@
+field	value	evidence
+evidence_id	legacy-wes-parity-2026-07-03	curated evidence identifier
+run_completed_utc	2026-07-03T17:02:25.200596286Z	wes-equality.log mtime
+sample_id	tumor_vs_normal	result filenames and equality log
+assembly	hg38	test_redesign_equal.sh configuration
+reference_filename	Homo_sapiens_assembly38.fasta	input manifest
+tumor_filename	WES_EA_T_1.bwa.dedup.bam	input manifest
+normal_filename	WES_EA_N_1.bwa.dedup.bam	input manifest
+bin_width	50	test_redesign_equal.sh configuration
+threads	8	ci.sh configuration and equality log
+memory_max	64G	ci.sh configuration and equality log
+memory_limit_backend	ulimit -v 67108864 KB per process	wes-equality.log line 1
+chromosome_scope	chr1..chr22,chrX,chrY	equality log scope checks
+baseline_sequenza_version	3.0.0	wes-equality.log
+redesign_sequenza_version	3.0.0	wes-equality.log
+baseline_parser	pure Python c_pileup disabled	wes-equality.log
+baseline_cache	wiped before run	wes-equality.log
+redesign_cache	wiped before run	wes-equality.log
+normal_tumor_pileups	wiped and regenerated before run	wes-equality.log
+result_comparison	byte-identical for all four files	SHA-256 manifests and equality log
+alternative_slpp_tolerance_configured	0.01	ci.sh default
+alternative_solutions_actual_result	byte-identical	SHA-256 manifests and equality log
+exact_top_level_invocation_recorded	false	historical log omission
+source_commit_recorded_by_run	false	historical log omission
+best_reconstructed_source_commit	1ea494ba6368ebc175e93cfdffea826940d775f4	latest commit preceding run
+metadata_collection_head	72e1ae963a2dab7d14d676496344d38f0a784b76	git rev-parse HEAD at collection
+metadata_collected_utc	2026-07-15	collection date

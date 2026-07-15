@@ -1,0 +1,4 @@
+[INFO] Reusing existing file: /root/sequenza1/primary_testdata/reference/Homo_sapiens_assembly38.fasta
+[OK] sha256 93157a161863464c9435062fd67c173fdaf99cb8b32f1455018361387ffa5564  /root/sequenza1/primary_testdata/reference/Homo_sapiens_assembly38.fasta
+[INFO] Reusing existing file: /root/sequenza1/primary_testdata/reference/Homo_sapiens_assembly38.fasta.fai
+[OK] sha256 edefd93c489dc1baefad312f40388089f8db5cf6dcc3ba0955669ead274e8b6b  /root/sequenza1/primary_testdata/reference/Homo_sapiens_assembly38.fasta.fai

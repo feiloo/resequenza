@@ -1,0 +1,38 @@
+collection_head=72e1ae963a2dab7d14d676496344d38f0a784b76
+command=testthat::test_dir('sequenza_redesign/tests/testthat', reporter='summary', stop_on_failure=TRUE)
+
+test.cytobands: 
+Test packaged cytobands: ..........W1
+test.model: 
+Test sequenza models: ...........
+test.read: 
+Test read seqz data: .........................
+test.sequenza_core_bindings: 
+Test sequenza_core R wrapper: ..
+
+══ Warnings ════════════════════════════════════════════════════════════════════
+1. Minimized cytobands support p/q arm lookup ('test.cytobands.R:26:5') - NAs introduced by coercion
+
+══ Failed ══════════════════════════════════════════════════════════════════════
+── 1. Failure ('test.cytobands.R:32:5'): Minimized cytobands support p/q arm loo
+Expected `arms` to equal `c("p", "q", "p", "q")`.
+Differences:
+4/4 mismatches
+x[1]: NA
+y[1]: "p"
+
+x[2]: NA
+y[2]: "q"
+
+x[3]: NA
+y[3]: "p"
+
+x[4]: NA
+y[4]: "q"
+
+══ DONE ════════════════════════════════════════════════════════════════════════
+Error:
+! Test failures.
+Execution halted
+
+exit_status=1

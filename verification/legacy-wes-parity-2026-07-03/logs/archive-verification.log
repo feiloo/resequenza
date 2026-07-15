@@ -1,0 +1,8 @@
+collection_head=72e1ae963a2dab7d14d676496344d38f0a784b76
+verification_date=2026-07-15
+command=bash verification/legacy-wes-parity-2026-07-03/verify-external-archive.sh external_archive/legacy-wes-parity-2026-07-03
+payload_files=22
+logical_bytes=25774206957
+manifest_sha256=9a293610efb85cbe0c60047d022ee256724c61fb5c4e87d9f50b2c82d54d0ad4
+result=PASS
+note=Every manifest entry reported OK, including six primary inputs, eight result files, five historical evidence files, two R-library archives, and one complete-history Git bundle.

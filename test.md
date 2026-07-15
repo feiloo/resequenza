@@ -123,3 +123,25 @@ Use this workflow when validating that:
 - redesign and baseline still agree end-to-end
 - the redesign package builds from a clean source state
 - the test does not depend on host build artifacts or writable host caches
+
+## Preserved Legacy Evidence
+
+The completed 2026-07-03 GRCh38 WES equality run is preserved under
+`verification/legacy-wes-parity-2026-07-03/`. That directory contains the
+Git-committable provenance, dependency inventories, checksums, result schemas,
+and logs. Its large inputs, exact installed R libraries, source bundle, and
+comparison outputs are staged separately under the Git-ignored
+`external_archive/legacy-wes-parity-2026-07-03/` for transfer to durable
+external storage.
+
+Verify either the local staging copy or an externally archived copy with:
+
+```bash
+bash verification/legacy-wes-parity-2026-07-03/verify-external-archive.sh \
+  /path/to/legacy-wes-parity-2026-07-03
+```
+
+This is historical compatibility evidence for the inferred July 3 source
+revision. It is not evidence that the later July 15 fixes passed full WES
+equality; `verification/legacy-wes-parity-2026-07-03/current-head-status.md`
+records the remaining current-head gate.

@@ -1,0 +1,3 @@
+collection_head=72e1ae963a2dab7d14d676496344d38f0a784b76
+command=syntax checks plus native region_selection_test
+[OK] Current-head syntax and native region-selection checks passed.

@@ -10,6 +10,8 @@ build/test/data/
 
 sequenza-utils_redesign/test/data/
 primary_testdata/*
+/external_archive/*
+!/external_archive/README.md
 .Rlib
 sequenza-utils/sequenza/.c_pileup_disabled
 sequenza-utils/sequenza/c_pileup.*.so.disabled
@@ -17,4 +19,3 @@ sequenza-utils_redesign/build-cmake/
 
 .codex
 sequenza.Rcheck/
-
