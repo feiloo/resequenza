@@ -32,6 +32,8 @@ Options:
 
 Behavior:
   - Copies sequenza_redesign into the workdir
+  - Verifies the committed UCSC cytoband source checksum and deterministically
+    regenerates the minimized package artifact
   - Removes external-link configure/Makevars from the staged copy
   - Vendors sequenza_core source only into the staged copy under src/
   - Writes src/Makevars and src/Makevars.win for in-package compilation
@@ -150,8 +152,11 @@ EOF
 }
 
 check_cmd R
+check_cmd Rscript
 check_cmd sed
 check_cmd cp
+check_cmd sha256sum
+check_file "${script_dir}/scripts/prepare_packaged_cytobands.sh"
 
 if [[ "$enable_memory_limit" -eq 1 && "${SEQUENZA_MEMORY_LIMITED:-0}" != "1" ]]; then
   check_file "${script_dir}/scripts/run_with_memory_limit.sh"
@@ -188,6 +193,21 @@ workdir="$(cd "$workdir" && pwd -P)"
 distdir="${workdir}/dist"
 mkdir -p "$distdir"
 
+raw_cytobands="${package_src}/cytobands/source/hg38/cytoBand.txt.gz"
+raw_cytobands_checksum="${raw_cytobands}.sha256"
+prepare_cytobands_script="${package_src}/data-raw/prepare-cytobands.R"
+committed_cytobands="${package_src}/R/hg38-cytobands-minimal.R"
+prepared_dir="${workdir}/prepared-cytobands"
+prepared_cytobands="${prepared_dir}/hg38-cytobands-minimal.R"
+
+check_file "$raw_cytobands"
+check_file "$raw_cytobands_checksum"
+check_file "$prepare_cytobands_script"
+check_file "$committed_cytobands"
+mkdir -p "$prepared_dir"
+"${script_dir}/scripts/prepare_packaged_cytobands.sh" \
+  "$package_src" "$prepared_cytobands"
+
 stage_pkg_dir="${workdir}/$(basename "$package_src")"
 if [[ -e "$stage_pkg_dir" ]]; then
   if [[ "$force" -ne 1 ]]; then
@@ -200,6 +220,12 @@ fi
 
 echo "[INFO] Staging package copy: $stage_pkg_dir"
 cp -a "$package_src" "$stage_pkg_dir"
+cp "$prepared_cytobands" "${stage_pkg_dir}/R/hg38-cytobands-minimal.R"
+mkdir -p "${stage_pkg_dir}/inst/cytobands/metadata"
+cp "${package_src}/cytobands/README.md" \
+  "${stage_pkg_dir}/inst/cytobands/metadata/README.md"
+cp "$raw_cytobands_checksum" \
+  "${stage_pkg_dir}/inst/cytobands/metadata/cytoBand.txt.gz.sha256"
 
 # Source package stage must be rebuilt from source in every environment.
 # Strip any accidentally present local build artefacts from the copied tree.
@@ -251,10 +277,36 @@ if [[ "$run_check" -eq 1 ]]; then
   echo "[INFO] Running strict R CMD check --as-cran"
   echo "[INFO] R CMD check library: $check_lib"
   mkdir -p "$check_lib"
+  echo "[INFO] Ensuring build/test-only dependency: testthat"
+  R_LIBS_USER="$check_lib" R_LIBS="$check_lib" R_LIBS_SITE="" \
+    Rscript --vanilla - "$check_lib" <<'RS'
+args <- commandArgs(trailingOnly = TRUE)
+lib_dir <- args[[1]]
+if (!requireNamespace("testthat", quietly = TRUE, lib.loc = lib_dir)) {
+    repos <- getOption("repos")
+    cran_repo <- if (!is.null(repos) && "CRAN" %in% names(repos)) {
+        unname(repos[["CRAN"]])
+    } else {
+        ""
+    }
+    if (!nzchar(cran_repo) || identical(cran_repo, "@CRAN@")) {
+        repos <- c(CRAN = "https://cloud.r-project.org")
+    }
+    install.packages(
+        "testthat",
+        lib = lib_dir,
+        repos = repos,
+        dependencies = c("Depends", "Imports", "LinkingTo")
+    )
+}
+if (!requireNamespace("testthat", quietly = TRUE, lib.loc = lib_dir)) {
+    stop("testthat is required for strict package checking")
+}
+RS
   (
     cd "$checkdir"
     R_LIBS_USER="$check_lib" R_LIBS="$check_lib" R_LIBS_SITE="" \
-      _R_CHECK_FORCE_SUGGESTS_=false R CMD check --as-cran "$tarball"
+      _R_CHECK_FORCE_SUGGESTS_=true R CMD check --as-cran "$tarball"
   )
   echo "[OK] R CMD check --as-cran completed"
 fi

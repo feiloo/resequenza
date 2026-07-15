@@ -11,6 +11,7 @@ from contextlib import redirect_stderr
 import sequenza.main
 import sequenza.misc
 import sequenza.mpile2seqz_binning
+from sequenza import c_seqz
 from test import ensure_test_data_cache, file_required_for_tests
 
 
@@ -177,29 +178,6 @@ class TestCommands(unittest.TestCase):
         header = self._wait_for_part_file(part_file)
         self.assertTrue(header.startswith('chromosome\tposition'))
 
-    def test_cleanup_partition_outputs(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            prefix = os.path.join(tmpdir, 'sample.small.seqz')
-            matching = [
-                prefix + '_chr1',
-                prefix + '_chr2',
-            ]
-            nonmatching = [
-                prefix,
-                prefix + '.log',
-                os.path.join(tmpdir, 'other.small.seqz_chr1'),
-            ]
-            for path in matching + nonmatching:
-                with open(path, 'wt') as fh:
-                    fh.write('x\n')
-
-            sequenza.mpile2seqz_binning.cleanup_partition_outputs(prefix)
-
-            for path in matching:
-                self.assertFalse(os.path.exists(path))
-            for path in nonmatching:
-                self.assertTrue(os.path.exists(path))
-
     def test_mpile2seqz_binning_parallel(self):
         # Serial and parallel merged-mode outputs must be identical.
         regions = ['7', '12', '17']
@@ -234,6 +212,61 @@ class TestCommands(unittest.TestCase):
 
     def tearDown(self):
         sys.argv = self.argv
+
+
+class TestPartitionCleanup(unittest.TestCase):
+
+    def test_cleanup_partition_outputs_matches_only_owned_files(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            prefix = os.path.join(tmpdir, 'sample.small.seqz')
+            matching = [
+                prefix + '_chr1',
+                prefix + '_chr2',
+                prefix + '_chr1.tmp.123.1',
+            ]
+            nonmatching = [
+                prefix,
+                prefix + '.log',
+                prefix + '_chr_notes',
+                prefix + '_chr1.notes',
+                prefix + '_chr1.tmp.notes',
+                os.path.join(tmpdir, 'other.small.seqz_chr1'),
+            ]
+            for path in matching + nonmatching:
+                with open(path, 'wt') as fh:
+                    fh.write('x\n')
+
+            sequenza.mpile2seqz_binning.cleanup_partition_outputs(prefix)
+
+            for path in matching:
+                self.assertFalse(os.path.exists(path))
+            for path in nonmatching:
+                self.assertTrue(os.path.exists(path))
+
+    def test_failed_partition_write_does_not_commit_partial_output(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            prefix = os.path.join(tmpdir, 'sample.small.seqz')
+            region = SimpleNamespace(query='chr1', chromosome='chr1')
+            with self.assertRaises(Exception):
+                c_seqz.write_binned_seqz(
+                    normal=os.path.join(tmpdir, 'normal.pileup.gz'),
+                    tumor=os.path.join(tmpdir, 'tumor.pileup.gz'),
+                    tabix=os.path.join(tmpdir, 'missing-tabix'),
+                    out_prefix=prefix,
+                    regions=[region],
+                    gc_windows={'chr1': ([1], [50])},
+                    nproc=1,
+                    depth_sum=20,
+                    qlimit=53,
+                    hom_t=0.9,
+                    het_t=0.25,
+                    het_f=-0.2,
+                    window=50,
+                    gc_window=50,
+                )
+
+            self.assertFalse(os.path.exists(prefix + '_chr1'))
+            self.assertEqual(glob.glob(prefix + '_chr1.tmp.*'), [])
 
 
 if __name__ == '__main__':

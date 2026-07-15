@@ -138,6 +138,18 @@ overlay_files=(
     "run_sequenza_redesign.sh"
     "run_sequenza_cnv.sh"
     "compose_sequenza_redesign_cran_bundle.sh"
+    "scripts/hash_source_tree.sh"
+    "scripts/sequenza_core_build_hash.sh"
+    "scripts/build_sequenza_core.sh"
+    "scripts/prepare_packaged_cytobands.sh"
+    "scripts/verify_sha256_manifest.sh"
+    "sequenza-utils_redesign/sequenza_core/src/core.cpp"
+    "sequenza-utils_redesign/sequenza_core/src/parsers.cpp"
+    "sequenza-utils_redesign/test/test_commands.py"
+    "sequenza-utils_redesign/test/test_pileup.py"
+    "sequenza_redesign/src/core_bindings.cpp"
+    "sequenza_redesign/tests/testthat.R"
+    "sequenza_redesign/tests/testthat/test.sequenza_core_bindings.R"
 )
 
 if git -C "${repo_root}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then

@@ -39,10 +39,17 @@ in this document.
 
 1. Packaging is improved, but not fully hardened.
 - The package now builds in a CRAN-style way, but that alone is not enough.
-- It should not be considered production-grade until a fresh strict `R CMD check --as-cran` passes again after the recent structural changes.
+- Native build/install caches are now keyed by complete source content, seqz
+  partitions and equality results have completion/hash manifests, and all
+  package build paths use the same reproducible cytoband preparation helper.
+- A fresh strict `R CMD check --as-cran` now executes `testthat` instead of
+  skipping it. The latest focused run exposed four assertion failures and one
+  error (30 passes, one warning), so the strict gate is correctly red rather
+  than falsely green.
 - The Fedora 42 clean-container equality rerun now passes, which is strong evidence that the main workflow is reproducible from a fresh environment.
 - Remaining work includes primary CNV correctness fixes, reference/sex contract
-  enforcement, transactional output handling, and a trustworthy test gate.
+  enforcement, fixing the exposed package tests, and adding a manifest to the
+  pileup cache.
 
 2. Fresh-environment reproducibility is improved, but not complete.
 - The local equality test now works.
@@ -51,7 +58,9 @@ in this document.
 
 3. The test strategy is still too integration-heavy.
 - The equality/parity test is valuable and gives strong evidence.
-- But there is still too little focused unit coverage, especially around:
+- Focused regression tests now cover mpileup reference skips, exact native
+  cleanup, failed partition commits, and the R/C++ error boundary.
+- There is still too little focused unit coverage, especially around:
   - `sequenza_core`
   - the R/C++ boundary
   - package-level edge cases
@@ -86,7 +95,7 @@ tests and direct CNV mathematics.
 
 3. Re-run and clean up strict `R CMD check --as-cran`.
 - That is the strongest remaining packaging-quality gate, but it should happen
-  only after the smaller build/unit-test gates pass.
+  only after the five currently exposed package-test failures are corrected.
 
 4. Add focused unit tests.
 - Add/keep unit coverage for:

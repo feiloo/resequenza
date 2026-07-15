@@ -135,6 +135,13 @@ What matters at this stage is that the data artifact is:
 - derived from a pinned upstream file
 - checksum-verified
 - minimized deterministically
+- byte-identical to the committed generated R source
+
+Both `build_sequenza_redesign.sh` and
+`compose_sequenza_redesign_cran_bundle.sh` enforce this through the shared
+`scripts/prepare_packaged_cytobands.sh` helper. The helper writes through a
+temporary file and commits the generated artifact only after the source
+checksum and generated SHA-256 checks pass.
 
 ## Reference FASTA
 

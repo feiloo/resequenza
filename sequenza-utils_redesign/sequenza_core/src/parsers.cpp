@@ -119,6 +119,15 @@ void pileup_parse(int nucleot_list[4], int strand_list[4],
         } else if( base == ',') {
             base = rev_reference;
         }
+        if (base == '<' || base == '>') {
+            // Reference skips carry a quality value but are not nucleotide calls.
+            last_base = -1;
+            n += 1;
+            if (q < quality_len) {
+                q += 1;
+            }
+            continue;
+        }
         int index = get_index(base);
         int qual = -1;
         if (q < quality_len) {

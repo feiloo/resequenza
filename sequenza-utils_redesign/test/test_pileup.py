@@ -41,5 +41,23 @@ class TestPileup(unittest.TestCase):
         self.assertEqual(test['T'], 13)
 
 
+class TestPileupGrammar(unittest.TestCase):
+
+    def test_reference_skips_consume_quality_without_counting(self):
+        for skip in ('<', '>'):
+            with self.subTest(skip=skip):
+                result = c_pileup.acgt(
+                    pileup=skip + 'A',
+                    quality='I!',
+                    depth=2,
+                    reference='C',
+                    qlimit=53,
+                )
+                self.assertEqual(result['A'], 0)
+                self.assertEqual(result['C'], 0)
+                self.assertEqual(result['G'], 0)
+                self.assertEqual(result['T'], 0)
+
+
 if __name__ == '__main__':
     unittest.main()

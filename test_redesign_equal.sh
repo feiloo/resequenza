@@ -291,6 +291,7 @@ wipe_run_cache() {
   local outdir="$1"
   local sid="$2"
   local gc_file="${outdir}/seqz/$(basename "$reference").gc${bin_width}.wig.gz"
+  local chr
 
   echo "[INFO] Wiping cached run artifacts in: $outdir"
   rm -f "$gc_file"
@@ -302,7 +303,12 @@ wipe_run_cache() {
   rm -f "${outdir}/seqz/${sid}.small.seqz.tmp" "${outdir}/seqz/${sid}.small.seqz.tmp.tbi" "${outdir}/seqz/${sid}.small.seqz.tmp.csi"
   rm -f "${outdir}/seqz/${sid}.small.seqz.gz" "${outdir}/seqz/${sid}.small.seqz.gz.tbi" "${outdir}/seqz/${sid}.small.seqz.gz.csi"
   rm -f "${outdir}/seqz/${sid}.small.seqz.gz.tmp" "${outdir}/seqz/${sid}.small.seqz.gz.tmp.tbi" "${outdir}/seqz/${sid}.small.seqz.gz.tmp.csi"
-  rm -f "${outdir}/seqz/${sid}.small.seqz"_chr*
+  for chr in {1..22} X Y; do
+    rm -f "${outdir}/seqz/${sid}.small.seqz_chr${chr}"
+  done
+  rm -f \
+    "${outdir}/seqz/${sid}.small.seqz.cache-key" \
+    "${outdir}/seqz/${sid}.small.seqz.partitions.sha256"
   rm -f "${outdir}/seqz/${sid}.parallel"*.seqz.gz "${outdir}/seqz/${sid}.parallel"*.seqz.gz.tbi "${outdir}/seqz/${sid}.parallel"*.seqz.gz.csi
   rm -f "${outdir}/results/${sid}_"*
 }
@@ -348,6 +354,13 @@ check_cmd Rscript
 check_cmd diff
 check_cmd curl
 check_cmd cmake
+check_cmd sha256sum
+check_cmd stat
+check_file "${script_dir}/scripts/hash_source_tree.sh"
+check_file "${script_dir}/scripts/sequenza_core_build_hash.sh"
+check_file "${script_dir}/scripts/build_sequenza_core.sh"
+check_file "${script_dir}/scripts/prepare_packaged_cytobands.sh"
+check_file "${script_dir}/scripts/verify_sha256_manifest.sh"
 
 old_script="${script_dir}/run_sequenza_cnv.sh"
 new_script="${script_dir}/run_sequenza_redesign.sh"
@@ -398,14 +411,20 @@ old_seq_version="$(grep -E '^Version:' "${old_sequenza_src}/DESCRIPTION" | awk '
 
 compose_redesign_test_source_if_needed() {
   local need_compose=0
+  local package_hash core_hash script_hash cytoband_helper_hash expected_compose_hash
+
+  package_hash="$("${script_dir}/scripts/hash_source_tree.sh" "$new_sequenza_src")"
+  core_hash="$("${script_dir}/scripts/hash_source_tree.sh" "$new_sequenza_core_src")"
+  script_hash="$(sha256sum "$compose_redesign_script" | awk '{print $1}')"
+  cytoband_helper_hash="$(sha256sum "${script_dir}/scripts/prepare_packaged_cytobands.sh" | awk '{print $1}')"
+  expected_compose_hash="$(printf 'package=%s\ncore=%s\ncompose=%s\ncytoband_helper=%s\n' \
+    "$package_hash" "$core_hash" "$script_hash" "$cytoband_helper_hash" | sha256sum | awk '{print $1}')"
 
   if [[ "$force" -eq 1 ]]; then
     need_compose=1
   elif [[ ! -d "$new_sequenza_bundle_src" || ! -f "$new_sequenza_bundle_marker" ]]; then
     need_compose=1
-  elif [[ "$compose_redesign_script" -nt "$new_sequenza_bundle_marker" ]]; then
-    need_compose=1
-  elif find "$new_sequenza_src" "$new_sequenza_core_src" -type f -newer "$new_sequenza_bundle_marker" | grep -q .; then
+  elif [[ "$(cat "$new_sequenza_bundle_marker")" != "$expected_compose_hash" ]]; then
     need_compose=1
   fi
 
@@ -419,7 +438,8 @@ compose_redesign_test_source_if_needed() {
       --memory-swap-max "$memory_swap_max" \
       --no-check \
       --force
-    touch "$new_sequenza_bundle_marker"
+    printf '%s\n' "$expected_compose_hash" > "${new_sequenza_bundle_marker}.tmp"
+    mv -f "${new_sequenza_bundle_marker}.tmp" "$new_sequenza_bundle_marker"
   else
     echo "[INFO] Reusing staged redesign package: $new_sequenza_bundle_src"
   fi
@@ -957,12 +977,17 @@ ensure_sequenza_in_lib() {
   local local_copynumber_src="$5"
   local src_abs
   local marker
+  local hash_marker
   local core_marker
+  local source_hash
+  local install_hash
+  local core_source_hash
   local need_install=0
   local uses_bundled_core=0
 
   src_abs="$(cd "$src_dir" && pwd)"
   marker="${lib_dir}/.sequenza_source_path"
+  hash_marker="${lib_dir}/.sequenza_source_hash"
   core_marker="${lib_dir}/.sequenza_core_static_lib"
 
   if [[ "$lib_label" == "redesign" ]] && is_bundled_sequenza_source "$src_dir"; then
@@ -973,12 +998,15 @@ ensure_sequenza_in_lib() {
 
   if [[ "$lib_label" == "redesign" && "$uses_bundled_core" -eq 0 ]]; then
     echo "[INFO] Building redesign sequenza_core static library"
-    (
-      cd "$new_sequenza_utils_src"
-      cmake --preset sequenza-core
-      cmake --build --preset sequenza-core
-    )
+    "${script_dir}/scripts/build_sequenza_core.sh" "$new_sequenza_utils_src"
     check_file "$new_sequenza_core_static_lib"
+  fi
+
+  source_hash="$("${script_dir}/scripts/hash_source_tree.sh" "$src_abs")"
+  install_hash="$source_hash"
+  if [[ "$lib_label" == "redesign" && "$uses_bundled_core" -eq 0 ]]; then
+    core_source_hash="$("${script_dir}/scripts/sequenza_core_build_hash.sh" "$new_sequenza_utils_src_abs")"
+    install_hash="$(printf 'package=%s\ncore=%s\n' "$source_hash" "$core_source_hash" | sha256sum | awk '{print $1}')"
   fi
 
   if ! R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
@@ -986,7 +1014,7 @@ ensure_sequenza_in_lib() {
     need_install=1
   elif [[ ! -f "$marker" ]] || [[ "$(cat "$marker")" != "$src_abs" ]]; then
     need_install=1
-  elif find "$src_dir" -type f \( -name '*.R' -o -name 'DESCRIPTION' -o -name 'NAMESPACE' \) -newer "$marker" | grep -q .; then
+  elif [[ ! -f "$hash_marker" ]] || [[ "$(cat "$hash_marker")" != "$install_hash" ]]; then
     need_install=1
   elif [[ "$lib_label" == "redesign" && "$uses_bundled_core" -eq 0 ]] && {
     [[ ! -f "$core_marker" ]] ||
@@ -1009,7 +1037,10 @@ ensure_sequenza_in_lib() {
         rm -f "$core_marker"
       fi
     fi
-    printf '%s\n' "$src_abs" > "$marker"
+    printf '%s\n' "$src_abs" > "${marker}.tmp"
+    mv -f "${marker}.tmp" "$marker"
+    printf '%s\n' "$install_hash" > "${hash_marker}.tmp"
+    mv -f "${hash_marker}.tmp" "$hash_marker"
   fi
 
   R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
@@ -1279,11 +1310,180 @@ list_equality_pileup_chromosomes() {
   done
 }
 
+equality_result_names() {
+  printf '%s\n' \
+    "${sample_id}_segments.txt" \
+    "${sample_id}_mutations.txt" \
+    "${sample_id}_alternative_solutions.txt" \
+    "${sample_id}_confints_CP.txt"
+}
+
+equality_cache_key_file() {
+  printf '%s/results/%s_equality-cache-key\n' "$1" "$sample_id"
+}
+
+equality_cache_hash_file() {
+  printf '%s/results/%s_equality-results.sha256\n' "$1" "$sample_id"
+}
+
+equality_file_identity() {
+  local file="$1"
+  local absolute
+  absolute="$(cd "$(dirname "$file")" && pwd -P)/$(basename "$file")"
+  printf '%s|%s\n' "$absolute" "$(stat -Lc '%s|%y|%d|%i' "$file")"
+}
+
+equality_index_path() {
+  local file="$1"
+  if [[ -f "${file}.bai" ]]; then
+    printf '%s.bai\n' "$file"
+  elif [[ -f "${file}.tbi" ]]; then
+    printf '%s.tbi\n' "$file"
+  else
+    printf '%s.csi\n' "$file"
+  fi
+}
+
+r_library_cache_hash() {
+  local lib_dir="$1"
+  R_LIBS_USER="$lib_dir" R_LIBS="$lib_dir" R_LIBS_SITE="" \
+    Rscript --vanilla -e '
+      ip <- installed.packages(lib.loc = .libPaths(), noCache = TRUE)
+      rows <- sort(paste(ip[, "Package"], ip[, "Version"], sep = "="))
+      cat(R.version.string, rows, sep = "\n")
+    ' | sha256sum | awk '{print $1}'
+}
+
+write_expected_equality_cache_key() {
+  local destination="$1"
+  local label="$2"
+  local normal_pileup="${3:-}"
+  local tumor_pileup="${4:-}"
+  local source_hash runner_hash lib_hash
+
+  if [[ "$label" == "baseline" ]]; then
+    source_hash="$("${script_dir}/scripts/hash_source_tree.sh" "$old_sequenza_src")"
+    runner_hash="$(sha256sum "$old_script" | awk '{print $1}')"
+    lib_hash="$(r_library_cache_hash "$old_r_lib")"
+  else
+    source_hash="$("${script_dir}/scripts/hash_source_tree.sh" "$new_sequenza_test_src")"
+    runner_hash="$(sha256sum "$new_script" | awk '{print $1}')"
+    lib_hash="$(r_library_cache_hash "$new_r_lib")"
+  fi
+
+  {
+    printf 'format=sequenza-equality-result-cache-v1\n'
+    printf 'label=%s\n' "$label"
+    printf 'sample_id=%s\nassembly=%s\nbin_width=%s\n' "$sample_id" "$assembly" "$bin_width"
+    printf 'tumor_bam=%s\n' "$(equality_file_identity "$tumor_bam")"
+    printf 'tumor_bai=%s\n' "$(equality_file_identity "$(equality_index_path "$tumor_bam")")"
+    printf 'normal_bam=%s\n' "$(equality_file_identity "$normal_bam")"
+    printf 'normal_bai=%s\n' "$(equality_file_identity "$(equality_index_path "$normal_bam")")"
+    printf 'reference=%s\n' "$(equality_file_identity "$reference")"
+    printf 'reference_fai=%s\n' "$(equality_file_identity "${reference}.fai")"
+    printf 'source_hash=%s\nrunner_hash=%s\nr_library_hash=%s\n' "$source_hash" "$runner_hash" "$lib_hash"
+    if [[ "$label" == "baseline" ]]; then
+      printf 'copynumber_source_hash=%s\n' "$("${script_dir}/scripts/hash_source_tree.sh" "$old_copynumber_src")"
+    else
+      printf 'normal_pileup=%s\n' "$(equality_file_identity "$normal_pileup")"
+      printf 'normal_pileup_index=%s\n' "$(equality_file_identity "$(equality_index_path "$normal_pileup")")"
+      printf 'tumor_pileup=%s\n' "$(equality_file_identity "$tumor_pileup")"
+      printf 'tumor_pileup_index=%s\n' "$(equality_file_identity "$(equality_index_path "$tumor_pileup")")"
+    fi
+  } > "$destination"
+}
+
+have_any_equality_cache_artifact() {
+  local outdir="$1"
+  local name
+  [[ -e "$(equality_cache_key_file "$outdir")" || -e "$(equality_cache_hash_file "$outdir")" ]] && return 0
+  for name in $(equality_result_names); do
+    [[ -e "${outdir}/results/${name}" ]] && return 0
+  done
+  return 1
+}
+
+equality_cache_is_reusable() {
+  local outdir="$1"
+  local label="$2"
+  local normal_pileup="${3:-}"
+  local tumor_pileup="${4:-}"
+  local key_file hash_file expected_key hash_dir name
+  local expected_key_hash actual_key_hash
+  local -a expected_result_names=()
+  key_file="$(equality_cache_key_file "$outdir")"
+  hash_file="$(equality_cache_hash_file "$outdir")"
+  [[ -f "$key_file" && -f "$hash_file" ]] || return 1
+  for name in $(equality_result_names); do
+    [[ -s "${outdir}/results/${name}" ]] || return 1
+  done
+
+  expected_key="$(mktemp "${key_file}.expected.XXXXXX")"
+  write_expected_equality_cache_key "$expected_key" "$label" "$normal_pileup" "$tumor_pileup"
+  expected_key_hash="$(sha256sum "$expected_key" | awk '{print $1}')"
+  actual_key_hash="$(sha256sum "$key_file" | awk '{print $1}')"
+  if [[ "$expected_key_hash" != "$actual_key_hash" ]]; then
+    rm -f "$expected_key"
+    echo "[ERROR] ${label} equality cache key does not match current inputs, code, or R environment." >&2
+    echo "[ERROR]   path:            $key_file" >&2
+    echo "[ERROR]   expected sha256: $expected_key_hash" >&2
+    echo "[ERROR]   actual sha256:   $actual_key_hash" >&2
+    return 1
+  fi
+  rm -f "$expected_key"
+
+  [[ "$(wc -l < "$hash_file")" -eq 4 ]] || return 1
+  hash_dir="$(dirname "$hash_file")"
+  while IFS= read -r name; do
+    expected_result_names+=("$name")
+  done < <(equality_result_names)
+  "${script_dir}/scripts/verify_sha256_manifest.sh" \
+    "$hash_file" "$hash_dir" "${expected_result_names[@]}"
+}
+
+commit_equality_cache() {
+  local outdir="$1"
+  local label="$2"
+  local normal_pileup="${3:-}"
+  local tumor_pileup="${4:-}"
+  local key_file hash_file key_tmp hash_tmp results_dir name
+  key_file="$(equality_cache_key_file "$outdir")"
+  hash_file="$(equality_cache_hash_file "$outdir")"
+  results_dir="${outdir}/results"
+  key_tmp="$(mktemp "${key_file}.tmp.XXXXXX")"
+  hash_tmp="$(mktemp "${hash_file}.tmp.XXXXXX")"
+
+  write_expected_equality_cache_key "$key_tmp" "$label" "$normal_pileup" "$tumor_pileup"
+  (
+    cd "$results_dir"
+    for name in $(equality_result_names); do
+      [[ -s "$name" ]] || {
+        echo "Error: equality output missing or empty: ${results_dir}/${name}" >&2
+        exit 1
+      }
+      sha256sum -- "$name"
+    done
+  ) > "$hash_tmp"
+  mv -f "$hash_tmp" "$hash_file"
+  # The key is the completion marker and is committed only after all hashes.
+  mv -f "$key_tmp" "$key_file"
+}
+
+fail_invalid_equality_cache() {
+  local label="$1"
+  echo "[ERROR] Refusing to reuse or overwrite an incomplete, stale, or corrupted ${label} equality cache." >&2
+  echo "[ERROR] Remove cached run outputs explicitly with:" >&2
+  echo "  bash test_redesign_equal.sh --wipe-cache" >&2
+  exit 1
+}
+
 run_baseline_if_needed() {
-  local old_segments="${old_outdir}/results/${sample_id}_segments.txt"
-  if [[ "$force" -eq 0 && -s "$old_segments" ]]; then
-    echo "[INFO] Reusing cached baseline output: $old_outdir"
+  if [[ "$force" -eq 0 ]] && equality_cache_is_reusable "$old_outdir" "baseline"; then
+    echo "[INFO] Reusing validated cached baseline output: $old_outdir"
     return
+  fi
+  if [[ "$force" -eq 0 ]] && have_any_equality_cache_artifact "$old_outdir"; then
+    fail_invalid_equality_cache "baseline"
   fi
 
   echo "[INFO] Running baseline pipeline (old script)"
@@ -1299,17 +1499,20 @@ run_baseline_if_needed() {
       --r-lib "$old_r_lib" \
       --outdir "$old_outdir" \
       "${memory_limit_child_args[@]}"
+  commit_equality_cache "$old_outdir" "baseline"
 }
 
 run_redesign_if_needed() {
   local normal_pileup="$1"
   local tumor_pileup="$2"
   local reference_fasta="$3"
-  local new_segments="${new_outdir}/results/${sample_id}_segments.txt"
-
-  if [[ "$force" -eq 0 && -s "$new_segments" ]]; then
-    echo "[INFO] Reusing cached redesign output: $new_outdir"
+  if [[ "$force" -eq 0 ]] && equality_cache_is_reusable \
+      "$new_outdir" "redesign" "$normal_pileup" "$tumor_pileup"; then
+    echo "[INFO] Reusing validated cached redesign output: $new_outdir"
     return
+  fi
+  if [[ "$force" -eq 0 ]] && have_any_equality_cache_artifact "$new_outdir"; then
+    fail_invalid_equality_cache "redesign"
   fi
 
   echo "[INFO] Running redesign pipeline (pileup-first script)"
@@ -1328,6 +1531,7 @@ run_redesign_if_needed() {
       --r-lib "$new_r_lib" \
       --outdir "$new_outdir" \
       "${memory_limit_child_args[@]}"
+  commit_equality_cache "$new_outdir" "redesign" "$normal_pileup" "$tumor_pileup"
 }
 
 compare_file() {

@@ -168,12 +168,7 @@ check_nonempty_value() {
 
 ensure_sequenza_core_static_lib() {
   local sequtils_root="$1"
-  echo "[INFO] Building redesign sequenza_core static library"
-  (
-    cd "$sequtils_root"
-    cmake --preset sequenza-core
-    cmake --build --preset sequenza-core
-  )
+  "${script_dir}/scripts/build_sequenza_core.sh" "$sequtils_root"
 }
 
 is_bundled_sequenza_source() {
@@ -204,10 +199,18 @@ list_missing_seqz_partitions() {
   local part
   for chr in $(canonical_seqz_partition_chromosomes); do
     part="$(seqz_partition_file "$prefix" "$chr")"
-    if [[ ! -s "$part" ]]; then
+    if ! seqz_partition_has_valid_header "$part"; then
       printf '%s\n' "$chr"
     fi
   done
+}
+
+seqz_partition_has_valid_header() {
+  local part="$1"
+  local header=""
+  [[ -s "$part" ]] || return 1
+  IFS= read -r header < "$part" || return 1
+  [[ "$header" == $'chromosome\tposition\tbase.ref\tdepth.normal\tdepth.tumor\tdepth.ratio\tAf\tBf\tzygosity.normal\tGC.percent\tgood.reads\tAB.normal\tAB.tumor\ttumor.strand' ]]
 }
 
 have_all_seqz_partitions() {
@@ -215,6 +218,140 @@ have_all_seqz_partitions() {
   local missing
   missing="$(list_missing_seqz_partitions "$prefix" | wc -l | awk '{print $1}')"
   [[ "$missing" -eq 0 ]]
+}
+
+seqz_cache_key_file() {
+  printf '%s.cache-key\n' "$1"
+}
+
+seqz_cache_hash_file() {
+  printf '%s.partitions.sha256\n' "$1"
+}
+
+indexed_file_index() {
+  local file="$1"
+  if [[ -f "${file}.tbi" ]]; then
+    printf '%s.tbi\n' "$file"
+  else
+    printf '%s.csi\n' "$file"
+  fi
+}
+
+file_cache_identity() {
+  local file="$1"
+  local absolute
+  absolute="$(cd "$(dirname "$file")" && pwd -P)/$(basename "$file")"
+  printf '%s|%s\n' "$absolute" "$(stat -Lc '%s|%y|%d|%i' "$file")"
+}
+
+write_expected_seqz_cache_key() {
+  local destination="$1"
+  local normal_index tumor_index tabix_path
+  normal_index="$(indexed_file_index "$normal_pileup")"
+  tumor_index="$(indexed_file_index "$tumor_pileup")"
+  tabix_path="$(command -v tabix)"
+
+  {
+    printf 'format=sequenza-redesign-seqz-cache-v1\n'
+    printf 'normal=%s\n' "$(file_cache_identity "$normal_pileup")"
+    printf 'normal_index=%s\n' "$(file_cache_identity "$normal_index")"
+    printf 'tumor=%s\n' "$(file_cache_identity "$tumor_pileup")"
+    printf 'tumor_index=%s\n' "$(file_cache_identity "$tumor_index")"
+    printf 'reference=%s\n' "$(file_cache_identity "$reference")"
+    printf 'tabix=%s\n' "$(file_cache_identity "$tabix_path")"
+    printf 'runner_source_hash=%s\n' "$(sha256sum "$script_path" | awk '{print $1}')"
+    printf 'sequenza_install_hash=%s\n' "$sequenza_install_hash"
+    printf 'assembly=%s\n' "$assembly"
+    printf 'chromosome_selection=%s\n' "$chromosome_selection"
+    printf 'ignore_nonchr_contigs=%s\n' "$ignore_nonchr_contigs"
+    printf 'bin_width=%s\n' "$bin_width"
+    printf 'depth_sum=20\nqlimit=53\nhom_t=0.9\nhet_t=0.25\nhet_f=-0.2\n'
+  } > "$destination"
+}
+
+have_any_seqz_cache_artifact() {
+  local prefix="$1"
+  local chr part
+  [[ -e "$(seqz_cache_key_file "$prefix")" || -e "$(seqz_cache_hash_file "$prefix")" ]] && return 0
+  for chr in $(canonical_seqz_partition_chromosomes); do
+    part="$(seqz_partition_file "$prefix" "$chr")"
+    [[ -e "$part" ]] && return 0
+  done
+  return 1
+}
+
+print_seqz_cache_cleanup_command() {
+  local prefix="$1"
+  local chr
+  printf '  rm -f --'
+  printf ' %q' "$(seqz_cache_key_file "$prefix")" "$(seqz_cache_hash_file "$prefix")"
+  for chr in $(canonical_seqz_partition_chromosomes); do
+    printf ' %q' "$(seqz_partition_file "$prefix" "$chr")"
+  done
+  printf '\n'
+}
+
+seqz_cache_is_reusable() {
+  local prefix="$1"
+  local key_file hash_file expected_key hash_dir chr
+  local expected_key_hash actual_key_hash
+  local -a expected_partition_names=()
+  key_file="$(seqz_cache_key_file "$prefix")"
+  hash_file="$(seqz_cache_hash_file "$prefix")"
+  [[ -f "$key_file" && -f "$hash_file" ]] || return 1
+  have_all_seqz_partitions "$prefix" || return 1
+
+  expected_key="$(mktemp "${key_file}.expected.XXXXXX")"
+  write_expected_seqz_cache_key "$expected_key"
+  expected_key_hash="$(sha256sum "$expected_key" | awk '{print $1}')"
+  actual_key_hash="$(sha256sum "$key_file" | awk '{print $1}')"
+  if [[ "$expected_key_hash" != "$actual_key_hash" ]]; then
+    rm -f "$expected_key"
+    echo "[ERROR] Cached seqz key does not match current inputs, options, or native source." >&2
+    echo "[ERROR]   path:            $key_file" >&2
+    echo "[ERROR]   expected sha256: $expected_key_hash" >&2
+    echo "[ERROR]   actual sha256:   $actual_key_hash" >&2
+    return 1
+  fi
+  rm -f "$expected_key"
+
+  [[ "$(wc -l < "$hash_file")" -eq 24 ]] || {
+    echo "[ERROR] Cached seqz hash manifest does not contain 24 partitions: $hash_file" >&2
+    return 1
+  }
+  hash_dir="$(dirname "$hash_file")"
+  for chr in $(canonical_seqz_partition_chromosomes); do
+    expected_partition_names+=("$(basename "$(seqz_partition_file "$prefix" "$chr")")")
+  done
+  if ! "${script_dir}/scripts/verify_sha256_manifest.sh" \
+      "$hash_file" "$hash_dir" "${expected_partition_names[@]}"; then
+    echo "[ERROR] Cached seqz partition hash validation failed: $hash_file" >&2
+    return 1
+  fi
+  return 0
+}
+
+commit_seqz_cache() {
+  local prefix="$1"
+  local key_file hash_file key_tmp hash_tmp hash_dir chr part
+  key_file="$(seqz_cache_key_file "$prefix")"
+  hash_file="$(seqz_cache_hash_file "$prefix")"
+  hash_dir="$(dirname "$hash_file")"
+  key_tmp="$(mktemp "${key_file}.tmp.XXXXXX")"
+  hash_tmp="$(mktemp "${hash_file}.tmp.XXXXXX")"
+
+  write_expected_seqz_cache_key "$key_tmp"
+  (
+    cd "$hash_dir"
+    for chr in $(canonical_seqz_partition_chromosomes); do
+      part="$(basename "$(seqz_partition_file "$prefix" "$chr")")"
+      sha256sum -- "$part"
+    done
+  ) > "$hash_tmp"
+
+  mv -f "$hash_tmp" "$hash_file"
+  # The key is the completion marker and must be committed last.
+  mv -f "$key_tmp" "$key_file"
 }
 
 assert_all_seqz_partitions() {
@@ -294,6 +431,12 @@ mkdir -p "$outdir" "$outdir/seqz" "$outdir/results"
 # redesign sources
 check_file "${sequenza_src}/DESCRIPTION"
 check_cmd cmake
+check_cmd sha256sum
+check_cmd stat
+check_file "${script_dir}/scripts/hash_source_tree.sh"
+check_file "${script_dir}/scripts/sequenza_core_build_hash.sh"
+check_file "${script_dir}/scripts/build_sequenza_core.sh"
+check_file "${script_dir}/scripts/verify_sha256_manifest.sh"
 
 # Ensure R + sequenza package
 check_cmd Rscript
@@ -351,13 +494,21 @@ fi
 
 sequenza_src_abs="$(cd "$sequenza_src" && pwd)"
 sequenza_marker="${r_lib}/.sequenza_source_path"
+sequenza_hash_marker="${r_lib}/.sequenza_source_hash"
 sequenza_core_marker="${r_lib}/.sequenza_core_static_lib"
+sequenza_source_hash="$("${script_dir}/scripts/hash_source_tree.sh" "$sequenza_src_abs")"
+if [[ "$bundled_sequenza_core" -eq 1 ]]; then
+  sequenza_install_hash="$sequenza_source_hash"
+else
+  sequenza_core_source_hash="$("${script_dir}/scripts/sequenza_core_build_hash.sh" "$sequenza_utils_src_abs")"
+  sequenza_install_hash="$(printf 'package=%s\ncore=%s\n' "$sequenza_source_hash" "$sequenza_core_source_hash" | sha256sum | awk '{print $1}')"
+fi
 need_install=0
 if ! Rscript -e "quit(status = ifelse(requireNamespace('sequenza', quietly = TRUE), 0, 1))"; then
   need_install=1
 elif [[ ! -f "$sequenza_marker" ]] || [[ "$(cat "$sequenza_marker")" != "$sequenza_src_abs" ]]; then
   need_install=1
-elif find "$sequenza_src" -type f \( -name '*.R' -o -name 'DESCRIPTION' -o -name 'NAMESPACE' \) -newer "$sequenza_marker" | grep -q .; then
+elif [[ ! -f "$sequenza_hash_marker" ]] || [[ "$(cat "$sequenza_hash_marker")" != "$sequenza_install_hash" ]]; then
   need_install=1
 elif [[ "$bundled_sequenza_core" -eq 0 ]] && { [[ ! -f "$sequenza_core_marker" ]] || [[ "$(cat "$sequenza_core_marker")" != "$sequenza_core_static_lib" ]] || [[ "$sequenza_core_static_lib" -nt "$sequenza_marker" ]]; }; then
   need_install=1
@@ -374,7 +525,10 @@ if [[ "$need_install" -eq 1 ]]; then
     R CMD INSTALL --library="$r_lib" "$sequenza_src"
     printf '%s\n' "$sequenza_core_static_lib" > "$sequenza_core_marker"
   fi
-  printf '%s\n' "$sequenza_src_abs" > "$sequenza_marker"
+  printf '%s\n' "$sequenza_src_abs" > "${sequenza_marker}.tmp"
+  mv -f "${sequenza_marker}.tmp" "$sequenza_marker"
+  printf '%s\n' "$sequenza_install_hash" > "${sequenza_hash_marker}.tmp"
+  mv -f "${sequenza_hash_marker}.tmp" "$sequenza_hash_marker"
 else
   echo "[INFO] Reusing cached sequenza install from redesign source: ${sequenza_src_abs}"
 fi
@@ -389,7 +543,14 @@ r_seqz_input="$binned_seqz_prefix"
 remove_stale_monolithic_seqz_outputs "$raw_seqz_prefix"
 remove_stale_monolithic_seqz_outputs "$binned_seqz_prefix"
 
-if ! have_all_seqz_partitions "$binned_seqz_prefix"; then
+if seqz_cache_is_reusable "$binned_seqz_prefix"; then
+  echo "[INFO] Reusing validated cached binned seqz partitions: ${binned_seqz_prefix}_chrXX"
+elif have_any_seqz_cache_artifact "$binned_seqz_prefix"; then
+  echo "[ERROR] Refusing to reuse or overwrite an incomplete, stale, or corrupted seqz cache." >&2
+  echo "[ERROR] Remove it explicitly before rebuilding:" >&2
+  print_seqz_cache_cleanup_command "$binned_seqz_prefix" >&2
+  exit 1
+else
   echo "[INFO] Running sequenza_core preprocessing"
   Rscript - "$normal_pileup" "$tumor_pileup" "$binned_seqz_prefix" "$reference" \
     "$threads" "$bin_width" "$ignore_nonchr_contigs" "$chromosome_selection" <<'RS'
@@ -428,8 +589,8 @@ if (length(result$warnings) > 0) {
 }
 RS
   assert_all_seqz_partitions "$binned_seqz_prefix" "binned seqz"
-else
-  echo "[INFO] Reusing cached binned seqz partitions: ${binned_seqz_prefix}_chrXX"
+  commit_seqz_cache "$binned_seqz_prefix"
+  echo "[INFO] Committed validated binned seqz cache metadata"
 fi
 
 # sequenza analysis in R

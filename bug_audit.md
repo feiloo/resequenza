@@ -4,7 +4,8 @@
 
 - Audit date: 2026-07-15
 - Repository branch at audit time: `production_readyness`
-- Status: open findings; fixes not yet implemented
+- Status: open primary correctness findings; selected rewrite infrastructure
+  findings fixed on 2026-07-15
 - Scope: functional and scientific correctness of the original Sequenza path and
   the rewrite/port currently represented by `sequenza_redesign` and
   `sequenza_core`
@@ -61,14 +62,14 @@ from the supported interface, and the package tests are proven to execute.
 | CNV-001 | Critical | Inherited | Zero or invalid segment uncertainty can select arbitrary CN states | Open |
 | CNV-002 | High | Inherited/configuration | `chrX`/`chrY` are not recognized by `X`/`Y` defaults | Open |
 | PRE-001 | High | Inherited | Boundary variants receive the preceding bin's GC value | Open |
-| OPS-001 | High | Rewrite | Partial or stale outputs can be treated as valid cache entries | Open |
+| OPS-001 | High | Rewrite | Partial or stale outputs can be treated as valid cache entries | Partially fixed; pileup cache remains open |
 | PRE-002 | High | Inherited and rewrite-exposed | Tumor, normal, and FASTA reference consistency is not enforced | Open |
-| QA-001 | High | Rewrite test gate | The strict package path can silently skip all `testthat` tests | Open |
+| QA-001 | High | Rewrite test gate | The strict package path can silently skip all `testthat` tests | Gate fixed; existing test failures exposed |
 | CNV-003 | Medium | Inherited | Missing ratios remain in the weighted denominator | Open |
 | CNV-004 | Medium | Inherited | Segment-start observations can be dropped | Open |
 | CNV-005 | Medium | Inherited/vendored | Fast segmentation fails on canonical `chr...` names | Open |
 | IO-001 | Medium | Rewrite | `intersection` partition output conflicts with a canonical-24 reader | Open |
-| PRE-003 | Medium | Rewrite | Mpileup reference-skip tokens desynchronize base qualities | Open |
+| PRE-003 | Medium | Rewrite | Mpileup reference-skip tokens desynchronize base qualities | Fixed |
 | CNV-006 | Medium | Inherited | Sparse chromosomes can produce malformed windows | Open |
 
 ## Audit Scope
@@ -386,6 +387,25 @@ variant. Corrected C++ and corrected reference behavior must agree.
 - **Origin:** Rewrite orchestration
 - **Affected stage:** Preprocessing, package installation, equality testing
 
+#### Remediation status (2026-07-15)
+
+The seqz partition, native-package installation, and equality-result cache
+failures are fixed:
+
+- partitions are written to unique same-directory temporary files and renamed
+  only after output and tabix readers close successfully;
+- partition reuse requires all 24 canonical files, exact headers, a matching
+  input/options/native-source key, and a verified SHA-256 manifest;
+- package installation and the CMake archive cache use content hashes that
+  include C++ sources, headers, CMake definitions, R/package files, and data;
+- equality reuse requires all four compared outputs, a source/input/R-library
+  key, and a verified SHA-256 result manifest;
+- mismatched existing artifacts fail with a manual cleanup command rather than
+  being silently repaired.
+
+The `compute_pileup.sh` existence-based pileup cache remains open, so OPS-001
+is only partially closed.
+
 #### Affected code
 
 - `sequenza-utils_redesign/sequenza_core/src/core.cpp:1864`
@@ -424,7 +444,7 @@ which BAM, reference, chromosome list, or command options produced it.
 
 #### Failure mode C: stale installed native package
 
-The redesign package-install cache watches R files, `DESCRIPTION`, and
+Before remediation, the redesign package-install cache watched R files, `DESCRIPTION`, and
 `NAMESPACE`, but not all C++ sources, headers, `Makevars`, packaged data, or
 bundled core files. A C++-only change can leave an older installed shared object
 active.
@@ -551,6 +571,15 @@ validated reference assembly identity.
 - **Severity:** High
 - **Origin:** Rewrite build/test infrastructure
 - **Affected stage:** Release confidence
+
+#### Remediation status (2026-07-15)
+
+The skip defect is fixed. `tests/testthat.R` now fails when `testthat` is
+unavailable, the strict composition path installs it as a build/test-only
+dependency, and `_R_CHECK_FORCE_SUGGESTS_` is enabled. A verification check ran
+the suite and reported 30 passes, one warning, four assertion failures, and one
+error. Those five unsuccessful tests remain real release blockers; they are no
+longer hidden by a successful skip.
 
 #### Affected code
 
@@ -795,6 +824,12 @@ production scope. Do not retain a public mode that downstream code cannot use.
 - **Origin:** Rewrite parser divergence
 - **Affected stage:** Allele counting
 
+#### Remediation status (2026-07-15)
+
+Fixed in the C++ parser. `<` and `>` now consume exactly one quality character,
+reset rollback state, and contribute no nucleotide count. Focused regression
+tests cover both tokens followed by a low-quality nucleotide.
+
 #### Affected code
 
 - `sequenza-utils_redesign/sequenza_core/src/parsers.cpp:100`
@@ -887,7 +922,12 @@ be resolved before release.
 
 ### HARD-001: Cleanup Matches an Overbroad Filename Prefix
 
-`cleanup_partition_outputs_checked()` deletes every regular file beginning with
+**Status: fixed 2026-07-15.** Cleanup now recognizes only the 24 exact
+canonical partition names and native temporary files with the owned
+`.tmp.<pid>.<counter>` shape. Regression tests prove similarly prefixed files
+are preserved.
+
+Before remediation, `cleanup_partition_outputs_checked()` deleted every regular file beginning with
 `<prefix>_chr`, not only exact canonical partition names. An unrelated file such
 as `<prefix>_chr_notes` can be removed. See
 `sequenza-utils_redesign/sequenza_core/src/core.cpp:858`. Restrict deletion to
@@ -895,7 +935,12 @@ the exact normalized output set or files listed in the previous manifest.
 
 ### HARD-002: R Termination Entry Points Are Called Across C++ Frames
 
-The native binding calls `Rf_error()` from helper functions and catch blocks in
+**Status: fixed 2026-07-15 for the explicit R error boundary.** Validation and
+native failures now propagate as C++ exceptions. They are converted to
+`Rf_error()` only after all non-trivial C++ objects in the protected operation
+have left scope. An R regression test exercises this path.
+
+Before remediation, the native binding called `Rf_error()` from helper functions and catch blocks in
 `sequenza_redesign/src/core_bindings.cpp:12`. `R CMD check` warns about compiled
 code calling terminating R entry points. A long jump can skip C++ destructors.
 Convert validation failures to C++ exceptions or error values, leave C++ object
@@ -904,8 +949,14 @@ use the appropriate R unwind-protection mechanism.
 
 ### HARD-003: Cytoband Preparation Is Not Uniformly Enforced
 
-The dedicated build wrapper verifies and regenerates minimized cytobands, but
-the CRAN composition path copies the generated package artifact directly in
+**Status: fixed 2026-07-15.** Both package-producing wrappers call the same
+atomic preparation helper. It verifies the committed UCSC source checksum,
+regenerates the minimized artifact, requires a byte-identical SHA-256 match to
+the committed generated source, and only then stages it with provenance
+metadata.
+
+Before remediation, the dedicated build wrapper verified and regenerated
+minimized cytobands, but the CRAN composition path copied the generated package artifact directly in
 `compose_sequenza_redesign_cran_bundle.sh:201`. The current committed artifact
 and checksum matched during earlier work, but every package-producing path
 should perform the same source checksum validation and deterministic generation

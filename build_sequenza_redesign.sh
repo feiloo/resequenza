@@ -33,6 +33,8 @@ raw_checksum="${package_src}/cytobands/source/hg38/cytoBand.txt.gz.sha256"
 prepared_cytobands="${workdir}/cytobands/hg38-cytobands-minimal.R"
 stage_pkg_dir="${workdir}/stage/sequenza_redesign"
 distdir="${workdir}/dist"
+build_core_script="${script_dir}/scripts/build_sequenza_core.sh"
+prepare_cytobands_script="${script_dir}/scripts/prepare_packaged_cytobands.sh"
 
 check_cmd() {
   local c="$1"
@@ -81,36 +83,16 @@ EOF
 }
 
 build_sequenza_core() {
-  check_cmd cmake
   check_dir "${core_project_dir}"
   check_dir "${core_src}"
+  check_file "${build_core_script}"
   echo "[INFO] Building sequenza_core"
-  (
-    cd "${core_project_dir}"
-    cmake --preset sequenza-core
-    cmake --build --preset sequenza-core
-  )
+  "${build_core_script}" "${core_project_dir}"
 }
 
 prepare_cytobands() {
-  check_cmd sha256sum
-  check_cmd Rscript
-  check_file "${raw_cytobands}"
-  check_file "${raw_checksum}"
-  check_file "${package_src}/data-raw/prepare-cytobands.R"
-
-  mkdir -p "$(dirname "${prepared_cytobands}")"
-
-  echo "[INFO] Verifying committed hg38 cytobands checksum"
-  (
-    cd "$(dirname "${raw_cytobands}")"
-    sha256sum -c "$(basename "${raw_checksum}")"
-  )
-
-  echo "[INFO] Preparing minimized cytobands"
-  Rscript "${package_src}/data-raw/prepare-cytobands.R" \
-    "${raw_cytobands}" \
-    "${prepared_cytobands}"
+  check_file "${prepare_cytobands_script}"
+  "${prepare_cytobands_script}" "${package_src}" "${prepared_cytobands}"
 }
 
 merge_minimized_cytobands() {

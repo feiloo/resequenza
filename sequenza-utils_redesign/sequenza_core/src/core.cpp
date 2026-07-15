@@ -858,7 +858,32 @@ bool build_gc_windows_checked(const std::string& reference_path,
 bool cleanup_partition_outputs_checked(const std::string& prefix,
                                        NativeError* error) {
     std::string out_dir = dirname_of(prefix);
-    std::string base = basename_of(prefix) + "_chr";
+    std::set<std::string> final_names;
+    for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
+        final_names.insert(basename_of(prefix) + "_" + chromosome);
+    }
+
+    auto is_owned_temp = [&final_names](const std::string& name) {
+        for (const std::string& final_name : final_names) {
+            const std::string temp_prefix = final_name + ".tmp.";
+            if (name.compare(0, temp_prefix.size(), temp_prefix) != 0) {
+                continue;
+            }
+            const std::string suffix = name.substr(temp_prefix.size());
+            const size_t dot = suffix.find('.');
+            if (dot == std::string::npos || dot == 0 || dot + 1 >= suffix.size() ||
+                suffix.find('.', dot + 1) != std::string::npos) {
+                return false;
+            }
+            return std::all_of(suffix.begin(), suffix.begin() + dot, [](char ch) {
+                       return std::isdigit(static_cast<unsigned char>(ch)) != 0;
+                   }) &&
+                   std::all_of(suffix.begin() + dot + 1, suffix.end(), [](char ch) {
+                       return std::isdigit(static_cast<unsigned char>(ch)) != 0;
+                   });
+        }
+        return false;
+    };
 
     struct stat out_dir_stat;
     if (stat(out_dir.c_str(), &out_dir_stat) != 0) {
@@ -894,7 +919,7 @@ bool cleanup_partition_outputs_checked(const std::string& prefix,
         }
 
         std::string name(entry->d_name);
-        if (name.compare(0, base.size(), base) != 0) {
+        if (final_names.find(name) == final_names.end() && !is_owned_temp(name)) {
             continue;
         }
 
@@ -904,19 +929,6 @@ bool cleanup_partition_outputs_checked(const std::string& prefix,
         }
         path += name;
 
-        struct stat path_stat;
-        if (stat(path.c_str(), &path_stat) != 0) {
-            if (errno == ENOENT) {
-                continue;
-            }
-            error->type_name = "OSError";
-            error->message = "failed to stat partition file " + path + ": " + std::strerror(errno);
-            closedir(dir);
-            return false;
-        }
-        if (!S_ISREG(path_stat.st_mode)) {
-            continue;
-        }
         if (unlink(path.c_str()) != 0 && errno != ENOENT) {
             error->type_name = "OSError";
             error->message = "failed to remove partition file " + path + ": " + std::strerror(errno);
@@ -1866,10 +1878,44 @@ bool process_region_task(const RegionTask& task, NativeError* error) {
         return false;
     }
 
-    FILE* out_file = fopen(task.out_path.c_str(), "w");
-    if (out_file == nullptr) {
+    static std::atomic<unsigned long> temp_counter(0);
+    std::string temp_path;
+    int temp_fd = -1;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        temp_path = task.out_path + ".tmp." + std::to_string(static_cast<long>(getpid())) +
+                    "." + std::to_string(temp_counter.fetch_add(1));
+        temp_fd = open(temp_path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0666);
+        if (temp_fd >= 0) {
+            break;
+        }
+        if (errno != EEXIST) {
+            break;
+        }
+    }
+    if (temp_fd < 0) {
         error->type_name = "OSError";
-        error->message = "failed to open output file " + task.out_path + ": " + std::string(std::strerror(errno));
+        error->message = "failed to create temporary output for " + task.out_path +
+                         ": " + std::string(std::strerror(errno));
+        return false;
+    }
+
+    struct TempOutputGuard {
+        std::string path;
+        bool committed = false;
+        ~TempOutputGuard() {
+            if (!committed && !path.empty()) {
+                unlink(path.c_str());
+            }
+        }
+    } temp_guard{temp_path, false};
+
+    FILE* out_file = fdopen(temp_fd, "w");
+    if (out_file == nullptr) {
+        const int saved_errno = errno;
+        close(temp_fd);
+        error->type_name = "OSError";
+        error->message = "failed to open temporary output stream for " + task.out_path +
+                         ": " + std::string(std::strerror(saved_errno));
         return false;
     }
 
@@ -2029,6 +2075,13 @@ bool process_region_task(const RegionTask& task, NativeError* error) {
         !close_tabix_reader(&tumor_reader, task.tumor_path, error)) {
         return false;
     }
+    if (rename(temp_path.c_str(), task.out_path.c_str()) != 0) {
+        error->type_name = "OSError";
+        error->message = "failed to commit output file " + task.out_path +
+                         ": " + std::string(std::strerror(errno));
+        return false;
+    }
+    temp_guard.committed = true;
     return true;
 }
 
