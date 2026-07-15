@@ -17,7 +17,17 @@ sequenza_core_run_mpile2seqz_binning <- function(
     window = 50L,
     gc_window = 50L) {
   chromosome_selection <- match.arg(chromosome_selection)
-  .Call(
+  out_prefix <- as.character(out_prefix)
+  if (length(out_prefix) != 1L || is.na(out_prefix) || !nzchar(out_prefix)) {
+    stop("out_prefix must be one nonempty path.", call. = FALSE)
+  }
+  old_manifest <- seqz.partition.manifest.path(out_prefix)
+  if (file.exists(old_manifest) && !file.remove(old_manifest)) {
+    stop("Cannot remove stale partition manifest: ", old_manifest,
+      call. = FALSE)
+  }
+
+  result <- .Call(
     `_sequenza_sequenza_core_run_mpile2seqz_binning`,
     as.character(normal),
     as.character(tumor),
@@ -37,4 +47,21 @@ sequenza_core_run_mpile2seqz_binning <- function(
     as.integer(window),
     as.integer(gc_window)
   )
+
+  manifest <- write.seqz.partition.manifest(out_prefix, result)
+  result$manifest <- attr(manifest, "path")
+  empty_partitions <- manifest$chromosome[
+    manifest$record_type == "canonical" & manifest$selected &
+      !manifest$analyzable
+  ]
+  if (length(empty_partitions) > 0L) {
+    result$warnings <- c(
+      result$warnings,
+      paste0(
+        "Selected partition(s) contain no seqz data rows and will be skipped ",
+        "during analysis: ", paste(empty_partitions, collapse = ", ")
+      )
+    )
+  }
+  result
 }

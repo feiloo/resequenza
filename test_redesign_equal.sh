@@ -308,7 +308,8 @@ wipe_run_cache() {
   done
   rm -f \
     "${outdir}/seqz/${sid}.small.seqz.cache-key" \
-    "${outdir}/seqz/${sid}.small.seqz.partitions.sha256"
+    "${outdir}/seqz/${sid}.small.seqz.partitions.sha256" \
+    "${outdir}/seqz/${sid}.small.seqz.partitions.tsv"
   rm -f "${outdir}/seqz/${sid}.parallel"*.seqz.gz "${outdir}/seqz/${sid}.parallel"*.seqz.gz.tbi "${outdir}/seqz/${sid}.parallel"*.seqz.gz.csi
   rm -f "${outdir}/results/${sid}_"*
 }
@@ -1226,37 +1227,51 @@ canonical_seqz_partition_chromosomes() {
   done
 }
 
-list_missing_seqz_partitions() {
-  local prefix="$1"
-  local chr
-  local f
-  for chr in $(canonical_seqz_partition_chromosomes); do
-    f="${prefix}_${chr}"
-    if [[ ! -s "$f" ]]; then
-      printf '%s\n' "$chr"
-    fi
-  done
-}
-
 assert_seqz_partition_scope_ok() {
   local prefix="$1"
   local label="$2"
-  local present=()
-  local missing=()
-  local chr
+  local min_canonical="${3:-22}"
+  local names_tmp
+  local -a present=()
+  local -a expected=()
+  local normal_regions tumor_regions chr
 
+  names_tmp="$(mktemp "${prefix}.partitions.tsv.names.XXXXXX")"
+  if ! Rscript --vanilla - "$prefix" > "$names_tmp" <<'RS'
+args <- commandArgs(trailingOnly = TRUE)
+suppressPackageStartupMessages(library(sequenza))
+manifest <- sequenza:::read.seqz.partition.manifest(
+  args[[1]], strict = TRUE, validate_files = TRUE)
+writeLines(manifest$chromosome[manifest$selected])
+RS
+  then
+    rm -f "$names_tmp"
+    echo "Error: invalid partition manifest for ${label}: ${prefix}.partitions.tsv" >&2
+    echo "Error: rerun with cache wipe:" >&2
+    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+    exit 1
+  fi
+  mapfile -t present < "$names_tmp"
+  rm -f "$names_tmp"
+
+  normal_regions="$(tabix -l "$normal_pileup")"
+  tumor_regions="$(tabix -l "$tumor_pileup")"
   for chr in $(canonical_seqz_partition_chromosomes); do
-    if [[ -s "${prefix}_${chr}" ]]; then
-      present+=("$chr")
-    else
-      missing+=("$chr")
+    if grep -Fxq "$chr" <<<"$normal_regions" &&
+       grep -Fxq "$chr" <<<"$tumor_regions"; then
+      expected+=("$chr")
     fi
   done
 
   echo "[INFO] ${label} partition chromosome count: ${#present[@]} (${present[*]})"
-  if [[ "${#missing[@]}" -gt 0 ]]; then
-    echo "Error: missing partitioned seqz files for ${label}: ${missing[*]}" >&2
-    echo "Error: expected pattern: ${prefix}_chrXX" >&2
+  if [[ "${present[*]}" != "${expected[*]}" ]]; then
+    echo "Error: ${label} manifest selection differs from the canonical pileup-index intersection." >&2
+    echo "Error: expected: ${expected[*]}" >&2
+    echo "Error: actual:   ${present[*]}" >&2
+    exit 1
+  fi
+  if [[ "${#present[@]}" -lt "$min_canonical" ]]; then
+    echo "Error: suspiciously narrow partitioned seqz scope in ${label}: ${#present[@]} canonical chromosomes" >&2
     echo "Error: rerun with cache wipe:" >&2
     echo "  bash test_redesign_equal.sh --wipe-caches" >&2
     exit 1

@@ -9,7 +9,7 @@ Usage:
 Run the redesigned pileup-first Sequenza pipeline:
 1) consume indexed tumor/normal pileups
 2) build chromosome-partitioned binned seqz via sequenza_core
-   (outputs <prefix>_chrXX)
+   (outputs <prefix>_chrXX plus <prefix>.partitions.tsv)
 3) run sequenza (R)
 
 Required:
@@ -193,39 +193,42 @@ seqz_partition_file() {
   printf '%s_%s\n' "$prefix" "$chromosome"
 }
 
-list_missing_seqz_partitions() {
-  local prefix="$1"
-  local chr
-  local part
-  for chr in $(canonical_seqz_partition_chromosomes); do
-    part="$(seqz_partition_file "$prefix" "$chr")"
-    if ! seqz_partition_has_valid_header "$part"; then
-      printf '%s\n' "$chr"
-    fi
-  done
-}
-
-seqz_partition_has_valid_header() {
-  local part="$1"
-  local header=""
-  [[ -s "$part" ]] || return 1
-  IFS= read -r header < "$part" || return 1
-  [[ "$header" == $'chromosome\tposition\tbase.ref\tdepth.normal\tdepth.tumor\tdepth.ratio\tAf\tBf\tzygosity.normal\tGC.percent\tgood.reads\tAB.normal\tAB.tumor\ttumor.strand' ]]
-}
-
-have_all_seqz_partitions() {
-  local prefix="$1"
-  local missing
-  missing="$(list_missing_seqz_partitions "$prefix" | wc -l | awk '{print $1}')"
-  [[ "$missing" -eq 0 ]]
-}
-
 seqz_cache_key_file() {
   printf '%s.cache-key\n' "$1"
 }
 
 seqz_cache_hash_file() {
   printf '%s.partitions.sha256\n' "$1"
+}
+
+seqz_partition_manifest_file() {
+  printf '%s.partitions.tsv\n' "$1"
+}
+
+list_manifest_seqz_partition_names() {
+  local prefix="$1"
+  local validate_files="${2:-1}"
+  Rscript --vanilla - "$prefix" "$chromosome_selection" "$validate_files" <<'RS'
+args <- commandArgs(trailingOnly = TRUE)
+prefix <- args[[1]]
+expected_mode <- args[[2]]
+validate_files <- identical(args[[3]], "1")
+suppressPackageStartupMessages(library(sequenza))
+manifest <- sequenza:::read.seqz.partition.manifest(
+  prefix,
+  strict = TRUE,
+  validate_files = validate_files
+)
+actual_mode <- attr(manifest, "selection_mode")
+if (!identical(actual_mode, expected_mode)) {
+  stop(
+    "partition manifest selection mode is ", actual_mode,
+    ", expected ", expected_mode,
+    call. = FALSE
+  )
+}
+writeLines(manifest$file[manifest$selected])
+RS
 }
 
 indexed_file_index() {
@@ -252,7 +255,7 @@ write_expected_seqz_cache_key() {
   tabix_path="$(command -v tabix)"
 
   {
-    printf 'format=sequenza-redesign-seqz-cache-v1\n'
+    printf 'format=sequenza-redesign-seqz-cache-v2\n'
     printf 'normal=%s\n' "$(file_cache_identity "$normal_pileup")"
     printf 'normal_index=%s\n' "$(file_cache_identity "$normal_index")"
     printf 'tumor=%s\n' "$(file_cache_identity "$tumor_pileup")"
@@ -272,7 +275,9 @@ write_expected_seqz_cache_key() {
 have_any_seqz_cache_artifact() {
   local prefix="$1"
   local chr part
-  [[ -e "$(seqz_cache_key_file "$prefix")" || -e "$(seqz_cache_hash_file "$prefix")" ]] && return 0
+  [[ -e "$(seqz_cache_key_file "$prefix")" || \
+     -e "$(seqz_cache_hash_file "$prefix")" || \
+     -e "$(seqz_partition_manifest_file "$prefix")" ]] && return 0
   for chr in $(canonical_seqz_partition_chromosomes); do
     part="$(seqz_partition_file "$prefix" "$chr")"
     [[ -e "$part" ]] && return 0
@@ -284,7 +289,10 @@ print_seqz_cache_cleanup_command() {
   local prefix="$1"
   local chr
   printf '  rm -f --'
-  printf ' %q' "$(seqz_cache_key_file "$prefix")" "$(seqz_cache_hash_file "$prefix")"
+  printf ' %q' \
+    "$(seqz_cache_key_file "$prefix")" \
+    "$(seqz_cache_hash_file "$prefix")" \
+    "$(seqz_partition_manifest_file "$prefix")"
   for chr in $(canonical_seqz_partition_chromosomes); do
     printf ' %q' "$(seqz_partition_file "$prefix" "$chr")"
   done
@@ -293,13 +301,14 @@ print_seqz_cache_cleanup_command() {
 
 seqz_cache_is_reusable() {
   local prefix="$1"
-  local key_file hash_file expected_key hash_dir chr
+  local key_file hash_file manifest_file expected_key hash_dir names_tmp
   local expected_key_hash actual_key_hash
   local -a expected_partition_names=()
+  local -a expected_hash_names=()
   key_file="$(seqz_cache_key_file "$prefix")"
   hash_file="$(seqz_cache_hash_file "$prefix")"
-  [[ -f "$key_file" && -f "$hash_file" ]] || return 1
-  have_all_seqz_partitions "$prefix" || return 1
+  manifest_file="$(seqz_partition_manifest_file "$prefix")"
+  [[ -f "$key_file" && -f "$hash_file" && -f "$manifest_file" ]] || return 1
 
   expected_key="$(mktemp "${key_file}.expected.XXXXXX")"
   write_expected_seqz_cache_key "$expected_key"
@@ -315,17 +324,29 @@ seqz_cache_is_reusable() {
   fi
   rm -f "$expected_key"
 
-  [[ "$(wc -l < "$hash_file")" -eq 24 ]] || {
-    echo "[ERROR] Cached seqz hash manifest does not contain 24 partitions: $hash_file" >&2
+  names_tmp="$(mktemp "${manifest_file}.names.XXXXXX")"
+  if ! list_manifest_seqz_partition_names "$prefix" 0 > "$names_tmp"; then
+    rm -f "$names_tmp"
+    echo "[ERROR] Cached seqz partition manifest is malformed or has the wrong selection mode: $manifest_file" >&2
     return 1
-  }
+  fi
+  mapfile -t expected_partition_names < "$names_tmp"
+  rm -f "$names_tmp"
+  if [[ "${#expected_partition_names[@]}" -eq 0 ]]; then
+    echo "[ERROR] Cached seqz partition manifest selects no partitions: $manifest_file" >&2
+    return 1
+  fi
+
   hash_dir="$(dirname "$hash_file")"
-  for chr in $(canonical_seqz_partition_chromosomes); do
-    expected_partition_names+=("$(basename "$(seqz_partition_file "$prefix" "$chr")")")
-  done
+  expected_hash_names+=("$(basename "$manifest_file")")
+  expected_hash_names+=("${expected_partition_names[@]}")
   if ! "${script_dir}/scripts/verify_sha256_manifest.sh" \
-      "$hash_file" "$hash_dir" "${expected_partition_names[@]}"; then
+      "$hash_file" "$hash_dir" "${expected_hash_names[@]}"; then
     echo "[ERROR] Cached seqz partition hash validation failed: $hash_file" >&2
+    return 1
+  fi
+  if ! list_manifest_seqz_partition_names "$prefix" 1 >/dev/null; then
+    echo "[ERROR] Cached seqz partition files violate their manifest contract: $manifest_file" >&2
     return 1
   fi
   return 0
@@ -333,39 +354,65 @@ seqz_cache_is_reusable() {
 
 commit_seqz_cache() {
   local prefix="$1"
-  local key_file hash_file key_tmp hash_tmp hash_dir chr part
+  local key_file hash_file manifest_file key_tmp hash_tmp hash_dir names_tmp part
+  local -a partition_names=()
   key_file="$(seqz_cache_key_file "$prefix")"
   hash_file="$(seqz_cache_hash_file "$prefix")"
+  manifest_file="$(seqz_partition_manifest_file "$prefix")"
   hash_dir="$(dirname "$hash_file")"
+  names_tmp="$(mktemp "${manifest_file}.names.XXXXXX")"
+  if ! list_manifest_seqz_partition_names "$prefix" 1 > "$names_tmp"; then
+    rm -f "$names_tmp"
+    echo "[ERROR] Refusing to commit an invalid seqz partition manifest: $manifest_file" >&2
+    return 1
+  fi
+  mapfile -t partition_names < "$names_tmp"
+  rm -f "$names_tmp"
+  if [[ "${#partition_names[@]}" -eq 0 ]]; then
+    echo "[ERROR] Refusing to commit a seqz cache with no selected partitions." >&2
+    return 1
+  fi
+
   key_tmp="$(mktemp "${key_file}.tmp.XXXXXX")"
   hash_tmp="$(mktemp "${hash_file}.tmp.XXXXXX")"
 
   write_expected_seqz_cache_key "$key_tmp"
-  (
+  if ! (
     cd "$hash_dir"
-    for chr in $(canonical_seqz_partition_chromosomes); do
-      part="$(basename "$(seqz_partition_file "$prefix" "$chr")")"
+    sha256sum -- "$(basename "$manifest_file")"
+    for part in "${partition_names[@]}"; do
       sha256sum -- "$part"
     done
-  ) > "$hash_tmp"
+  ) > "$hash_tmp"; then
+    rm -f "$key_tmp" "$hash_tmp"
+    echo "[ERROR] Failed to hash seqz cache artifacts." >&2
+    return 1
+  fi
 
   mv -f "$hash_tmp" "$hash_file"
   # The key is the completion marker and must be committed last.
   mv -f "$key_tmp" "$key_file"
 }
 
-assert_all_seqz_partitions() {
+assert_manifest_seqz_partitions() {
   local prefix="$1"
   local label="$2"
-  local missing_list
-  if have_all_seqz_partitions "$prefix"; then
-    return 0
+  local manifest_file names_tmp
+  local -a partition_names=()
+  manifest_file="$(seqz_partition_manifest_file "$prefix")"
+  names_tmp="$(mktemp "${manifest_file}.names.XXXXXX")"
+  if ! list_manifest_seqz_partition_names "$prefix" 1 > "$names_tmp"; then
+    rm -f "$names_tmp"
+    echo "Error: invalid ${label} partition manifest: $manifest_file" >&2
+    exit 1
   fi
-  missing_list="$(list_missing_seqz_partitions "$prefix" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
-  echo "Error: missing ${label} partition files for prefix: $prefix" >&2
-  echo "Error: missing chromosomes: ${missing_list}" >&2
-  echo "Error: expected files with pattern: <prefix>_chrXX (chr1..chr22,chrX,chrY)" >&2
-  exit 1
+  mapfile -t partition_names < "$names_tmp"
+  rm -f "$names_tmp"
+  if [[ "${#partition_names[@]}" -eq 0 ]]; then
+    echo "Error: ${label} partition manifest selects no chromosomes: $manifest_file" >&2
+    exit 1
+  fi
+  echo "[INFO] ${label} manifest selects ${#partition_names[@]} partition(s): ${partition_names[*]}"
 }
 
 remove_stale_monolithic_seqz_outputs() {
@@ -544,7 +591,7 @@ remove_stale_monolithic_seqz_outputs "$raw_seqz_prefix"
 remove_stale_monolithic_seqz_outputs "$binned_seqz_prefix"
 
 if seqz_cache_is_reusable "$binned_seqz_prefix"; then
-  echo "[INFO] Reusing validated cached binned seqz partitions: ${binned_seqz_prefix}_chrXX"
+  echo "[INFO] Reusing validated manifest-backed binned seqz partitions: $binned_seqz_prefix"
 elif have_any_seqz_cache_artifact "$binned_seqz_prefix"; then
   echo "[ERROR] Refusing to reuse or overwrite an incomplete, stale, or corrupted seqz cache." >&2
   echo "[ERROR] Remove it explicitly before rebuilding:" >&2
@@ -588,7 +635,7 @@ if (length(result$warnings) > 0) {
   writeLines(paste("[WARN]", result$warnings), con = stderr())
 }
 RS
-  assert_all_seqz_partitions "$binned_seqz_prefix" "binned seqz"
+  assert_manifest_seqz_partitions "$binned_seqz_prefix" "binned seqz"
   commit_seqz_cache "$binned_seqz_prefix"
   echo "[INFO] Committed validated binned seqz cache metadata"
 fi

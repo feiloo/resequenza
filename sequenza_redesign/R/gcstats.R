@@ -10,7 +10,11 @@ gc.chunk.stats <- function(x, verbose = FALSE) {
 }
 
 gc.sample.stats.partition <- function(file, col_types, verbose = TRUE) {
-    part_files <- seqz.partition.files(file, strict = TRUE)
+    part_files <- seqz.partition.files(file, strict = TRUE, data_only = TRUE)
+    if (length(part_files) == 0L) {
+        stop("Partition manifest contains no data-bearing seqz partitions.",
+            call. = FALSE)
+    }
     rows <- vector(mode = "list", length = length(part_files))
 
     if (verbose){

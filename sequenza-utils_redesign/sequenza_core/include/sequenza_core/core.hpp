@@ -99,6 +99,17 @@ struct RunMpile2SeqzConfig {
     int gc_window;
 };
 
+struct RunMpile2SeqzResult {
+    std::string selection_mode;
+    std::vector<std::string> selected_chromosomes;
+    std::vector<std::string> normal_chromosomes;
+    std::vector<std::string> tumor_chromosomes;
+    std::vector<std::string> ignored_normal_contigs;
+    std::vector<std::string> ignored_tumor_contigs;
+    std::vector<unsigned long long> partition_data_rows;
+    std::vector<unsigned long long> partition_byte_sizes;
+};
+
 bool do_seqz(const PileupRecord& normal,
              const PileupRecord& tumor,
              int gc_value,
@@ -168,6 +179,11 @@ bool write_binned_seqz(const std::vector<RegionTask>& tasks,
                        NativeError* error);
 
 bool run_mpile2seqz_binning(const RunMpile2SeqzConfig& config,
+                            NativeLogger* logger,
+                            NativeError* error);
+
+bool run_mpile2seqz_binning(const RunMpile2SeqzConfig& config,
+                            RunMpile2SeqzResult* result,
                             NativeLogger* logger,
                             NativeError* error);
 

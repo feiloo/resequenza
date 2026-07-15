@@ -43,9 +43,9 @@ in this document.
   partitions and equality results have completion/hash manifests, and all
   package build paths use the same reproducible cytoband preparation helper.
 - A fresh strict `R CMD check --as-cran` now executes `testthat` instead of
-  skipping it. The latest focused run exposed four assertion failures and one
-  error (30 passes, one warning), so the strict gate is correctly red rather
-  than falsely green.
+  skipping it. The latest focused installed-package run leaves one cytoband
+  arm-lookup failure and its coercion warning, so the gate remains honestly red
+  rather than falsely green.
 - The Fedora 42 clean-container equality rerun now passes, which is strong evidence that the main workflow is reproducible from a fresh environment.
 - Remaining work includes primary CNV correctness fixes, reference/sex contract
   enforcement, fixing the exposed package tests, and adding a manifest to the
@@ -95,7 +95,7 @@ tests and direct CNV mathematics.
 
 3. Re-run and clean up strict `R CMD check --as-cran`.
 - That is the strongest remaining packaging-quality gate, but it should happen
-  only after the five currently exposed package-test failures are corrected.
+  after the remaining cytoband arm-lookup test failure is corrected.
 
 4. Add focused unit tests.
 - Add/keep unit coverage for:

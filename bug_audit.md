@@ -68,7 +68,7 @@ from the supported interface, and the package tests are proven to execute.
 | CNV-003 | Medium | Inherited | Missing ratios remain in the weighted denominator | Open |
 | CNV-004 | Medium | Inherited | Segment-start observations can be dropped | Open |
 | CNV-005 | Medium | Inherited/vendored | Fast segmentation fails on canonical `chr...` names | Open |
-| IO-001 | Medium | Rewrite | `intersection` partition output conflicts with a canonical-24 reader | Open |
+| IO-001 | Medium | Rewrite | `intersection` partition output conflicts with a canonical-24 reader | Fixed |
 | PRE-003 | Medium | Rewrite | Mpileup reference-skip tokens desynchronize base qualities | Fixed |
 | CNV-006 | Medium | Inherited | Sparse chromosomes can produce malformed windows | Open |
 
@@ -394,8 +394,9 @@ failures are fixed:
 
 - partitions are written to unique same-directory temporary files and renamed
   only after output and tabix readers close successfully;
-- partition reuse requires all 24 canonical files, exact headers, a matching
-  input/options/native-source key, and a verified SHA-256 manifest;
+- partition reuse requires the exact manifest-selected files, exact headers
+  and sizes, a matching input/options/native-source key, and a verified
+  SHA-256 manifest;
 - package installation and the CMake archive cache use content hashes that
   include C++ sources, headers, CMake definitions, R/package files, and data;
 - equality reuse requires all four compared outputs, a source/input/R-library
@@ -577,9 +578,11 @@ validated reference assembly identity.
 The skip defect is fixed. `tests/testthat.R` now fails when `testthat` is
 unavailable, the strict composition path installs it as a build/test-only
 dependency, and `_R_CHECK_FORCE_SUGGESTS_` is enabled. A verification check ran
-the suite and reported 30 passes, one warning, four assertion failures, and one
-error. Those five unsuccessful tests remain real release blockers; they are no
-longer hidden by a successful skip.
+the suite and initially exposed five unsuccessful tests. The partition-prefix,
+typed-reader class-name, and empty-partition contradictions are now fixed. The
+latest focused installed-package suite leaves one cytoband arm-lookup failure
+and its associated coercion warning; they remain a release blocker rather than
+being hidden by a successful skip.
 
 #### Affected code
 
@@ -601,9 +604,10 @@ This skip hides at least two current contradictions:
 
 1. The cytoband test expects `getArms()` to accept `chr1`, `chrX`, and `chrY`,
    while `numericChrom()` converts those strings to `NA`.
-2. The partition test expects `is.seqz.partition.prefix()` to be false for an
-   incomplete prefix, while the implementation returns true when any one
-   partition exists.
+2. Before IO-001 was fixed, the partition test expected
+   `is.seqz.partition.prefix()` to reject an incomplete prefix while the
+   implementation accepted any one partition. Manifest-backed discovery now
+   rejects missing, malformed, changed, or scope-inconsistent sets.
 
 The WES equality harness compares four final files. It does not independently
 assert biological invariants, all intermediate seqz values, finite model
@@ -778,6 +782,19 @@ result is normalized back to the package's internal convention exactly once.
 - **Origin:** Rewrite interface contradiction
 - **Affected stage:** Transition from native preprocessing to R analysis
 
+#### Remediation status (2026-07-15)
+
+Fixed with the subset-aware option. The native API returns the resolved
+selection, canonical presence in both pileups, ignored contigs, and output
+row/byte counts. The R wrapper publishes a versioned
+`<prefix>.partitions.tsv` only after every native worker succeeds.
+
+The package reader, GC statistics, extraction, runner cache, and equality
+harness now consume that manifest. They require exactly its selected files and
+reject stale unselected canonical files. Header-only selected partitions remain
+visible in provenance but are skipped by analysis. Cache hashes cover both the
+scope manifest and every selected partition.
+
 #### Affected code
 
 - `sequenza_redesign/R/sequenza_core_bindings.R:10`
@@ -787,7 +804,7 @@ result is normalized back to the package's internal convention exactly once.
 - `sequenza_redesign/R/read.R:18`
 - `sequenza_redesign/R/gcstats.R:12`
 
-#### Observed behavior
+#### Previous behavior
 
 Both the R wrapper and CLI default to `chromosome_selection="intersection"`.
 The native core correctly emits only canonical chromosomes present in both
@@ -798,17 +815,16 @@ intersection happens to contain all canonical chromosomes.
 Targeted inputs, intentionally restricted inputs, and data without Y can finish
 native preprocessing and then fail before analysis.
 
-#### Required correction
+#### Implemented contract
 
-Choose and document one contract:
+`intersection` is the default and is subset-aware end to end. It selects only
+canonical chromosomes represented in both tabix indexes. `canonical24` is an
+explicit strict mode and rejects either input if any canonical chromosome is
+absent. Noncanonical contigs are never silently promoted into the CNV scope.
 
-1. **Minimal current-scope option:** require `canonical24`, make it the only
-   production mode, and reject incomplete input before generating output.
-2. **Subset-aware option:** carry the resolved partition list through GC stats,
-   extraction, segmentation, fitting, results, cytobands, and manifests.
-
-The minimal option is safer if whole-genome canonical input is the only intended
-production scope. Do not retain a public mode that downstream code cannot use.
+The scope sidecar records all 24 canonical presence/selection states plus
+ignored-contig records. `data_rows=0` distinguishes a selected chromosome that
+produced no usable seqz rows from a chromosome that was not selected.
 
 #### Required tests
 
@@ -1106,7 +1122,8 @@ Exit criteria:
 
 Goal: remove modes that are advertised but not executable end to end.
 
-1. Decide canonical24-only versus subset-aware partitions for IO-001.
+1. Keep the completed subset-aware partition contract for IO-001 covered by
+   focused package and end-to-end equality tests.
 2. Fix or remove `breaks.method="fast"` for CNV-005.
 3. Document accepted chromosome names, contigs, assemblies, sex models, and
    sparse-input limits.

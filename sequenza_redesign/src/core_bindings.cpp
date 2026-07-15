@@ -68,16 +68,51 @@ SEXP make_character_vector(const std::vector<std::string>& values) {
     return out;
 }
 
-SEXP make_named_list(SEXP info, SEXP warnings, SEXP out_prefix) {
-    SEXP out = PROTECT(Rf_allocVector(VECSXP, 3));
+SEXP make_numeric_vector(const std::vector<unsigned long long>& values) {
+    SEXP out = PROTECT(Rf_allocVector(REALSXP, static_cast<R_xlen_t>(values.size())));
+    for (R_xlen_t i = 0; i < static_cast<R_xlen_t>(values.size()); ++i) {
+        REAL(out)[i] = static_cast<double>(values[static_cast<size_t>(i)]);
+    }
+    UNPROTECT(1);
+    return out;
+}
+
+SEXP make_named_list(SEXP info,
+                     SEXP warnings,
+                     SEXP out_prefix,
+                     SEXP selection_mode,
+                     SEXP selected_chromosomes,
+                     SEXP normal_chromosomes,
+                     SEXP tumor_chromosomes,
+                     SEXP ignored_normal_contigs,
+                     SEXP ignored_tumor_contigs,
+                     SEXP partition_data_rows,
+                     SEXP partition_byte_sizes) {
+    SEXP out = PROTECT(Rf_allocVector(VECSXP, 11));
     SET_VECTOR_ELT(out, 0, info);
     SET_VECTOR_ELT(out, 1, warnings);
     SET_VECTOR_ELT(out, 2, out_prefix);
+    SET_VECTOR_ELT(out, 3, selection_mode);
+    SET_VECTOR_ELT(out, 4, selected_chromosomes);
+    SET_VECTOR_ELT(out, 5, normal_chromosomes);
+    SET_VECTOR_ELT(out, 6, tumor_chromosomes);
+    SET_VECTOR_ELT(out, 7, ignored_normal_contigs);
+    SET_VECTOR_ELT(out, 8, ignored_tumor_contigs);
+    SET_VECTOR_ELT(out, 9, partition_data_rows);
+    SET_VECTOR_ELT(out, 10, partition_byte_sizes);
 
-    SEXP names = PROTECT(Rf_allocVector(STRSXP, 3));
+    SEXP names = PROTECT(Rf_allocVector(STRSXP, 11));
     SET_STRING_ELT(names, 0, Rf_mkChar("info"));
     SET_STRING_ELT(names, 1, Rf_mkChar("warnings"));
     SET_STRING_ELT(names, 2, Rf_mkChar("out_prefix"));
+    SET_STRING_ELT(names, 3, Rf_mkChar("selection_mode"));
+    SET_STRING_ELT(names, 4, Rf_mkChar("selected_chromosomes"));
+    SET_STRING_ELT(names, 5, Rf_mkChar("normal_chromosomes"));
+    SET_STRING_ELT(names, 6, Rf_mkChar("tumor_chromosomes"));
+    SET_STRING_ELT(names, 7, Rf_mkChar("ignored_normal_contigs"));
+    SET_STRING_ELT(names, 8, Rf_mkChar("ignored_tumor_contigs"));
+    SET_STRING_ELT(names, 9, Rf_mkChar("partition_data_rows"));
+    SET_STRING_ELT(names, 10, Rf_mkChar("partition_byte_sizes"));
     Rf_setAttrib(out, R_NamesSymbol, names);
     UNPROTECT(2);
     return out;
@@ -122,7 +157,9 @@ SEXP run_mpile2seqz_binning_impl(
     sequenza_core::NativeLogger logger{};
     logger.verbose = as_cpp_bool(verboseSEXP, "verbose");
     sequenza_core::NativeError native_error;
-    if (!sequenza_core::run_mpile2seqz_binning(config, &logger, &native_error)) {
+    sequenza_core::RunMpile2SeqzResult native_result;
+    if (!sequenza_core::run_mpile2seqz_binning(
+            config, &native_result, &logger, &native_error)) {
         throw std::runtime_error(
             "[" + native_error.type_name + "] " + native_error.message);
     }
@@ -140,8 +177,34 @@ SEXP run_mpile2seqz_binning_impl(
     SEXP info = PROTECT(make_character_vector(info_messages));
     SEXP warnings = PROTECT(make_character_vector(warning_messages));
     SEXP out_prefix = PROTECT(Rf_mkString(config.out_prefix.c_str()));
-    SEXP result = PROTECT(make_named_list(info, warnings, out_prefix));
-    UNPROTECT(4);
+    SEXP selection_mode = PROTECT(Rf_mkString(native_result.selection_mode.c_str()));
+    SEXP selected_chromosomes =
+        PROTECT(make_character_vector(native_result.selected_chromosomes));
+    SEXP normal_chromosomes =
+        PROTECT(make_character_vector(native_result.normal_chromosomes));
+    SEXP tumor_chromosomes =
+        PROTECT(make_character_vector(native_result.tumor_chromosomes));
+    SEXP ignored_normal_contigs =
+        PROTECT(make_character_vector(native_result.ignored_normal_contigs));
+    SEXP ignored_tumor_contigs =
+        PROTECT(make_character_vector(native_result.ignored_tumor_contigs));
+    SEXP partition_data_rows =
+        PROTECT(make_numeric_vector(native_result.partition_data_rows));
+    SEXP partition_byte_sizes =
+        PROTECT(make_numeric_vector(native_result.partition_byte_sizes));
+    SEXP result = PROTECT(make_named_list(
+        info,
+        warnings,
+        out_prefix,
+        selection_mode,
+        selected_chromosomes,
+        normal_chromosomes,
+        tumor_chromosomes,
+        ignored_normal_contigs,
+        ignored_tumor_contigs,
+        partition_data_rows,
+        partition_byte_sizes));
+    UNPROTECT(12);
     return result;
 }
 

@@ -87,7 +87,18 @@ library(sequenza)
 ```
 
 The redesigned package expects a partitioned *seqz* prefix produced by
-\code{sequenza_core}
+`sequenza_core`. The prefix has a versioned `<prefix>.partitions.tsv` sidecar
+that is the authoritative chromosome contract. It records canonical
+chromosomes present in each pileup, the selected intersection, ignored
+contigs, data-row counts, and byte sizes. R reads only selected partitions
+with data; a selected header-only partition is retained for provenance and
+skipped during analysis.
+
+The default `intersection` mode supports legitimate subsets such as missing Y
+or intentionally restricted inputs. Use `canonical24` when every canonical
+chromosome must be present in both inputs; that mode fails before output if the
+requirement is not met. Partition files without a matching valid sidecar are
+rejected.
 
 ``` r
 data.file <- "/path/to/sample.small.seqz"

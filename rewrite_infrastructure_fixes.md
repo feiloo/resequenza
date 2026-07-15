@@ -87,10 +87,13 @@ explicitly instead of using the broad `_chr*` glob.
 `run_sequenza_redesign.sh` no longer treats 24 nonempty files as a valid cache.
 A reusable partition cache now requires all of the following:
 
-- all 24 canonical partition files;
-- the exact expected seqz header in every partition;
+- a valid versioned `<prefix>.partitions.tsv` scope manifest;
+- exactly the partition files selected by that manifest, with no stale
+  unselected canonical files;
+- the exact expected seqz header and recorded byte size in every selected
+  partition;
 - a completion key committed after partition generation;
-- a SHA-256 manifest covering every expected partition;
+- a SHA-256 manifest covering the scope manifest and every selected partition;
 - successful content verification of every manifest entry;
 - a key matching the current inputs, configuration, code, and tool identity.
 
@@ -109,6 +112,14 @@ The cache key records:
 
 The SHA-256 manifest is written before the key. The key is the final completion
 marker, so an interrupted metadata commit cannot produce a reusable cache.
+
+The native result reports the resolved canonical set, canonical chromosomes
+present in each pileup, ignored contigs, and per-partition row/byte counts. The
+R wrapper atomically publishes those values as the scope manifest only after
+all native workers succeed. `intersection` can therefore produce a legitimate
+subset end to end, while `canonical24` remains the strict all-chromosome mode.
+Selected header-only partitions are recorded but excluded from GC statistics
+and extraction.
 
 Existing legacy, partial, stale, malformed, or corrupted cache artifacts are
 not overwritten automatically. The run fails and prints an explicit cleanup
@@ -230,9 +241,10 @@ was absent. The nominally strict composition path also set
 - Strict checks run with `_R_CHECK_FORCE_SUGGESTS_=true`.
 - `testthat` remains a `Suggests` dependency, not a runtime dependency.
 
-This made the package gate honestly red: the suite currently has 30 passing
-assertions, one warning, four assertion failures, and one error. Those existing
-test failures are no longer hidden by a successful skip.
+This made the package gate honestly red. Subsequent partition-contract and
+typed-reader fixes reduced the focused installed-package suite to one remaining
+cytoband arm-lookup failure and its coercion warning. That failure is no longer
+hidden by a successful skip.
 
 ## Safe R/C++ Error Boundary
 

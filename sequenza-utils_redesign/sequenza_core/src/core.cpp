@@ -83,6 +83,11 @@ struct BinnedWindowState {
     }
 };
 
+struct PartitionOutputStats {
+    unsigned long long line_count = 0;
+    unsigned long long byte_size = 0;
+};
+
 using PileupRow = PileupRecord;
 
 std::string join_strings(const std::vector<std::string>& items,
@@ -104,7 +109,9 @@ void filter_auto_regions_native(const std::vector<std::string>& region_names,
                                 std::vector<std::string>* kept,
                                 std::vector<std::string>* ignored_noncanonical_chr,
                                 std::vector<std::string>* ignored_nonchr);
-bool process_region_task(const RegionTask& task, NativeError* error);
+bool process_region_task(const RegionTask& task,
+                         PartitionOutputStats* output_stats,
+                         NativeError* error);
 
 std::string strip_trailing_newline(const std::string& line) {
     if (!line.empty() && line.back() == '\n') {
@@ -525,12 +532,17 @@ int interval_relation(int position, int start, int end) {
 bool write_all(FILE* file,
                const std::string& text,
                NativeError* error,
-               const std::string& path) {
+               const std::string& path,
+               PartitionOutputStats* output_stats = nullptr) {
     size_t written = fwrite(text.data(), 1, text.size(), file);
     if (written != text.size()) {
         error->type_name = "OSError";
         error->message = "failed to write output file " + path + ": " + std::strerror(errno);
         return false;
+    }
+    if (output_stats != nullptr) {
+        output_stats->line_count += static_cast<unsigned long long>(
+            std::count(text.begin(), text.end(), '\n'));
     }
     return true;
 }
@@ -714,6 +726,34 @@ void split_lines_nonempty(const std::string& text, std::vector<std::string>* out
 std::vector<std::string> sorted_unique_strings(const std::vector<std::string>& items) {
     std::set<std::string> dedup(items.begin(), items.end());
     return std::vector<std::string>(dedup.begin(), dedup.end());
+}
+
+std::vector<std::string> canonical_region_names(
+        const std::vector<ParsedRegion>& regions) {
+    std::set<std::string> present;
+    for (const ParsedRegion& region : regions) {
+        present.insert(region.chromosome);
+    }
+
+    std::vector<std::string> ordered;
+    for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
+        if (present.find(chromosome) != present.end()) {
+            ordered.emplace_back(chromosome);
+        }
+    }
+    return ordered;
+}
+
+std::vector<std::string> missing_canonical_chromosomes(
+        const std::vector<std::string>& present) {
+    std::set<std::string> present_set(present.begin(), present.end());
+    std::vector<std::string> missing;
+    for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
+        if (present_set.find(chromosome) == present_set.end()) {
+            missing.emplace_back(chromosome);
+        }
+    }
+    return missing;
 }
 
 bool validate_run_config(const RunMpile2SeqzConfig& config, NativeError* error) {
@@ -983,7 +1023,11 @@ bool build_region_tasks_checked(const RunMpile2SeqzConfig& config,
 
 bool run_region_tasks_checked(const std::vector<RegionTask>& tasks,
                               int nproc,
+                              std::vector<PartitionOutputStats>* output_stats,
                               NativeError* error) {
+    if (output_stats != nullptr) {
+        output_stats->assign(tasks.size(), PartitionOutputStats{});
+    }
     if (tasks.empty()) {
         return true;
     }
@@ -1004,12 +1048,17 @@ bool run_region_tasks_checked(const std::vector<RegionTask>& tasks,
                 return;
             }
             NativeError task_error;
-            if (!process_region_task(tasks[task_idx], &task_error)) {
+            PartitionOutputStats task_stats;
+            if (!process_region_task(
+                    tasks[task_idx], &task_stats, &task_error)) {
                 std::lock_guard<std::mutex> lock(error_mutex);
                 if (!failed.exchange(true)) {
                     first_error = task_error;
                 }
                 return;
+            }
+            if (output_stats != nullptr) {
+                (*output_stats)[task_idx] = task_stats;
             }
         }
     };
@@ -1093,15 +1142,26 @@ bool prepare_parallel_prerequisites_checked(const std::string& tabix_bin,
 
 bool resolve_regions_for_parallel_checked(const RunMpile2SeqzConfig& config,
                                           std::vector<ParsedRegion>* regions,
+                                          RunMpile2SeqzResult* selection_result,
                                           NativeLogger* logger,
                                           NativeError* error) {
     if (!config.explicit_regions.empty()) {
-        return parse_region_specs_checked(
+        if (!parse_region_specs_checked(
             config.explicit_regions,
             "--chromosome",
             false,
             regions,
-            error);
+            error)) {
+            return false;
+        }
+        selection_result->selection_mode = "explicit";
+        selection_result->selected_chromosomes = canonical_region_names(*regions);
+        logger->info(
+            "Explicit chromosome selection resolved " +
+            std::to_string(selection_result->selected_chromosomes.size()) +
+            " partition(s): " +
+            join_strings(selection_result->selected_chromosomes, ", "));
+        return true;
     }
 
     std::vector<std::string> normal_region_names;
@@ -1166,19 +1226,75 @@ bool resolve_regions_for_parallel_checked(const RunMpile2SeqzConfig& config,
         return false;
     }
 
-    return resolve_region_selection_checked(
+    if (!resolve_region_selection_checked(
         normal_regions,
         tumor_regions,
         config.chromosome_selection,
         config.normal_path,
         config.tumor_path,
         regions,
-        error);
+        error)) {
+        return false;
+    }
+
+    selection_result->selection_mode = config.chromosome_selection;
+    selection_result->selected_chromosomes = canonical_region_names(*regions);
+    selection_result->normal_chromosomes = canonical_region_names(normal_regions);
+    selection_result->tumor_chromosomes = canonical_region_names(tumor_regions);
+    selection_result->ignored_normal_contigs = ignored_noncanonical_chr;
+    selection_result->ignored_normal_contigs.insert(
+        selection_result->ignored_normal_contigs.end(),
+        ignored_nonchr.begin(),
+        ignored_nonchr.end());
+    selection_result->ignored_normal_contigs =
+        sorted_unique_strings(selection_result->ignored_normal_contigs);
+    selection_result->ignored_tumor_contigs = tumor_ignored_noncanonical_chr;
+    selection_result->ignored_tumor_contigs.insert(
+        selection_result->ignored_tumor_contigs.end(),
+        tumor_ignored_nonchr.begin(),
+        tumor_ignored_nonchr.end());
+    selection_result->ignored_tumor_contigs =
+        sorted_unique_strings(selection_result->ignored_tumor_contigs);
+
+    logger->info(
+        "Chromosome selection resolved " +
+        std::to_string(selection_result->selected_chromosomes.size()) +
+        " partition(s): " +
+        join_strings(selection_result->selected_chromosomes, ", "));
+
+    if (config.chromosome_selection == "intersection" &&
+        selection_result->selected_chromosomes.size() <
+            CANONICAL_CHROMOSOMES_NATIVE.size()) {
+        std::vector<std::string> details;
+        const std::vector<std::string> missing_normal =
+            missing_canonical_chromosomes(selection_result->normal_chromosomes);
+        const std::vector<std::string> missing_tumor =
+            missing_canonical_chromosomes(selection_result->tumor_chromosomes);
+        if (!missing_normal.empty()) {
+            details.push_back(
+                "absent from normal: " + join_strings(missing_normal, ", "));
+        }
+        if (!missing_tumor.empty()) {
+            details.push_back(
+                "absent from tumor: " + join_strings(missing_tumor, ", "));
+        }
+        logger->warning(
+            "chromosome-selection=intersection selected " +
+            std::to_string(selection_result->selected_chromosomes.size()) +
+            " of 24 canonical chromosomes (" +
+            join_strings(selection_result->selected_chromosomes, ", ") + "). " +
+            join_strings(details, " | "));
+    }
+    return true;
 }
 
 bool run_mpile2seqz_binning_checked(const RunMpile2SeqzConfig& config,
+                                    RunMpile2SeqzResult* result,
                                     NativeLogger* logger,
                                     NativeError* error) {
+    if (result != nullptr) {
+        *result = RunMpile2SeqzResult{};
+    }
     if (!validate_run_config(config, error)) {
         return false;
     }
@@ -1201,8 +1317,10 @@ bool run_mpile2seqz_binning_checked(const RunMpile2SeqzConfig& config,
     }
 
     std::vector<ParsedRegion> regions;
+    RunMpile2SeqzResult selection_result;
     logger->info("Resolving chromosome regions");
-    if (!resolve_regions_for_parallel_checked(config, &regions, logger, error)) {
+    if (!resolve_regions_for_parallel_checked(
+            config, &regions, &selection_result, logger, error)) {
         return false;
     }
 
@@ -1224,7 +1342,21 @@ bool run_mpile2seqz_binning_checked(const RunMpile2SeqzConfig& config,
         return false;
     }
     logger->info("Running chromosome workers");
-    return run_region_tasks_checked(tasks, config.nproc, error);
+    std::vector<PartitionOutputStats> output_stats;
+    if (!run_region_tasks_checked(tasks, config.nproc, &output_stats, error)) {
+        return false;
+    }
+    selection_result.partition_data_rows.reserve(output_stats.size());
+    selection_result.partition_byte_sizes.reserve(output_stats.size());
+    for (const PartitionOutputStats& stats : output_stats) {
+        selection_result.partition_data_rows.push_back(
+            stats.line_count > 0 ? stats.line_count - 1 : 0);
+        selection_result.partition_byte_sizes.push_back(stats.byte_size);
+    }
+    if (result != nullptr) {
+        *result = selection_result;
+    }
+    return true;
 }
 
 int index_of_query(const std::vector<std::string>& queries,
@@ -1701,6 +1833,7 @@ bool append_raw_seqz_to_binner(const std::string& raw_line,
                                std::vector<std::string>* buffered_variant_lines,
                                FILE* out_file,
                                const std::string& out_path,
+                               PartitionOutputStats* output_stats,
                                NativeError* error) {
     BinnedRow row;
     if (!parse_binned_row_text_native(raw_line, &row, error)) {
@@ -1718,7 +1851,7 @@ bool append_raw_seqz_to_binner(const std::string& raw_line,
         if (!format_window_text_native(*state, *buffered_variant_lines, &flushed, error)) {
             return false;
         }
-        if (!write_all(out_file, flushed, error, out_path)) {
+        if (!write_all(out_file, flushed, error, out_path, output_stats)) {
             return false;
         }
         buffered_variant_lines->clear();
@@ -1732,6 +1865,7 @@ bool flush_binner_state(BinnedWindowState* state,
                         std::vector<std::string>* buffered_variant_lines,
                         FILE* out_file,
                         const std::string& out_path,
+                        PartitionOutputStats* output_stats,
                         NativeError* error) {
     if (state->is_empty()) {
         return true;
@@ -1740,7 +1874,7 @@ bool flush_binner_state(BinnedWindowState* state,
     if (!format_window_text_native(*state, *buffered_variant_lines, &flushed, error)) {
         return false;
     }
-    return write_all(out_file, flushed, error, out_path);
+    return write_all(out_file, flushed, error, out_path, output_stats);
 }
 
 bool compute_seqz_line_text(const RegionTask& task,
@@ -1873,7 +2007,10 @@ bool compute_seqz_line_text(const RegionTask& task,
     return true;
 }
 
-bool process_region_task(const RegionTask& task, NativeError* error) {
+bool process_region_task(const RegionTask& task,
+                         PartitionOutputStats* output_stats,
+                         NativeError* error) {
+    *output_stats = PartitionOutputStats{};
     if (!ensure_directory_exists(dirname_of(task.out_path), error)) {
         return false;
     }
@@ -1920,7 +2057,7 @@ bool process_region_task(const RegionTask& task, NativeError* error) {
     }
 
     std::string header = "chromosome\tposition\tbase.ref\tdepth.normal\tdepth.tumor\tdepth.ratio\tAf\tBf\tzygosity.normal\tGC.percent\tgood.reads\tAB.normal\tAB.tumor\ttumor.strand\n";
-    if (!write_all(out_file, header, error, task.out_path)) {
+    if (!write_all(out_file, header, error, task.out_path, output_stats)) {
         fclose(out_file);
         return false;
     }
@@ -2029,7 +2166,8 @@ bool process_region_task(const RegionTask& task, NativeError* error) {
                     if (!raw_seqz_line.empty() &&
                         !append_raw_seqz_to_binner(
                             raw_seqz_line, task.window, &state,
-                            &buffered_variant_lines, out_file, task.out_path, error)) {
+                            &buffered_variant_lines, out_file, task.out_path,
+                            output_stats, error)) {
                         fclose(out_file);
                         NativeError ignore;
                         close_tabix_reader(&normal_reader, task.normal_path, &ignore);
@@ -2056,7 +2194,9 @@ bool process_region_task(const RegionTask& task, NativeError* error) {
         }
     }
 
-    if (!flush_binner_state(&state, &buffered_variant_lines, out_file, task.out_path, error)) {
+    if (!flush_binner_state(
+            &state, &buffered_variant_lines, out_file, task.out_path,
+            output_stats, error)) {
         fclose(out_file);
         NativeError ignore;
         close_tabix_reader(&normal_reader, task.normal_path, &ignore);
@@ -2075,6 +2215,13 @@ bool process_region_task(const RegionTask& task, NativeError* error) {
         !close_tabix_reader(&tumor_reader, task.tumor_path, error)) {
         return false;
     }
+    struct stat output_stat;
+    if (stat(temp_path.c_str(), &output_stat) != 0 || output_stat.st_size < 0) {
+        error->type_name = "OSError";
+        error->message = "failed to stat completed output file " + temp_path +
+                         ": " + std::string(std::strerror(errno));
+        return false;
+    }
     if (rename(temp_path.c_str(), task.out_path.c_str()) != 0) {
         error->type_name = "OSError";
         error->message = "failed to commit output file " + task.out_path +
@@ -2082,6 +2229,8 @@ bool process_region_task(const RegionTask& task, NativeError* error) {
         return false;
     }
     temp_guard.committed = true;
+    output_stats->byte_size =
+        static_cast<unsigned long long>(output_stat.st_size);
     return true;
 }
 
@@ -2382,13 +2531,20 @@ bool resolve_region_selection(const std::vector<ParsedRegion>& normal_regions,
 bool write_binned_seqz(const std::vector<RegionTask>& tasks,
                        int nproc,
                        NativeError* error) {
-    return run_region_tasks_checked(tasks, nproc, error);
+    return run_region_tasks_checked(tasks, nproc, nullptr, error);
 }
 
 bool run_mpile2seqz_binning(const RunMpile2SeqzConfig& config,
                             NativeLogger* logger,
                             NativeError* error) {
-    return run_mpile2seqz_binning_checked(config, logger, error);
+    return run_mpile2seqz_binning_checked(config, nullptr, logger, error);
+}
+
+bool run_mpile2seqz_binning(const RunMpile2SeqzConfig& config,
+                            RunMpile2SeqzResult* result,
+                            NativeLogger* logger,
+                            NativeError* error) {
+    return run_mpile2seqz_binning_checked(config, result, logger, error);
 }
 
 void emit_logs_to_stderr(const NativeLogger& logger) {
