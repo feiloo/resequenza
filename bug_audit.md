@@ -1,0 +1,1221 @@
+# Sequenza and Resequenza Correctness Bug Audit
+
+## Document Status
+
+- Audit date: 2026-07-15
+- Repository branch at audit time: `production_readyness`
+- Status: open findings; fixes not yet implemented
+- Scope: functional and scientific correctness of the original Sequenza path and
+  the rewrite/port currently represented by `sequenza_redesign` and
+  `sequenza_core`
+- Primary concern: correctness of CNV preprocessing, segmentation, purity/ploidy
+  fitting, allele-specific copy-number assignment, and result reuse
+
+This document is the defect register and remediation plan produced by a focused
+source and behavior audit. It is not a claim that every possible statistical or
+biological failure mode has been found.
+
+## Terminology
+
+The names below are used consistently in this document:
+
+- **Original** means the historical R package in `sequenza/` and Python
+  preprocessing implementation in `sequenza-utils/`.
+- **Rewrite** or **resequenza** means the R package in `sequenza_redesign/`, its
+  native C++ backend in `sequenza-utils_redesign/sequenza_core/`, and the
+  `run_sequenza_redesign.sh` execution path.
+- **Parity** means that the rewrite produces the same result as the original for
+  a particular input and configuration.
+- **Correctness** means that the result satisfies the intended input semantics,
+  interval semantics, statistical model, and biological invariants. Parity is
+  useful evidence for compatibility, but it is not by itself evidence of
+  correctness.
+- **Inherited bug** means incorrect original behavior that was retained in the
+  rewrite. Such a bug is not an acceptable compatibility target for production
+  behavior.
+
+## Executive Conclusion
+
+The rewrite reproduces the original on the cached canonical WES fixture, but
+the original is not a safe correctness oracle. Several defects in the original
+CNV path are also present in the rewrite. The most serious verified defect is
+that zero segment uncertainty can produce arbitrary copy-number assignments and
+`LPP=-Inf`. This condition is present in real cached WES output, not only in a
+synthetic edge case.
+
+The audit identified:
+
+- 1 critical inherited CNV-calling defect
+- 5 high-severity correctness or test-gate defects
+- 6 medium-severity functional defects
+- 3 lower-priority hardening issues
+
+The rewrite must not be called production-ready until all critical and high
+findings are fixed, the affected medium findings are either fixed or removed
+from the supported interface, and the package tests are proven to execute.
+
+## Finding Summary
+
+| ID | Severity | Origin | Summary | Status |
+|---|---|---|---|---|
+| CNV-001 | Critical | Inherited | Zero or invalid segment uncertainty can select arbitrary CN states | Open |
+| CNV-002 | High | Inherited/configuration | `chrX`/`chrY` are not recognized by `X`/`Y` defaults | Open |
+| PRE-001 | High | Inherited | Boundary variants receive the preceding bin's GC value | Open |
+| OPS-001 | High | Rewrite | Partial or stale outputs can be treated as valid cache entries | Open |
+| PRE-002 | High | Inherited and rewrite-exposed | Tumor, normal, and FASTA reference consistency is not enforced | Open |
+| QA-001 | High | Rewrite test gate | The strict package path can silently skip all `testthat` tests | Open |
+| CNV-003 | Medium | Inherited | Missing ratios remain in the weighted denominator | Open |
+| CNV-004 | Medium | Inherited | Segment-start observations can be dropped | Open |
+| CNV-005 | Medium | Inherited/vendored | Fast segmentation fails on canonical `chr...` names | Open |
+| IO-001 | Medium | Rewrite | `intersection` partition output conflicts with a canonical-24 reader | Open |
+| PRE-003 | Medium | Rewrite | Mpileup reference-skip tokens desynchronize base qualities | Open |
+| CNV-006 | Medium | Inherited | Sparse chromosomes can produce malformed windows | Open |
+
+## Audit Scope
+
+### Included
+
+The audit followed data through these layers:
+
+1. Tumor/normal pileup interpretation.
+2. Reference-base and GC-context handling.
+3. Seqz generation and binning.
+4. Partition discovery and reuse.
+5. Window construction and segmentation.
+6. Purity/ploidy fitting inputs.
+7. Segment-level allele-specific CN assignment.
+8. Sex-chromosome handling.
+9. Equality tests, package tests, and build/check behavior.
+10. Cached WES result evidence already present in the repository workspace.
+
+### Not Included
+
+This audit did not establish clinical validity or compare calls against an
+independent truth set. It also did not perform a new full WES or full WGS run.
+Those are later acceptance gates after the deterministic defects below are
+fixed.
+
+The following areas need separate statistical or domain review:
+
+- calibration of purity/ploidy likelihood thresholds
+- expected CN accuracy against truth-labelled tumors
+- sensitivity to tumor purity, subclonality, coverage, and mapping artifacts
+- expected behavior in highly rearranged or aneuploid genomes
+- clinical reporting and interpretation
+
+## Method and Evidence
+
+The audit used four kinds of evidence:
+
+1. Differential source review between `sequenza/` and `sequenza_redesign/`, and
+   between `sequenza-utils/` and `sequenza_core`.
+2. Focused, small R and parser probes for boundary and invalid-value behavior.
+3. Existing unit and command tests, including inspection of what the tests do
+   and do not generate.
+4. Cached WES outputs from the original and rewrite paths.
+
+At audit time, the four files compared by the equality harness had identical
+SHA-256 values:
+
+| Output | SHA-256 in both paths |
+|---|---|
+| `tumor_vs_normal_segments.txt` | `2f76004151e2d0729bb6af1924cddde2e93941e6d3f8466d6b370641a8455204` |
+| `tumor_vs_normal_mutations.txt` | `b886fa4a63e90c09a1ff1a4b1e31e11ee09737b16c13991085981d96491acc37` |
+| `tumor_vs_normal_alternative_solutions.txt` | `49b95a15d3777b32856888984efba84e91299c77e2a0bc0cd278acda77b6881e` |
+| `tumor_vs_normal_confints_CP.txt` | `52cad41a446690999b3dd3e2e66209fa87a20f53e99e5dfff1b87dce38a16a08` |
+
+This exact match is important compatibility evidence. It also demonstrates the
+central audit warning: both paths can agree exactly while both contain the same
+incorrect CN calls.
+
+Focused C++/Python seqz tests passed in the available environment. The broader
+Python discovery run reported 33 tests: 25 passed, six command-level tests
+failed because `tabix` was unavailable in the host environment, and two were
+skipped for the same environment limitation. The package check log showed that
+the R `testthat` suite was skipped entirely.
+
+## Severity Definitions
+
+- **Critical**: can directly produce scientifically incorrect primary CNV calls
+  on plausible input without a hard failure.
+- **High**: can materially corrupt CNV inputs/results, apply the wrong biological
+  model, reuse invalid results, or create false confidence in the release gate.
+- **Medium**: breaks an advertised mode or a realistic edge case, or introduces
+  a localized but meaningful numerical/functional error.
+- **Low**: hardening or packaging issue with limited immediate effect on the
+  main tested path.
+
+## Detailed Findings
+
+### CNV-001: Zero Uncertainty Can Produce Arbitrary Copy Number
+
+- **Severity:** Critical
+- **Origin:** Inherited from the original R implementation
+- **Affected stage:** Segment-level allele-specific CN assignment
+
+#### Affected code
+
+- `sequenza/R/bayes.R:65`
+- `sequenza/R/results.R:124`
+- `sequenza_redesign/R/bayes.R:65`
+- `sequenza_redesign/R/fit.R:25`
+- `sequenza_redesign/R/results.R:143`
+
+#### Observed behavior
+
+`baf.bayes()` calculates likelihood scales as:
+
+```r
+sd.ratio / sqrt(weight.ratio)
+sd.Bf / sqrt(weight.Bf)
+```
+
+It checks whether values are `NA`, but it does not require the standard
+deviations and weights to be finite and strictly positive. When a segment has
+`sd.ratio == 0` or `sd.BAF == 0`, the Student-t likelihood calculation can
+produce nonfinite scores. `which.max()` then selects a model row despite the
+likelihood vector no longer representing a valid comparison.
+
+A focused probe with diploid-looking input (`depth.ratio=1`, `Bf=0.5`) and zero
+uncertainties returned `CNt=1`, `A=1`, `B=0`, and `LPP=-Inf`. That result is an
+implementation artifact rather than a supported statistical conclusion.
+
+The cached original and rewrite WES segment files each contain nine rows with
+`LPP=-Inf`. A concrete rewrite example is:
+
+- `ephemeral_build_testdata/out_wes_redesign300/results/tumor_vs_normal_segments.txt:266`
+- chromosome `chr14`
+- `sd.BAF=0`
+- `depth.ratio=2.95548496348871`
+- selected `CNt=1`
+- `LPP=-Inf`
+
+The original calculates average segment uncertainties in
+`sequenza/R/results.R:124`, but those values are not used to repair or replace
+invalid per-segment values. The rewrite locally replaces zero values while
+fitting in `sequenza_redesign/R/fit.R:29`, but that local copy does not repair
+the segment values later passed by `sequenza.prepare.results()`. It also fails
+when every observed standard deviation is zero because the maximum remains
+zero.
+
+#### Correctness impact
+
+This defect changes the primary result: total and allele-specific copy number.
+It can also contaminate downstream LOH interpretation and mutation copy-number
+assignment. Since the output is syntactically valid, users and pipelines may
+accept the call without noticing that the likelihood was nonfinite.
+
+#### Required correction
+
+Implement one shared uncertainty-normalization function and use it before both
+global fitting and final segment assignment.
+
+The function must:
+
+1. Reject nonfinite or nonpositive weights.
+2. Separate valid positive finite uncertainties from zero, missing, and
+   nonfinite values.
+3. Derive a documented pooled fallback independently for depth ratio and BAF
+   from valid segments.
+4. Apply a defensible lower uncertainty floor so a numerically exact segment
+   does not imply infinite statistical certainty.
+5. Omit a likelihood component when there is no defensible uncertainty estimate
+   for that component, or fail explicitly if no model remains evaluable.
+6. Reject any result containing a nonfinite posterior score before writing it.
+
+The preferred initial policy is a robust pooled estimate from strictly positive
+finite segment SDs, with a separately documented minimum floor. If no positive
+SD exists for one signal, do not silently substitute zero; either use the other
+signal alone or stop with a diagnostic. The exact floor is a statistical design
+decision and must be recorded in code documentation and tests.
+
+#### Required tests
+
+- A diploid synthetic segment with zero BAF SD returns a finite score and the
+  expected diploid state.
+- Zero ratio SD, zero BAF SD, both zero, `NA`, `NaN`, and `Inf` are tested
+  separately.
+- Zero or negative weights fail clearly.
+- An all-zero-SD chromosome does not select an arbitrary first model row.
+- Every written segment has finite `LPP`, or an explicit documented missing
+  state if the model intentionally declines to call it.
+- The cached nine nonfinite WES rows are eliminated or explicitly marked
+  uncallable after recomputation.
+
+#### Definition of done
+
+No CN state may be selected from an all-nonfinite likelihood vector. The WES and
+WGS gates must report zero nonfinite likelihoods and zero silently arbitrary CN
+calls.
+
+### CNV-002: Sex-Chromosome Labels Do Not Match Pipeline Output
+
+- **Severity:** High
+- **Origin:** Inherited R defaults combined with current GRCh38 naming
+- **Affected stage:** Fitting, CN assignment, mutation CN assignment
+
+#### Affected code
+
+- `sequenza-utils_redesign/sequenza_core/src/core.cpp:38`
+- `sequenza/R/fit.R:1`
+- `sequenza/R/results.R:115`
+- `sequenza_redesign/R/fit.R:1`
+- `sequenza_redesign/R/results.R:98`
+- `run_sequenza_redesign.sh:439`
+- `run_sequenza_cnv.sh:590`
+
+#### Observed behavior
+
+The native preprocessing path emits canonical chromosome names `chr1` through
+`chr22`, `chrX`, and `chrY`. The R API defaults use:
+
+```r
+XY = c(X = "X", Y = "Y")
+```
+
+No normalization occurs before comparisons. Therefore:
+
+- a female run does not recognize `chrY` as Y and does not exclude it;
+- a male run does not recognize `chrX` or `chrY` as haploid normal chromosomes;
+- mutation calls on male X/Y use `CNn=2` rather than `CNn=1`;
+- the command-line runners do not expose sex and silently use `female=TRUE`.
+
+The cached result contains a `chrY` segment even though the default female path
+was used:
+
+- `ephemeral_build_testdata/out_wes_redesign300/results/tumor_vs_normal_segments.txt:382`
+- selected `CNt=3`, `A=2`, `B=1`
+
+#### Correctness impact
+
+The wrong normal copy-number model changes X/Y likelihoods and allele-specific
+CN calls. Female Y output is also biologically inconsistent with the configured
+model unless the input has a specifically documented Y-like mapping artifact
+policy.
+
+#### Required correction
+
+1. Add one chromosome canonicalization function used by extraction,
+   segmentation, fitting, results, cytobands, and partition discovery.
+2. Choose one internal convention. For the current GRCh38 pipeline, use
+   `chr1`...`chrY` internally.
+3. Replace hardcoded `X`/`Y` comparisons with normalized labels.
+4. Add a required or prominently explicit CLI option such as
+   `--sex female|male`. Avoid an invisible default in production execution.
+5. Pass the same sex configuration to `sequenza.fit()` and
+   `sequenza.results()`.
+6. Define how unknown or unreported sex is handled. It must not silently select
+   the female model.
+
+#### Required tests
+
+- Female fixture: Y is excluded according to the documented policy.
+- Male fixture: X/Y use `CNn=1` in segment and mutation calculations.
+- `X`, `Y`, `chrX`, and `chrY` normalize identically.
+- Mixed naming in one input is rejected rather than partially normalized.
+- CLI sex reaches both fitting and result construction.
+
+#### Definition of done
+
+Every X/Y result must carry the intended normal-copy-number model, and the
+selected sex must be present in the run manifest and result metadata.
+
+### PRE-001: Boundary Variants Receive the Previous Bin's GC
+
+- **Severity:** High
+- **Origin:** Inherited from Python and deliberately preserved in C++
+- **Affected stage:** Seqz binning and GC normalization input
+
+#### Affected code
+
+- `sequenza-utils/sequenza/seqz.py:177`
+- `sequenza-utils_redesign/sequenza_core/src/core.cpp:1697`
+- `sequenza-utils_redesign/test/test_seqz.py:135`
+
+#### Observed behavior
+
+The original binner appends a variant row to `buffer_line` before deciding that
+the row starts a new window. It then flushes the previous window and replaces
+the GC value of every buffered variant, including the new-window variant, with
+the previous window's average GC.
+
+The C++ implementation reproduces the same ordering: it adds the current
+variant to `buffered_variant_lines` before calling
+`should_start_new_window()`. The existing test explicitly names and preserves
+the behavior. In its fixture, a variant at position 160 with source GC 50 is
+written with GC 60 from the preceding window.
+
+#### Correctness impact
+
+The first retained variant after each crossed window or chromosome boundary can
+receive the wrong GC covariate. That value feeds GC correction and can alter
+adjusted depth ratios, segmentation, mutation rows, and ultimately CN calls.
+The number of affected rows scales with genome size and bin boundaries.
+
+#### Required correction
+
+Reorder the binner:
+
+1. Parse the current row.
+2. If it begins a new window, flush only the previous window and its variants.
+3. Reset and initialize the new window.
+4. Add the current row to the new window.
+5. Buffer the current variant for the new window.
+
+The original implementation may retain a separately named legacy mode only for
+reproducibility. Correct behavior must be the production default.
+
+#### Required tests
+
+- A variant exactly at the first position beyond a window receives the new
+  window GC.
+- A variant at a chromosome transition receives the new chromosome/window GC.
+- Nonvariant boundary rows are assigned once and only once.
+- Empty, single-row, exact-boundary, and multi-window fixtures are covered.
+- Tests assert independently calculated expected values, not merely Python/C++
+  equality.
+
+#### Definition of done
+
+Each variant's binned GC must be derived from the window containing that
+variant. Corrected C++ and corrected reference behavior must agree.
+
+### OPS-001: Cache Validation Can Accept Partial or Stale Results
+
+- **Severity:** High
+- **Origin:** Rewrite orchestration
+- **Affected stage:** Preprocessing, package installation, equality testing
+
+#### Affected code
+
+- `sequenza-utils_redesign/sequenza_core/src/core.cpp:1864`
+- `run_sequenza_redesign.sh:201`
+- `run_sequenza_redesign.sh:352`
+- `compute_pileup.sh:228`
+- `test_redesign_equal.sh:1282`
+
+#### Failure mode A: interrupted partition generation
+
+Each worker opens its final partition path and immediately writes a header. If
+the process is killed, runs out of memory, loses disk space, or fails while
+reading tabix data, nonempty final files can remain. The runner treats all 24
+nonempty files as a complete cache. A set of header-only or truncated files can
+therefore bypass preprocessing on the next run.
+
+#### Failure mode B: semantic cache staleness
+
+Partition reuse does not bind outputs to:
+
+- normal and tumor pileup identity
+- pileup index identity
+- reference FASTA and FAI identity
+- assembly
+- region selection
+- bin and GC window sizes
+- depth and allele thresholds
+- core build/source identity
+- expected row counts or final status
+
+Changing one of those inputs while retaining the same output prefix can reuse a
+scientifically unrelated result.
+
+`compute_pileup.sh` similarly reuses a nonempty indexed output without proving
+which BAM, reference, chromosome list, or command options produced it.
+
+#### Failure mode C: stale installed native package
+
+The redesign package-install cache watches R files, `DESCRIPTION`, and
+`NAMESPACE`, but not all C++ sources, headers, `Makevars`, packaged data, or
+bundled core files. A C++-only change can leave an older installed shared object
+active.
+
+#### Failure mode D: false equality reuse
+
+The equality harness reuses a result tree when only the segment output exists.
+It does not prove that the mutations, confidence intervals, alternative
+solutions, inputs, code version, or configuration belong to the same run.
+
+#### Correctness impact
+
+These failures can produce a successful command or equality result from stale,
+truncated, or mismatched data. This is more dangerous than a clean failure
+because the output appears current.
+
+#### Required correction
+
+1. Write every partition to a unique temporary path in the destination
+   filesystem.
+2. Close and validate the file before an atomic rename to its final path.
+3. Remove temporary files after failure, but do not silently repair an existing
+   final artifact whose recorded hash does not match.
+4. Write one atomic completion manifest only after all partitions validate.
+5. Validate the manifest before reuse.
+6. Hash the full package source set for install reuse, including R, C++, headers,
+   `Makevars`, metadata, and generated package data.
+7. Give the equality result tree its own manifest and require all compared
+   outputs.
+
+A partition manifest should include at least:
+
+- manifest schema version
+- program/package version and source/build identifier
+- hashes or immutable content identifiers for normal pileup, tumor pileup,
+  indices, FASTA, and FAI
+- assembly and sex model
+- normalized region list
+- all preprocessing thresholds and window sizes
+- expected and actual partition set
+- header/schema version and row count per partition
+- hash and byte size per completed partition
+- successful completion marker and timestamp
+
+Thread count may be recorded for provenance but should not affect semantic
+cache validity if serial and parallel execution is guaranteed deterministic.
+
+#### Required tests
+
+- Kill generation after headers are written; the next run must not reuse it.
+- Truncate one partition; validation must fail before R analysis.
+- Change one input hash or option while keeping the prefix; reuse must fail.
+- Modify only a C++ source file; package installation must rebuild.
+- Remove one equality output while keeping segments; the harness must rerun or
+  fail according to policy.
+- Existing mismatched cache artifacts must fail with expected hash, actual hash,
+  path, and a manual cleanup command. They must not be overwritten automatically.
+
+#### Definition of done
+
+No cache entry is reusable without a matching completion manifest and validated
+artifacts. Interrupted runs cannot leave final-looking output.
+
+### PRE-002: Cross-Input and FASTA Reference Consistency Is Not Enforced
+
+- **Severity:** High
+- **Origin:** The original assumes a shared BAM/FASTA path; the pileup-first
+  rewrite exposes the assumption as a public-input risk
+- **Affected stage:** Pileup parsing and GC calculation
+
+#### Affected code
+
+- `run_sequenza_redesign.sh:258`
+- `sequenza-utils_redesign/sequenza_core/src/core.cpp:1745`
+- `sequenza-utils/sequenza/seqz.py:30`
+
+#### Observed behavior
+
+The runner checks only that pileups, indices, and FASTA exist. For matched
+normal/tumor rows, C++ parses the tumor pileup using `normal_row.ref`; it does not
+first require `tumor_row.ref == normal_row.ref`. Mpileup `.` and `,` tokens are
+therefore interpreted against the normal base even if the tumor file reports a
+different reference.
+
+The supplied FASTA is used for GC windows, but the pipeline does not establish
+that pileup reference bases and contig lengths came from that FASTA. The
+`--assembly hg38` value selects cytobands but does not prove that the FASTA is a
+supported GRCh38 sequence or naming profile.
+
+#### Correctness impact
+
+A normal/tumor reference mismatch corrupts allele counts at affected loci. A
+pileup/FASTA mismatch combines alleles from one reference with GC correction
+and cytobands from another. Both can alter primary CNV results without an
+obvious parser error.
+
+#### Required correction
+
+1. Require equal chromosome, position, and reference base for every paired row.
+2. Report the first mismatch with file names and locus.
+3. Compare pileup reference bases against the supplied FASTA at matched loci,
+   preferably while the FASTA sequence is already available to the native core.
+4. Validate canonical GRCh38 contig names and lengths against an allowlist that
+   supports the explicitly accepted GRCh38 patch variants.
+5. Record FASTA, FAI, and assembly provenance in the run manifest.
+6. Reject mixed naming and unsupported contigs unless a documented filtering
+   policy handles them before the CNV stage.
+
+#### Required tests
+
+- Normal and tumor reference bases differ at one coordinate: hard failure.
+- Pileup and FASTA reference bases differ: hard failure.
+- FAI contig length differs from an accepted GRCh38 profile: hard failure.
+- Each supported GRCh38 patch profile passes.
+- Failure occurs before any final partition is committed.
+
+#### Definition of done
+
+Every allele count, GC value, and cytoband lookup in a run must be tied to one
+validated reference assembly identity.
+
+### QA-001: Strict Package Checking Can Skip the R Test Suite
+
+- **Severity:** High
+- **Origin:** Rewrite build/test infrastructure
+- **Affected stage:** Release confidence
+
+#### Affected code
+
+- `compose_sequenza_redesign_cran_bundle.sh:248`
+- `sequenza_redesign/tests/testthat.R:1`
+- `sequenza_redesign/tests/testthat/test.cytobands.R:17`
+- `sequenza_redesign/tests/testthat/test.read.R:91`
+- `test_redesign_equal.sh:1494`
+
+#### Observed behavior
+
+The bundle script labels its operation a strict `R CMD check --as-cran`, but
+sets `_R_CHECK_FORCE_SUGGESTS_=false`. The test entry point silently prints a
+message and succeeds when `testthat` is absent. The cached check log confirms
+that all `testthat` tests were skipped at
+`ephemeral_build_testdata/sequenza_redesign_cran_bundle/check/sequenza.Rcheck/tests/testthat.Rout:18`.
+
+This skip hides at least two current contradictions:
+
+1. The cytoband test expects `getArms()` to accept `chr1`, `chrX`, and `chrY`,
+   while `numericChrom()` converts those strings to `NA`.
+2. The partition test expects `is.seqz.partition.prefix()` to be false for an
+   incomplete prefix, while the implementation returns true when any one
+   partition exists.
+
+The WES equality harness compares four final files. It does not independently
+assert biological invariants, all intermediate seqz values, finite model
+scores, sex-chromosome behavior, or supported edge cases. Shared defects pass
+the equality gate by construction.
+
+#### Correctness impact
+
+The release gate can report success without executing its unit tests. Equality
+can also promote an inherited defect into the rewrite because the original is
+treated as the expected result.
+
+#### Required correction
+
+1. Make the internal strict build environment install all test dependencies.
+2. Make the strict gate fail if `testthat` is unavailable or if zero tests run.
+3. Keep `testthat` as a build/test dependency only; it need not become a runtime
+   dependency.
+4. Fix currently contradictory tests before enabling the gate.
+5. Add an explicit test-count assertion to CI output.
+6. Split testing into compatibility tests and independent correctness tests.
+
+#### Required test categories
+
+- unit tests with hand-calculated expected values
+- property tests for finite outputs, count conservation, interval assignment,
+  and deterministic parallel behavior
+- parser grammar tests covering all legal mpileup tokens
+- synthetic end-to-end tests with known CN states
+- original/rewrite differential tests that classify expected bug-fix differences
+- WES and WGS integration tests with manifests and resource guards
+
+#### Definition of done
+
+A strict check must fail when tests are missing, skipped, or unexpectedly zero.
+Passing parity alone must never be described as proof of CNV correctness.
+
+### CNV-003: Missing Ratios Remain in the Weighted Denominator
+
+- **Severity:** Medium
+- **Origin:** Inherited
+- **Affected stage:** Segment summary statistics
+
+#### Affected code
+
+- `sequenza/R/segments.R:119`
+- `sequenza/R/segments.R:152`
+- `sequenza_redesign/R/segments.R:117`
+- `sequenza_redesign/R/segments.R:150`
+
+#### Observed behavior
+
+For weighted segment means, the implementation calculates:
+
+```r
+rw <- adjusted.ratio * weight
+sum(rw, na.rm = TRUE) / sum(weight, na.rm = TRUE)
+```
+
+If `adjusted.ratio` is missing but its weight is finite, the numerator omits the
+row and the denominator retains its weight. A focused two-row example with
+equal weights and ratios `NA, 2` returns 1 instead of 2.
+
+#### Correctness impact
+
+The segment depth ratio is biased toward zero whenever invalid ratios coexist
+with valid positive weights. That ratio is a direct input to purity/ploidy and
+segment CN inference.
+
+#### Required correction
+
+Construct one paired validity mask for ratio and weight. Use exactly that mask
+for numerator, denominator, count, and SD. Apply the same rule independently to
+BAF values and BAF weights. If no valid observation remains, return an explicit
+missing segment statistic rather than zero.
+
+#### Required tests
+
+- `NA, 2` with equal weights returns 2 and count 1.
+- `NaN`, `Inf`, nonpositive weights, and all-missing input are covered.
+- Weighted and unweighted paths use consistent valid-row definitions.
+- Segment counts equal the number of observations actually used.
+
+### CNV-004: Segment-Start Observations Can Be Dropped
+
+- **Severity:** Medium
+- **Origin:** Inherited
+- **Affected stage:** Mapping loci into segmented intervals
+
+#### Affected code
+
+- `sequenza/R/segments.R:144`
+- `sequenza/R/segments.R:195`
+- `sequenza_redesign/R/segments.R:134`
+- `sequenza_redesign/R/segments.R:143`
+- `sequenza_redesign/R/segments.R:193`
+
+#### Observed behavior
+
+The code flattens segment starts and ends into one break vector, applies
+`cut()` with default boundary semantics, and then retains alternating rows.
+`cut()` excludes the lowest endpoint unless `include.lowest=TRUE`; later segment
+starts can also be assigned to artificial gap intervals that are subsequently
+discarded.
+
+A focused segment with positions 1, 2, and 3 over interval `[1,3]` reports only
+two ratio and BAF observations.
+
+#### Correctness impact
+
+Counts, weighted means, BAF estimates, and SDs can change at every segment
+boundary. Small segments are disproportionately affected.
+
+#### Required correction
+
+Do not encode segments as alternating `cut()` intervals. Map each locus
+directly to explicit nonoverlapping intervals with documented closed-boundary
+semantics, preferably `[start, end]` for genomic coordinates. Validate that:
+
+- every retained locus belongs to exactly one segment;
+- no locus in a gap is assigned;
+- overlapping segments fail;
+- segment starts and ends are both handled intentionally.
+
+#### Required tests
+
+- Loci exactly at first start, every later start, every end, and just outside.
+- Contiguous, gapped, one-base, and overlapping intervals.
+- Conservation: assigned plus intentionally unassigned loci equals input loci.
+- The three-position example reports count 3.
+
+### CNV-005: Fast Segmentation Fails on Canonical Chromosome Names
+
+- **Severity:** Medium
+- **Origin:** Vendored behavior exposed by rewrite naming
+- **Affected stage:** Optional `breaks.method="fast"` segmentation
+
+#### Affected code
+
+- `sequenza_redesign/R/segments.R:58`
+- `sequenza_redesign/R/numericChrom.r:38`
+- `sequenza_redesign/man/workflow.Rd:60`
+
+#### Observed behavior
+
+`breaks_fast()` passes `chr1`-style names into vendored copynumber functions.
+`numericChrom()` recognizes only numeric names and exact `X`/`Y`, so
+`as.numeric("chr1")` becomes `NA`. A focused `breaks_fast()` probe with `chr1`
+failed with incompatible row counts. Direct calls with `chr1`, `chrX`, and
+`chrY` all normalize to missing values.
+
+The default segmentation path strips the prefix before calling the vendored
+code, which is why the main WES fixture does not expose this defect.
+
+#### Required correction
+
+Normalize chromosome labels once at the package boundary using an anchored
+`^chr` rule. Accept only documented canonical values after normalization and
+reject unknown labels. Remove debug output from `breaks_fast()` and ensure its
+result is normalized back to the package's internal convention exactly once.
+
+#### Required tests
+
+- All segmentation modes accept canonical `chr1`...`chrY` input.
+- Prefix-free and prefixed input produce equivalent results.
+- Unknown contigs fail with a useful error.
+- Cytoband arm assignment and segmentation use the same normalization function.
+
+### IO-001: Intersection Output Conflicts With Canonical-24 Reading
+
+- **Severity:** Medium
+- **Origin:** Rewrite interface contradiction
+- **Affected stage:** Transition from native preprocessing to R analysis
+
+#### Affected code
+
+- `sequenza_redesign/R/sequenza_core_bindings.R:10`
+- `sequenza-utils_redesign/sequenza_core/src/core.cpp:683`
+- `run_sequenza_redesign.sh:26`
+- `run_sequenza_redesign.sh:201`
+- `sequenza_redesign/R/read.R:18`
+- `sequenza_redesign/R/gcstats.R:12`
+
+#### Observed behavior
+
+Both the R wrapper and CLI default to `chromosome_selection="intersection"`.
+The native core correctly emits only canonical chromosomes present in both
+pileups. Downstream shell and R code nevertheless require all 24 partition
+files. Therefore the advertised intersection mode succeeds only when the
+intersection happens to contain all canonical chromosomes.
+
+Targeted inputs, intentionally restricted inputs, and data without Y can finish
+native preprocessing and then fail before analysis.
+
+#### Required correction
+
+Choose and document one contract:
+
+1. **Minimal current-scope option:** require `canonical24`, make it the only
+   production mode, and reject incomplete input before generating output.
+2. **Subset-aware option:** carry the resolved partition list through GC stats,
+   extraction, segmentation, fitting, results, cytobands, and manifests.
+
+The minimal option is safer if whole-genome canonical input is the only intended
+production scope. Do not retain a public mode that downstream code cannot use.
+
+#### Required tests
+
+- Canonical 24 inputs complete end to end.
+- Missing Y has a defined sex-aware policy or fails before output.
+- A three-chromosome intersection either completes end to end or is rejected at
+  argument validation, depending on the selected contract.
+- No mode creates a successful native result that the R layer cannot consume.
+
+### PRE-003: Reference-Skip Tokens Desynchronize Mpileup Qualities
+
+- **Severity:** Medium
+- **Origin:** Rewrite parser divergence
+- **Affected stage:** Allele counting
+
+#### Affected code
+
+- `sequenza-utils_redesign/sequenza_core/src/parsers.cpp:100`
+- `sequenza-utils/sequenza/pileup.py:135`
+- `sequenza-utils_redesign/test/test_seqz.py:20`
+
+#### Observed behavior
+
+Valid mpileup reference-skip tokens `<` and `>` consume a quality position but
+are not nucleotide observations. The C++ parser handles them as unknown tokens:
+it advances the pileup index but not the quality index. The next base is then
+tested against the wrong quality character.
+
+A focused input with pileup `<A`, qualities `I!`, and quality threshold 53
+counts `A` in C++ because it receives the skip token's high quality. The Python
+reference consumes the quality position and rejects the low-quality `A`. The
+same divergence occurs with `>A`.
+
+The current fuzz generator creates only A/C/G/T and reference matches, so it
+cannot discover this grammar error.
+
+#### Correctness impact
+
+Allele counts can be wrong for valid pileups containing reference skips. This is
+less common in ordinary short-read DNA WGS than in spliced data, but the parser
+accepts the input and must implement the grammar correctly.
+
+#### Required correction
+
+Add explicit `<` and `>` handling that consumes one quality character, records
+no nucleotide count, and resets any end-of-read rollback state as required by
+the chosen mpileup semantics. Document every supported token class.
+
+#### Required tests
+
+- `<` and `>` before high- and low-quality bases.
+- Starts, ends, insertions, deletions, deletion placeholders, `N`, and malformed
+  sequences.
+- Property: quality index consumption equals the number of quality-bearing
+  pileup observations.
+- Grammar-aware fuzzing, not only nucleotide-count fuzzing.
+
+### CNV-006: Sparse Chromosomes Can Produce Malformed Windows
+
+- **Severity:** Medium
+- **Origin:** Inherited
+- **Affected stage:** Windowed ratio and BAF summaries
+
+#### Affected code
+
+- `sequenza_redesign/R/extract.R:1`
+- `sequenza_redesign/R/windows.R:17`
+- `sequenza_redesign/R/windows.R:57`
+
+#### Observed behavior
+
+`sequenza.extract()` defaults to overlap 1. For a chromosome span shorter than
+the requested window, the number of constructed windows can become zero.
+The code then uses `1:nWindows`; in R, `1:0` is `c(1, 0)`, not an empty index.
+This can produce an extra malformed window with an `NA` endpoint.
+
+A focused two-position chromosome reproduced two output windows, one with an
+`NA` end, instead of one valid summary or an explicit no-window result.
+
+#### Correctness impact
+
+Sparse WES chromosomes, targeted panels, or restricted test inputs can produce
+malformed segmentation input rather than a clear result.
+
+#### Required correction
+
+Use `seq_len(nWindows)` only after explicitly defining behavior for
+`nWindows <= 0`. Prefer producing one bounded window for a nonempty short span
+when that is statistically meaningful; otherwise return a typed empty result
+with a diagnostic. Apply identical behavior to `windowValues()` and
+`windowBf()`.
+
+#### Required tests
+
+- Empty chromosome, one locus, two loci, span below window, exact window, and
+  span above window.
+- Overlap 0, 1, and larger valid values.
+- No result may contain an `NA` start or end.
+- Window counts and bounds are deterministic.
+
+## Secondary Hardening Findings
+
+These are not currently ranked as primary CNV correctness blockers, but should
+be resolved before release.
+
+### HARD-001: Cleanup Matches an Overbroad Filename Prefix
+
+`cleanup_partition_outputs_checked()` deletes every regular file beginning with
+`<prefix>_chr`, not only exact canonical partition names. An unrelated file such
+as `<prefix>_chr_notes` can be removed. See
+`sequenza-utils_redesign/sequenza_core/src/core.cpp:858`. Restrict deletion to
+the exact normalized output set or files listed in the previous manifest.
+
+### HARD-002: R Termination Entry Points Are Called Across C++ Frames
+
+The native binding calls `Rf_error()` from helper functions and catch blocks in
+`sequenza_redesign/src/core_bindings.cpp:12`. `R CMD check` warns about compiled
+code calling terminating R entry points. A long jump can skip C++ destructors.
+Convert validation failures to C++ exceptions or error values, leave C++ object
+scopes normally, and call the R error boundary only from a safe outer layer or
+use the appropriate R unwind-protection mechanism.
+
+### HARD-003: Cytoband Preparation Is Not Uniformly Enforced
+
+The dedicated build wrapper verifies and regenerates minimized cytobands, but
+the CRAN composition path copies the generated package artifact directly in
+`compose_sequenza_redesign_cran_bundle.sh:201`. The current committed artifact
+and checksum matched during earlier work, but every package-producing path
+should perform the same source checksum validation and deterministic generation
+step. The full committed cytoband source must remain the provenance root.
+
+## Root Causes Across Findings
+
+The findings are not independent accidents. They reveal recurring engineering
+patterns:
+
+1. **The original is treated as an oracle.** Differential tests preserve
+   behavior without first deciding whether that behavior is correct.
+2. **Implicit conventions cross layer boundaries.** Chromosome naming, sex,
+   reference identity, interval bounds, and partition scope are not represented
+   by one explicit contract.
+3. **Nonfinite numeric states are allowed to flow.** Model code checks missing
+   values but does not enforce finite positive uncertainty and weight domains.
+4. **Artifact existence substitutes for provenance.** Nonempty files are used as
+   evidence of completion without atomic commits or manifests.
+5. **Advertised optional paths are not exercised.** Fast segmentation,
+   intersection mode, sparse data, and full mpileup grammar lack end-to-end
+   coverage.
+6. **The strict gate is not self-verifying.** It does not prove that its tests
+   were installed or executed.
+
+## Correctness Policy for Original-vs-Rewrite Differences
+
+Every observed difference must be classified as one of:
+
+1. **Regression:** original behavior is correct and the rewrite differs.
+2. **Intentional bug fix:** original behavior is demonstrably wrong and the
+   rewrite implements independently specified behavior.
+3. **Undefined legacy behavior:** the original has no stable or documented
+   contract; the new contract must be specified and tested.
+4. **Numerical drift:** the mathematical operation is equivalent but platform or
+   ordering changes produce bounded floating-point differences.
+
+The classification must be recorded in the test or change documentation. Do
+not silently widen tolerances to make a difference pass. In particular:
+
+- CNV-001, PRE-001, CNV-003, CNV-004, and CNV-006 should create expected
+  differences from the current original.
+- Those differences must be reviewed against hand-calculated or synthetic truth,
+  not suppressed to restore byte equality.
+- Equality should remain for unaffected fields and fixtures.
+- A legacy-compatibility mode may be retained only when explicitly named and
+  isolated. It must not be the production default for known incorrect behavior.
+
+## Remediation Plan
+
+### Phase 0: Make the Test Gate Trustworthy
+
+Goal: ensure every later change is evaluated by tests that actually run.
+
+1. Add the build/test-only `testthat` dependency to the strict environment.
+2. Make internal strict checks fail if `testthat` is unavailable.
+3. Report the number of tests executed.
+4. Fix the two currently contradictory package tests.
+5. Add small failing tests for each finding before changing implementation.
+6. Add a machine-readable finding ID to each regression-test name or comment.
+
+Exit criteria:
+
+- a deliberately failing test fails CI;
+- removing `testthat` fails the strict internal gate;
+- zero tests executed is a hard failure;
+- all current tests pass for reasons visible in logs.
+
+### Phase 1: Fix Direct CNV Mathematics
+
+Goal: eliminate known wrong segment summaries and arbitrary model choices.
+
+Recommended implementation order:
+
+1. CNV-003 paired validity masks for weighted summaries.
+2. CNV-004 explicit interval assignment.
+3. CNV-006 sparse-window semantics.
+4. CNV-001 finite uncertainty and posterior handling.
+
+This order rebuilds trustworthy segment statistics before changing the final
+Bayesian call policy.
+
+Exit criteria:
+
+- every segment statistic records the count actually used;
+- boundary observations are conserved;
+- no malformed windows exist;
+- no selected model has a nonfinite score;
+- synthetic diploid, deletion, gain, LOH, and no-call fixtures behave as
+  specified.
+
+### Phase 2: Fix Biological and Reference Semantics
+
+Goal: bind each run to one explicit genome and sex model.
+
+Recommended implementation order:
+
+1. Introduce centralized chromosome normalization.
+2. Fix CNV-002 and require/record sex.
+3. Add normal/tumor reference-base equality checks.
+4. Add pileup/FASTA and GRCh38 profile validation.
+5. Record assembly, reference, and sex in results and manifests.
+
+Exit criteria:
+
+- sex-chromosome tests pass for male and female fixtures;
+- reference mismatches fail before final output;
+- supported GRCh38 patch profiles are explicit and tested;
+- all layers use one chromosome naming convention.
+
+### Phase 3: Fix Preprocessing Semantics
+
+Goal: make seqz generation independently correct rather than only legacy-equal.
+
+1. Correct PRE-001 boundary buffering order in C++.
+2. Correct the reference implementation or create a small independent oracle.
+3. Implement PRE-003 full mpileup token handling.
+4. Expand deterministic and property-based parser tests.
+5. Confirm serial and parallel output equality.
+
+Exit criteria:
+
+- hand-calculated binning fixtures pass;
+- all supported mpileup token classes are covered;
+- malformed input fails deterministically;
+- corrected preprocessing differences are documented.
+
+### Phase 4: Make Artifacts Transactional and Reproducible
+
+Goal: prevent stale or partial data from masquerading as current output.
+
+1. Add atomic temporary output and rename per partition.
+2. Add partition completion manifests.
+3. Add equivalent provenance manifests for pileups and final result trees.
+4. Replace timestamp/source-path installation reuse with a complete source hash.
+5. Restrict cleanup to manifest-owned artifacts.
+6. Add interruption, disk-full, stale-input, and changed-option tests.
+
+Exit criteria:
+
+- no interrupted run leaves reusable final output;
+- every reuse decision explains which manifest matched;
+- any mismatch fails hard and provides a manual cleanup command;
+- C++-only changes rebuild the installed package.
+
+### Phase 5: Resolve Supported Interface Scope
+
+Goal: remove modes that are advertised but not executable end to end.
+
+1. Decide canonical24-only versus subset-aware partitions for IO-001.
+2. Fix or remove `breaks.method="fast"` for CNV-005.
+3. Document accepted chromosome names, contigs, assemblies, sex models, and
+   sparse-input limits.
+4. Reject unsupported combinations at CLI validation, before expensive work.
+
+Exit criteria:
+
+- every documented mode has an end-to-end test;
+- every unsupported mode fails at argument validation;
+- package documentation and CLI help describe the same contract.
+
+### Phase 6: Revalidate at Increasing Scale
+
+Run gates from smallest to largest. Stop at the first failure.
+
+1. Static checks and unit tests without external data.
+2. Synthetic parser-to-CNV end-to-end fixtures.
+3. Package build and strict `R CMD check --as-cran` with tests proven active.
+4. Cached WES analysis with manifests validated.
+5. Clean WES recomputation.
+6. Small chromosome-scoped WGS smoke test.
+7. Cached full WGS analysis.
+8. Clean full WGS smoke test.
+
+For heavy gates:
+
+- check `df -h .` before starting;
+- monitor `ephemeral_build_testdata/` growth;
+- use the repository's 64 GB process-tree memory limit;
+- avoid all-CPU WGS defaults on shared machines;
+- stop on rapid disk growth, low free space, or unexpected process fan-out;
+- never modify or wipe `primary_testdata/`;
+- never auto-repair a hash-mismatched cached artifact.
+
+## Test Design Plan
+
+### Independent Synthetic Truth Fixtures
+
+Create small fixtures whose expected answer is calculated without calling the
+original implementation:
+
+1. Diploid autosome: ratio 1, BAF 0.5, expected total CN 2.
+2. Single-copy deletion: expected total CN 1.
+3. Balanced gain: expected total CN and allele split specified explicitly.
+4. Copy-neutral LOH: expected total CN 2 with minor allele CN 0.
+5. Male X/Y and female X/Y fixtures.
+6. Zero/missing uncertainty fixtures with a documented no-call/fallback policy.
+7. Segment intervals with loci on every boundary.
+8. Bin transitions with variants immediately before and after transitions.
+
+These fixtures should be small enough to run in seconds and should test the
+native-to-R boundary where practical.
+
+### Invariants
+
+Add assertions that apply to every integration output:
+
+- `CNt`, `A`, and `B` are finite integers when a call is present.
+- `CNt == A + B`.
+- `A >= B >= 0` where that is the package convention.
+- posterior scores are finite for called rows.
+- segment starts and ends are finite, ordered, and nonoverlapping per chromosome.
+- `N.ratio` and `N.BAF` equal the number of observations used.
+- no input observation is silently assigned to multiple segments.
+- every mutation maps to at most one segment.
+- sex chromosomes use the configured normal CN.
+- every output chromosome belongs to the validated run scope.
+- every output artifact belongs to the active manifest.
+
+### Differential Tests
+
+Keep original/rewrite comparisons, but make them diagnostic:
+
+- compare preprocessing rows before R modeling;
+- compare segment boundaries and aggregate inputs separately from final calls;
+- identify differences by finding ID;
+- require exact equality for unaffected integer/string fields;
+- use explicit, justified tolerances only for floating-point calculations;
+- produce a compact difference summary before large full-file diffs;
+- reject unclassified differences.
+
+### Fault-Injection Tests
+
+Add tests for operational correctness:
+
+- kill a worker during partition writing;
+- fail tabix after output open;
+- simulate disk-full or short writes;
+- leave a header-only partition;
+- change FASTA, pileup, options, and core build under the same output prefix;
+- corrupt one byte of a cached partition;
+- remove a result file while retaining the segment file;
+- run with fewer partitions than promised by the selected mode.
+
+## Expected Compatibility Changes
+
+Fixing inherited bugs will intentionally change some results:
+
+- Correcting PRE-001 changes GC values for boundary variants and may propagate
+  into adjusted ratios, segments, mutations, and CN calls.
+- Correcting CNV-003 and CNV-004 changes segment counts and summary statistics.
+- Correcting CNV-001 changes current `-Inf` rows and potentially their CN states.
+- Correcting CNV-002 changes X/Y results.
+
+Therefore, the current byte-for-byte WES baseline must not be blindly promoted
+to the new expected output. For each changed row:
+
+1. Attribute the difference to a finding.
+2. Verify the corrected intermediate value against an independent expectation.
+3. Review the downstream CN change.
+4. Regenerate a versioned expected fixture only after review.
+5. Preserve the old fixture as legacy evidence rather than deleting history.
+
+## Proposed Change Breakdown
+
+Keep fixes reviewable and avoid combining unrelated scientific changes:
+
+1. `test: make package correctness tests mandatory`
+2. `test: add CNV numerical and interval truth fixtures`
+3. `fix: pair valid values and weights in segment summaries`
+4. `fix: assign loci to explicit segment intervals`
+5. `fix: define sparse chromosome window behavior`
+6. `fix: handle zero and invalid CN likelihood uncertainty`
+7. `fix: normalize chromosomes and propagate sex model`
+8. `fix: validate pileup and FASTA reference identity`
+9. `fix: assign boundary variants to the correct GC bin`
+10. `fix: implement complete mpileup quality consumption`
+11. `fix: make partition output atomic and manifest-backed`
+12. `fix: hash complete package sources for install reuse`
+13. `fix: align partition selection with R reader contract`
+14. `fix: normalize fast segmentation chromosome input`
+15. `test: rebaseline reviewed WES correctness outputs`
+
+Each implementation change should include its failing regression test in the
+same commit unless the preceding test-only commit is intentionally used to make
+the failure visible.
+
+## Production Readiness Exit Criteria
+
+The rewrite is ready for a production-release decision only when:
+
+1. No critical or high finding in this document remains open.
+2. Every medium finding is fixed or its feature is removed from the supported
+   interface.
+3. Strict package checks prove that all tests execute.
+4. Synthetic truth fixtures and invariants pass.
+5. Corrected WES differences are classified and reviewed.
+6. A chromosome-scoped WGS test and a full WGS smoke test pass under the memory
+   and disk safeguards.
+7. Repeated clean runs are deterministic within explicitly documented numeric
+   tolerances.
+8. Output manifests make input, reference, sex, options, and code provenance
+   inspectable.
+9. Interrupted and corrupted-cache tests fail safely.
+10. User documentation no longer implies that baseline equality alone proves
+    CNV correctness.
+
+## Immediate Next Action
+
+Start with Phase 0 and add the small failing tests for CNV-001, CNV-003, and
+CNV-004. Those findings affect the direct CN calculation path and can be fixed
+and validated without a large-data run. Do not regenerate WES expected output
+until those corrected semantics are independently verified.

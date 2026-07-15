@@ -4,11 +4,21 @@
 
 `sequenza_redesign` is not production quality yet.
 
-It is a strong working prototype and an internal-production candidate for the main intended workflow, but it is not yet at the point where it should be treated as a finished production-grade package.
+It is a working compatibility prototype for the main intended workflow. It
+must not be used as a trusted production CNV caller until the critical and high
+correctness findings in `bug_audit.md` are resolved.
+
+The detailed correctness review in `bug_audit.md` identified open inherited and
+rewrite-specific defects, including a critical nonfinite-likelihood CN calling
+failure. The successful original/rewrite equality test remains useful
+compatibility evidence, but it must not be interpreted as proof that the shared
+behavior is scientifically correct. The open findings and exit criteria in
+`bug_audit.md` take precedence over earlier parity-based confidence statements
+in this document.
 
 ## What Is Working Well
 
-1. Main workflow quality is good.
+1. Main compatibility workflow is reproducible.
 - `bash test_redesign_equal.sh --wipe-cache` passes end-to-end on `GRCh38` / `hg38`.
 - The old baseline and redesign agree on:
   - `segments`
@@ -31,7 +41,8 @@ It is a strong working prototype and an internal-production candidate for the ma
 - The package now builds in a CRAN-style way, but that alone is not enough.
 - It should not be considered production-grade until a fresh strict `R CMD check --as-cran` passes again after the recent structural changes.
 - The Fedora 42 clean-container equality rerun now passes, which is strong evidence that the main workflow is reproducible from a fresh environment.
-- Remaining hardening work is now mostly around package quality and test coverage rather than the main clean-environment execution path.
+- Remaining work includes primary CNV correctness fixes, reference/sex contract
+  enforcement, transactional output handling, and a trustworthy test gate.
 
 2. Fresh-environment reproducibility is improved, but not complete.
 - The local equality test now works.
@@ -53,26 +64,31 @@ It is a strong working prototype and an internal-production candidate for the ma
 
 ## Current Bottom-Line Assessment
 
-`sequenza_redesign` is basically working for the intended `GRCh38` / `hg38` WES workflow.
+`sequenza_redesign` executes the intended `GRCh38` / `hg38` WES workflow and
+matches the original on the cached equality fixture.
 
-It is good enough for serious internal use when the environment is controlled.
+That parity does not make its current CN calls production-trustworthy because
+the original and rewrite share verified correctness defects.
 
 It is not yet ready to be described as a fully production-grade software package or release-quality distribution.
 
 ## Highest-Value Next Steps
 
-1. Run the production-readiness gates from smallest to largest.
+1. Execute the remediation phases in `bug_audit.md`, beginning with mandatory
+tests and direct CNV mathematics.
+
+2. Run the production-readiness gates from smallest to largest.
 - Do not start with WGS or `--wipe-cache`.
 - Every heavy command should run under the default `64G` process-tree memory
   budget.
 - The shared wrapper tries `systemd-run` first, then cgroup v2, then falls back
   to per-process `ulimit -v` with a warning.
 
-2. Re-run and clean up strict `R CMD check --as-cran`.
+3. Re-run and clean up strict `R CMD check --as-cran`.
 - That is the strongest remaining packaging-quality gate, but it should happen
   only after the smaller build/unit-test gates pass.
 
-3. Add focused unit tests.
+4. Add focused unit tests.
 - Add/keep unit coverage for:
   - typed seqz TSV reading
   - chromosome partition naming and missing-file errors
@@ -80,7 +96,7 @@ It is not yet ready to be described as a fully production-grade software package
   - p/q arm assignment from minimized cytobands
   - `sequenza_core` R wrapper argument validation
 
-4. Reduce special-case harness behavior.
+5. Reduce special-case harness behavior.
 - Production-ready systems should rely less on ad hoc script logic and more on explicit, stable, testable interfaces.
 
 ## Memory-Safe Gate Order
@@ -172,6 +188,8 @@ threads only after memory behavior is stable.
 
 ## Practical Interpretation
 
-If the question is whether the redesign is technically viable and basically working: yes.
+If the question is whether the redesign architecture and main workflow are
+technically viable: yes.
 
-If the question is whether it is already polished, reproducible, hardened, and release-ready: no.
+If the question is whether its current CNV output is sufficiently validated for
+production use: no; resolve `bug_audit.md` first.
