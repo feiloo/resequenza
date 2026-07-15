@@ -819,8 +819,14 @@ native preprocessing and then fail before analysis.
 
 `intersection` is the default and is subset-aware end to end. It selects only
 canonical chromosomes represented in both tabix indexes. `canonical24` is an
-explicit strict mode and rejects either input if any canonical chromosome is
-absent. Noncanonical contigs are never silently promoted into the CNV scope.
+explicit strict-autosome mode: it requires `chr1` through `chr22` in both
+inputs, then includes `chrX` and `chrY` only when present in both. Female inputs
+without Y and male inputs with Y therefore use the same mode. Noncanonical
+contigs are never silently promoted into the CNV scope.
+
+This resolves preprocessing scope only. The downstream normal-copy-number sex
+model remains a separate CNV-002 configuration issue and still must be made
+explicit in production execution.
 
 The scope sidecar records all 24 canonical presence/selection states plus
 ignored-contig records. `data_rows=0` distinguishes a selected chromosome that
@@ -829,7 +835,8 @@ produced no usable seqz rows from a chromosome that was not selected.
 #### Required tests
 
 - Canonical 24 inputs complete end to end.
-- Missing Y has a defined sex-aware policy or fails before output.
+- Missing Y is accepted by `canonical24`; sex chromosomes use the two-input
+  intersection while all autosomes remain mandatory.
 - A three-chromosome intersection either completes end to end or is rejected at
   argument validation, depending on the selected contract.
 - No mode creates a successful native result that the R layer cannot consume.

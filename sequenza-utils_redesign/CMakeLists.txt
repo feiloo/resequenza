@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 project(sequenza_core LANGUAGES CXX)
 
+include(CTest)
 find_package(ZLIB REQUIRED)
 
 add_library(sequenza_core STATIC
@@ -26,3 +27,17 @@ target_link_libraries(sequenza_core
     PUBLIC
         ZLIB::ZLIB
 )
+
+if(BUILD_TESTING)
+    add_executable(sequenza_core_region_selection_test
+        tests/region_selection_test.cpp
+    )
+    target_link_libraries(sequenza_core_region_selection_test
+        PRIVATE
+            sequenza::core
+    )
+    add_test(
+        NAME sequenza_core_region_selection
+        COMMAND sequenza_core_region_selection_test
+    )
+endif()

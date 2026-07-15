@@ -159,6 +159,46 @@ test_that("Intersection manifests define an exact partition subset", {
     expect_false(sequenza:::is.seqz.partition.prefix(prefix))
 })
 
+test_that("canonical24 is strict for autosomes and optional for sex chromosomes", {
+    autosomes <- paste0("chr", 1:22)
+    selected <- c(autosomes, "chrX")
+    prefix <- tempfile(pattern = "canonical24_female.seqz")
+    for (chr_i in selected) {
+        writeLines(paste(col_names, collapse = "\t"),
+            con = paste0(prefix, "_", chr_i))
+    }
+    sequenza:::write.seqz.partition.manifest(
+        prefix,
+        make_native_partition_result(
+            prefix,
+            "canonical24",
+            selected,
+            normal = c(selected, "chrY"),
+            tumor = selected
+        )
+    )
+
+    manifest <- sequenza:::read.seqz.partition.manifest(prefix)
+    expect_equal(manifest$chromosome[manifest$selected], selected)
+
+    incomplete <- autosomes[-22]
+    incomplete_prefix <- tempfile(pattern = "canonical24_incomplete.seqz")
+    for (chr_i in incomplete) {
+        writeLines(paste(col_names, collapse = "\t"),
+            con = paste0(incomplete_prefix, "_", chr_i))
+    }
+    sequenza:::write.seqz.partition.manifest(
+        incomplete_prefix,
+        make_native_partition_result(
+            incomplete_prefix, "canonical24", incomplete
+        )
+    )
+    expect_error(
+        sequenza:::read.seqz.partition.manifest(incomplete_prefix),
+        "canonical24 requires chr1..chr22"
+    )
+})
+
 test_that("Header-only selected partitions return typed empty data", {
     prefix <- tempfile(pattern = "empty_partitioned.seqz")
     writeLines(paste(col_names, collapse = "\t"), con = paste0(prefix, "_chrY"))

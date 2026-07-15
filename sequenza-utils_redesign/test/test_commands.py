@@ -15,6 +15,39 @@ from sequenza import c_seqz
 from test import ensure_test_data_cache, file_required_for_tests
 
 
+class TestCanonicalRegionSelection(unittest.TestCase):
+
+    @staticmethod
+    def _regions(chromosomes):
+        return [(chromosome, chromosome) for chromosome in chromosomes]
+
+    def _resolve(self, normal, tumor):
+        return c_seqz.resolve_region_selection(
+            normal_regions=self._regions(normal),
+            tumor_regions=self._regions(tumor),
+            chromosome_selection='canonical24',
+            normal_label='normal',
+            tumor_label='tumor',
+        )
+
+    def test_canonical24_accepts_22_23_and_24_chromosome_inputs(self):
+        autosomes = ['chr%s' % chromosome for chromosome in range(1, 23)]
+
+        self.assertEqual(self._resolve(autosomes, autosomes),
+                         self._regions(autosomes))
+        self.assertEqual(self._resolve(autosomes + ['chrX', 'chrY'],
+                                       autosomes + ['chrX']),
+                         self._regions(autosomes + ['chrX']))
+        self.assertEqual(self._resolve(autosomes + ['chrX', 'chrY'],
+                                       autosomes + ['chrX', 'chrY']),
+                         self._regions(autosomes + ['chrX', 'chrY']))
+
+    def test_canonical24_rejects_a_missing_autosome(self):
+        autosomes = ['chr%s' % chromosome for chromosome in range(1, 23)]
+        with self.assertRaisesRegex(Exception, 'chr22'):
+            self._resolve(autosomes, autosomes[:-1])
+
+
 class TestCommands(unittest.TestCase):
 
     @staticmethod

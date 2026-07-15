@@ -95,10 +95,11 @@ with data; a selected header-only partition is retained for provenance and
 skipped during analysis.
 
 The default `intersection` mode supports legitimate subsets such as missing Y
-or intentionally restricted inputs. Use `canonical24` when every canonical
-chromosome must be present in both inputs; that mode fails before output if the
-requirement is not met. Partition files without a matching valid sidecar are
-rejected.
+or intentionally restricted inputs. Use `canonical24` for strict autosomal
+coverage: `chr1` through `chr22` must be present in both inputs, while `chrX`
+and `chrY` are optional and selected only when present in both. This supports
+male and female inputs without weakening the autosomal requirement. Partition
+files without a matching valid sidecar are rejected.
 
 ``` r
 data.file <- "/path/to/sample.small.seqz"

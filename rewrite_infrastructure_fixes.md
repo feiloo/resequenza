@@ -117,9 +117,10 @@ The native result reports the resolved canonical set, canonical chromosomes
 present in each pileup, ignored contigs, and per-partition row/byte counts. The
 R wrapper atomically publishes those values as the scope manifest only after
 all native workers succeed. `intersection` can therefore produce a legitimate
-subset end to end, while `canonical24` remains the strict all-chromosome mode.
-Selected header-only partitions are recorded but excluded from GC statistics
-and extraction.
+subset end to end. `canonical24` strictly requires `chr1` through `chr22` in
+both inputs and adds `chrX`/`chrY` from their intersection, so it supports both
+sexes without relaxing autosomal scope. Selected header-only partitions are
+recorded but excluded from GC statistics and extraction.
 
 Existing legacy, partial, stale, malformed, or corrupted cache artifacts are
 not overwritten automatically. The run fails and prints an explicit cleanup

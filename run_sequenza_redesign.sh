@@ -26,6 +26,8 @@ Optional:
   --chromosome-selection MODE
                          Chromosome selection for auto-selected regions:
                          intersection|canonical24 (default: intersection)
+                         canonical24 requires chr1..chr22 in both inputs;
+                         chrX/chrY are optional and use the input intersection.
   --ignore-nonchr-contigs
                          In auto chromosome selection, ignore and warn on
                          contigs that do not follow chr... naming. Default off.

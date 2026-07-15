@@ -303,18 +303,20 @@ read.seqz.partition.manifest.checked <- function(prefix,
     if (!any(canonical_rows$selected)) {
         stop("Partition manifest selects no chromosomes.", call. = FALSE)
     }
-    if (identical(modes, "canonical24") &&
-        (!all(canonical_rows$selected) ||
-         !all(canonical_rows$normal_present) ||
-         !all(canonical_rows$tumor_present))) {
-        stop("canonical24 partition manifest is incomplete.", call. = FALSE)
-    }
-    if (identical(modes, "intersection") &&
+    if (modes %in% c("intersection", "canonical24") &&
         !identical(
             canonical_rows$selected,
             canonical_rows$normal_present & canonical_rows$tumor_present)) {
-        stop("Intersection partition manifest selection does not match input ",
-            "chromosome presence.", call. = FALSE)
+        stop("Partition manifest selection does not match the canonical input ",
+            "chromosome intersection.", call. = FALSE)
+    }
+    autosomes <- seq_len(22L)
+    if (identical(modes, "canonical24") &&
+        (!all(canonical_rows$selected[autosomes]) ||
+         !all(canonical_rows$normal_present[autosomes]) ||
+         !all(canonical_rows$tumor_present[autosomes]))) {
+        stop("canonical24 requires chr1..chr22 in both inputs; chrX and chrY ",
+            "are optional.", call. = FALSE)
     }
 
     selected_rows <- canonical_rows$selected

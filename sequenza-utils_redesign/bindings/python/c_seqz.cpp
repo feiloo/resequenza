@@ -1373,71 +1373,6 @@ void filter_auto_regions_native(const std::vector<std::string>& region_names,
     }
 }
 
-PyObject* resolve_region_selection_native(const std::vector<ParsedRegion>& normal_regions,
-                                          const std::vector<ParsedRegion>& tumor_regions,
-                                          const std::string& chromosome_selection,
-                                          const std::string& normal_label,
-                                          const std::string& tumor_label) {
-    std::set<std::string> normal_set;
-    std::set<std::string> tumor_set;
-    for (const ParsedRegion& region : normal_regions) {
-        normal_set.insert(region.chromosome);
-    }
-    for (const ParsedRegion& region : tumor_regions) {
-        tumor_set.insert(region.chromosome);
-    }
-
-    std::vector<ParsedRegion> resolved;
-    if (chromosome_selection == "canonical24") {
-        std::vector<std::string> missing;
-        std::vector<std::string> missing_normal;
-        std::vector<std::string> missing_tumor;
-        for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
-            std::string value(chromosome);
-            if (normal_set.find(value) == normal_set.end()) {
-                missing_normal.push_back(value);
-            }
-            if (tumor_set.find(value) == tumor_set.end()) {
-                missing_tumor.push_back(value);
-            }
-        }
-        if (!missing_normal.empty()) {
-            missing.push_back(normal_label + " missing: " + join_strings(missing_normal, ", "));
-        }
-        if (!missing_tumor.empty()) {
-            missing.push_back(tumor_label + " missing: " + join_strings(missing_tumor, ", "));
-        }
-        if (!missing.empty()) {
-            set_misc_error(
-                "ChromosomeSelectionError",
-                "chromosome-selection=canonical24 requires all canonical "
-                "chr-prefixed chromosomes in every input. " +
-                join_strings(missing, " | "));
-            return nullptr;
-        }
-        for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
-            resolved.push_back({chromosome, chromosome});
-        }
-        return build_region_list(resolved);
-    }
-
-    for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
-        std::string value(chromosome);
-        if (normal_set.find(value) != normal_set.end() &&
-            tumor_set.find(value) != tumor_set.end()) {
-            resolved.push_back({value, value});
-        }
-    }
-    if (resolved.empty()) {
-        set_misc_error(
-            "ChromosomeSelectionError",
-            "No canonical chr-prefixed chromosome intersection found across "
-            "inputs. normal=" + normal_label + " tumor=" + tumor_label);
-        return nullptr;
-    }
-    return build_region_list(resolved);
-}
-
 bool parse_region_specs_checked(const std::vector<std::string>& regions,
                                 const std::string& source_label,
                                 bool require_chr_prefix,
@@ -1509,64 +1444,14 @@ bool resolve_region_selection_checked(const std::vector<ParsedRegion>& normal_re
                                       const std::string& tumor_label,
                                       std::vector<ParsedRegion>* resolved,
                                       NativeError* error) {
-    std::set<std::string> normal_set;
-    std::set<std::string> tumor_set;
-    for (const ParsedRegion& region : normal_regions) {
-        normal_set.insert(region.chromosome);
-    }
-    for (const ParsedRegion& region : tumor_regions) {
-        tumor_set.insert(region.chromosome);
-    }
-
-    resolved->clear();
-    if (chromosome_selection == "canonical24") {
-        std::vector<std::string> missing;
-        std::vector<std::string> missing_normal;
-        std::vector<std::string> missing_tumor;
-        for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
-            std::string value(chromosome);
-            if (normal_set.find(value) == normal_set.end()) {
-                missing_normal.push_back(value);
-            }
-            if (tumor_set.find(value) == tumor_set.end()) {
-                missing_tumor.push_back(value);
-            }
-        }
-        if (!missing_normal.empty()) {
-            missing.push_back(normal_label + " missing: " + join_strings(missing_normal, ", "));
-        }
-        if (!missing_tumor.empty()) {
-            missing.push_back(tumor_label + " missing: " + join_strings(missing_tumor, ", "));
-        }
-        if (!missing.empty()) {
-            error->type_name = "ChromosomeSelectionError";
-            error->message =
-                "chromosome-selection=canonical24 requires all canonical "
-                "chr-prefixed chromosomes in every input. " +
-                join_strings(missing, " | ");
-            return false;
-        }
-        for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
-            resolved->push_back({chromosome, chromosome});
-        }
-        return true;
-    }
-
-    for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
-        std::string value(chromosome);
-        if (normal_set.find(value) != normal_set.end() &&
-            tumor_set.find(value) != tumor_set.end()) {
-            resolved->push_back({value, value});
-        }
-    }
-    if (resolved->empty()) {
-        error->type_name = "ChromosomeSelectionError";
-        error->message =
-            "No canonical chr-prefixed chromosome intersection found across "
-            "inputs. normal=" + normal_label + " tumor=" + tumor_label;
-        return false;
-    }
-    return true;
+    return sequenza_core::resolve_region_selection(
+        normal_regions,
+        tumor_regions,
+        chromosome_selection,
+        normal_label,
+        tumor_label,
+        resolved,
+        error);
 }
 
 void split_lines_nonempty(const std::string& text, std::vector<std::string>* out) {

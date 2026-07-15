@@ -103,8 +103,9 @@ def add_mpile2seqz_binning_args(parser):
         choices=['intersection', 'canonical24'], default='intersection',
         help=('Chromosome selection mode when --chromosome is not set. '
               '"intersection" (default): use canonical chr-prefixed '
-              'intersection across inputs; "canonical24": use fixed '
-              'chr1..chr22,chrX,chrY and require all to exist in inputs.'))
+              'intersection across inputs; "canonical24": require '
+              'chr1..chr22 in both inputs and include chrX/chrY when present '
+              'in both.'))
     parser_subset.add_argument(
         '--ignore-nonchr-contigs', dest='ignore_nonchr_contigs',
         action='store_true',

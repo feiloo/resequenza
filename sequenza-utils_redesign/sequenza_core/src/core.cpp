@@ -40,6 +40,7 @@ constexpr std::array<const char*, 24> CANONICAL_CHROMOSOMES_NATIVE = {
     "chr9", "chr10", "chr11", "chr12", "chr13", "chr14", "chr15", "chr16",
     "chr17", "chr18", "chr19", "chr20", "chr21", "chr22", "chrX", "chrY",
 };
+constexpr size_t CANONICAL_AUTOSOME_COUNT = 22;
 
 struct SampleCounts {
     std::array<int, 4> counts = {0, 0, 0, 0};
@@ -663,8 +664,8 @@ bool resolve_region_selection_checked(const std::vector<ParsedRegion>& normal_re
         std::vector<std::string> missing;
         std::vector<std::string> missing_normal;
         std::vector<std::string> missing_tumor;
-        for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
-            std::string value(chromosome);
+        for (size_t i = 0; i < CANONICAL_AUTOSOME_COUNT; ++i) {
+            std::string value(CANONICAL_CHROMOSOMES_NATIVE[i]);
             if (normal_set.find(value) == normal_set.end()) {
                 missing_normal.push_back(value);
             }
@@ -681,13 +682,18 @@ bool resolve_region_selection_checked(const std::vector<ParsedRegion>& normal_re
         if (!missing.empty()) {
             error->type_name = "ChromosomeSelectionError";
             error->message =
-                "chromosome-selection=canonical24 requires all canonical "
-                "chr-prefixed chromosomes in every input. " +
+                "chromosome-selection=canonical24 requires chr1..chr22 in "
+                "every input; chrX and chrY are optional and selected only "
+                "when present in both inputs. " +
                 join_strings(missing, " | ");
             return false;
         }
         for (const char* chromosome : CANONICAL_CHROMOSOMES_NATIVE) {
-            resolved->push_back({chromosome, chromosome});
+            std::string value(chromosome);
+            if (normal_set.find(value) != normal_set.end() &&
+                tumor_set.find(value) != tumor_set.end()) {
+                resolved->push_back({value, value});
+            }
         }
         return true;
     }
@@ -1262,7 +1268,8 @@ bool resolve_regions_for_parallel_checked(const RunMpile2SeqzConfig& config,
         " partition(s): " +
         join_strings(selection_result->selected_chromosomes, ", "));
 
-    if (config.chromosome_selection == "intersection" &&
+    if ((config.chromosome_selection == "intersection" ||
+         config.chromosome_selection == "canonical24") &&
         selection_result->selected_chromosomes.size() <
             CANONICAL_CHROMOSOMES_NATIVE.size()) {
         std::vector<std::string> details;
@@ -1278,8 +1285,12 @@ bool resolve_regions_for_parallel_checked(const RunMpile2SeqzConfig& config,
             details.push_back(
                 "absent from tumor: " + join_strings(missing_tumor, ", "));
         }
+        const std::string policy = config.chromosome_selection == "canonical24"
+            ? "chromosome-selection=canonical24 requires all autosomes but "
+              "treats chrX and chrY as optional; selected "
+            : "chromosome-selection=intersection selected ";
         logger->warning(
-            "chromosome-selection=intersection selected " +
+            policy +
             std::to_string(selection_result->selected_chromosomes.size()) +
             " of 24 canonical chromosomes (" +
             join_strings(selection_result->selected_chromosomes, ", ") + "). " +
