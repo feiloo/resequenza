@@ -1237,7 +1237,8 @@ assert_seqz_partition_scope_ok() {
   local normal_regions tumor_regions chr
 
   names_tmp="$(mktemp "${prefix}.partitions.tsv.names.XXXXXX")"
-  if ! Rscript --vanilla - "$prefix" > "$names_tmp" <<'RS'
+  if ! R_LIBS_USER="$new_r_lib" R_LIBS="$new_r_lib" R_LIBS_SITE="" \
+    Rscript --vanilla - "$prefix" > "$names_tmp" <<'RS'
 args <- commandArgs(trailingOnly = TRUE)
 suppressPackageStartupMessages(library(sequenza))
 manifest <- sequenza:::read.seqz.partition.manifest(

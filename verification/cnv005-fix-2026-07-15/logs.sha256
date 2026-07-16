@@ -1,0 +1,8 @@
+d159c4540c10e1d82dcce2926456e8d9c18fc63e8f5bfc5e3b8a8e950e14655d  verification/cnv005-fix-2026-07-15/logs/ci-wes-fresh.log
+404f7eeee409315ab2cafde7ecea97290ca7e6fd9c8b539f82d381d7a945b41d  verification/cnv005-fix-2026-07-15/logs/ci-wes-validation.log
+acfe8cb21102ea651d381f862f8efa7f5e626a43bdecf2c39bf284182ce056d8  verification/cnv005-fix-2026-07-15/logs/package-build.log
+9fd732ecf4d7566928a89befc50bf6f3e0c91a54ee6039fabddd56fe9d193e08  verification/cnv005-fix-2026-07-15/logs/r-cmd-check-as-cran-full.log
+aa39f1b0a0b9365f8dbc2078ca0572ad84ab3c2b7de397224898c087d005bcf1  verification/cnv005-fix-2026-07-15/logs/r-cmd-check-as-cran-no-manual.log
+a7317efd2cf3c0916c9fdf56ba9d5bf58b097629624070ce8b3efbbb22a0d338  verification/cnv005-fix-2026-07-15/logs/r-cmd-check-testthat.Rout
+82b6e2c899c1140161b7d1b2e5b261a54e64525ae041284ff7c9dc96d6c5f5f6  verification/cnv005-fix-2026-07-15/logs/testthat.log
+b27c7eb73f92a93251b24a4cf48397b894a275775a2ca734479deb0bcba39db5  verification/cnv005-fix-2026-07-15/logs/wes-fast-segmentation.log

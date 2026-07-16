@@ -1,0 +1,27 @@
+aspcf is not run for s1 in chromosome arm 14p because all of the BAF-values are outside the threshold values. Mean is returned for logR.
+There were 50 or more warnings (use warnings() to see the first 50)
+[OK] Full-WES fast segmentation passed for 24 chromosomes and 194 segments
+chr1=12
+chr2=13
+chr3=13
+chr4=8
+chr5=13
+chr6=12
+chr7=11
+chr8=10
+chr9=7
+chr10=10
+chr11=10
+chr12=10
+chr13=4
+chr14=7
+chr15=6
+chr16=7
+chr17=6
+chr18=8
+chr19=7
+chr20=4
+chr21=6
+chr22=5
+chrX=4
+chrY=1

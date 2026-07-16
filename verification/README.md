@@ -10,6 +10,8 @@ must be copied to durable external storage. Do not treat
 
 Current evidence sets:
 
+- `cnv005-fix-2026-07-15/`: current-head package, full-WES equality, and
+  full-WES fast-segmentation evidence for the CNV-005 chromosome handling fix.
 - `legacy-wes-parity-2026-07-03/`: the completed GRCh38 SEQC WES comparison
   between the adapted Sequenza 3.0.0 baseline and the rewrite.
 

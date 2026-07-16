@@ -56,14 +56,18 @@ breaks_full <- function(data, gamma, kmin,
 }
 
 breaks_fast <- function(ratio_win, baf_win, chr, gamma, kmin, assembly) {
-    BAF <- data.frame(chrom = chr,
+    if (length(chr) != 1L) {
+        stop("breaks_fast requires exactly one chromosome", call. = FALSE)
+    }
+    prefixed <- usesChrPrefix(chr)
+    numeric.chr <- numericChrom(chr)
+    BAF <- data.frame(chrom = numeric.chr,
         pos = c(baf_win[[1]]$start, tail(baf_win[[1]]$end, n = 1)),
         s1 = c(baf_win[[1]]$mean, tail(baf_win[[1]]$mean, n = 1)))
-    logR <- data.frame(chrom = chr,
+    logR <- data.frame(chrom = numeric.chr,
         pos = c(ratio_win[[1]]$start, tail(ratio_win[[1]]$end, n = 1)),
         s1 = c(log2(ratio_win[[1]]$mean),
             log2(tail(ratio_win[[1]]$mean, n = 1))))
-    cat(nrow(BAF), nrow(logR), "\n")
     not.cover <- is.na(logR$s1) & is.na(BAF$s1)
     BAF  <- BAF[!not.cover, ]
     logR <- logR[!not.cover, ]
@@ -71,8 +75,8 @@ breaks_fast <- function(ratio_win, baf_win, chr, gamma, kmin, assembly) {
     allele.seg <- aspcf(logR = logR.wins, BAF = BAF,
         baf.thres = c(0, 0.5), verbose = FALSE,
         gamma = gamma, kmin = kmin, assembly = assembly)
-    if (length(grep("^chr", chr)) > 0) {
-        allele.seg$chrom <- paste0("chr", allele.seg$chrom)
+    if (prefixed) {
+        allele.seg$chrom <- formatChrom(allele.seg$chrom, prefix = TRUE)
     }
     breaks   <- allele.seg[, c("chrom", "start.pos", "end.pos")]
     not.uniq <- which(breaks$end.pos == c(breaks$start.pos[-1], 0))
@@ -84,8 +88,8 @@ breaks_fast <- function(ratio_win, baf_win, chr, gamma, kmin, assembly) {
 find.breaks <- function(seqz.baf, gamma = 80, kmin = 10,
     baf.thres = c(0, 0.5), verbose = FALSE, seg.algo = "aspcf",
     assembly = "hg38", ...) {
-    chromosome <- gsub(x = seqz.baf$chromosome,
-        pattern = "chr", replacement = "")
+    prefixed <- usesChrPrefix(seqz.baf$chromosome)
+    chromosome <- numericChrom(seqz.baf$chromosome)
     logR = data.frame(chrom = chromosome,
         pos = seqz.baf$position,
         s1 = log2(seqz.baf$adjusted.ratio))
@@ -103,8 +107,8 @@ find.breaks <- function(seqz.baf, gamma = 80, kmin = 10,
     } else {
       stop("Segmentation algorithm must be either \'aspcf\' or \'pcf\'.")
     }
-    if (length(grep("chr", seqz.baf$chromosome)) > 0) {
-        allele.seg$chrom <- paste("chr", allele.seg$chrom, sep = "")
+    if (prefixed) {
+        allele.seg$chrom <- formatChrom(allele.seg$chrom, prefix = TRUE)
     }
     breaks   <- allele.seg[, c("chrom", "start.pos", "end.pos", "arm")]
     not.uniq <- which(breaks$end.pos == c(breaks$start.pos[-1],0))

@@ -43,13 +43,19 @@ in this document.
   partitions and equality results have completion/hash manifests, and all
   package build paths use the same reproducible cytoband preparation helper.
 - A fresh strict `R CMD check --as-cran` now executes `testthat` instead of
-  skipping it. The latest focused installed-package run leaves one cytoband
-  arm-lookup failure and its coercion warning, so the gate remains honestly red
-  rather than falsely green.
+  skipping it. The exposed cytoband arm-lookup and chromosome-normalization
+  failure is fixed and covered by focused package tests. A local
+  `--as-cran --no-manual` run passes compilation, examples, and all package
+  tests; the remaining compiled-code warning concerns the pre-existing native
+  `_exit`/`stderr` findings. Full manual generation was unavailable because
+  this environment lacks TeX.
 - The Fedora 42 clean-container equality rerun now passes, which is strong evidence that the main workflow is reproducible from a fresh environment.
+- A current-head local WES rerun from fresh analysis outputs also passes all
+  four baseline-versus-redesign comparisons, and full-WES fast segmentation
+  succeeds on all 24 canonical chromosomes.
 - Remaining work includes primary CNV correctness fixes, reference/sex contract
-  enforcement, fixing the exposed package tests, and adding a manifest to the
-  pileup cache.
+  enforcement, the remaining native package-check warning, and adding a
+  manifest to the pileup cache.
 
 2. Fresh-environment reproducibility is improved, but not complete.
 - The local equality test now works.
@@ -93,9 +99,9 @@ tests and direct CNV mathematics.
 - The shared wrapper tries `systemd-run` first, then cgroup v2, then falls back
   to per-process `ulimit -v` with a warning.
 
-3. Re-run and clean up strict `R CMD check --as-cran`.
-- That is the strongest remaining packaging-quality gate, but it should happen
-  after the remaining cytoband arm-lookup test failure is corrected.
+3. Clean up strict `R CMD check --as-cran` findings.
+- Remove the native `_exit`/`stderr` warning, then run the full manual check in
+  an environment with TeX, `pandoc`, and HTML Tidy.
 
 4. Add focused unit tests.
 - Add/keep unit coverage for:

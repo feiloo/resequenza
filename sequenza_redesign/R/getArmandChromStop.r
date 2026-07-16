@@ -31,10 +31,7 @@ getArmandChromStop <- function(cyto.data, unit){
 	}
 
 	chrom <- cyto.data$chromosome
-	use.chrom <- gsub("chr","",chrom)
-	use.chrom[use.chrom=="X"] <- "23"
-	use.chrom[use.chrom=="Y"] <- "24"
-	num.chrom <- as.integer(use.chrom)
+	num.chrom <- numericChrom(chrom)
 
 	p.rows <- cyto.data$arm == "p"
 	if (anyNA(p.rows) || !any(p.rows)) {

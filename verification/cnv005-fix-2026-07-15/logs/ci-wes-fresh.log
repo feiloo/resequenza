@@ -1,0 +1,444 @@
+[INFO] primary_testdata: /root/sequenza1/primary_testdata
+[INFO] work dir:         /root/sequenza1/ephemeral_build_testdata
+[INFO] logs:             /root/sequenza1/ephemeral_build_testdata/ci/logs
+[INFO] WGS pair:         IL_1
+[INFO] WGS manifest:     /root/sequenza1/primary_testdata/seqc2_wgs_data/SHA256SUMS.IL_1.sha256
+
+==> inputs-wes
+[INFO] Disk status
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+24G	/root/sequenza1/primary_testdata
+85G	/root/sequenza1/ephemeral_build_testdata
+[INFO] Reusing existing file: /root/sequenza1/primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam
+[OK] sha256 9303ebfaa46e006e7d7de36704c3ca01a5eb249945db71a9f92c78a77df46be6  /root/sequenza1/primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam
+[INFO] Reusing existing file: /root/sequenza1/primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam
+[OK] sha256 00201aeb890908339831f58022cb8aa6304a36f5c209edce9f919f87dc227ff5  /root/sequenza1/primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam
+[OK] existing local BAM index hash matches: /root/sequenza1/primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam.bai
+[OK] existing local BAM index hash matches: /root/sequenza1/primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam.bai
+
+==> inputs-reference
+[INFO] Disk status
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+24G	/root/sequenza1/primary_testdata
+85G	/root/sequenza1/ephemeral_build_testdata
+[INFO] Reusing existing file: /root/sequenza1/primary_testdata/reference/Homo_sapiens_assembly38.fasta
+[OK] sha256 93157a161863464c9435062fd67c173fdaf99cb8b32f1455018361387ffa5564  /root/sequenza1/primary_testdata/reference/Homo_sapiens_assembly38.fasta
+[INFO] Reusing existing file: /root/sequenza1/primary_testdata/reference/Homo_sapiens_assembly38.fasta.fai
+[OK] sha256 edefd93c489dc1baefad312f40388089f8db5cf6dcc3ba0955669ead274e8b6b  /root/sequenza1/primary_testdata/reference/Homo_sapiens_assembly38.fasta.fai
+[INFO] Verified input manifest written to: /root/sequenza1/ephemeral_build_testdata/ci/manifests/verified_inputs.sha256
+
+==> syntax
+[INFO] Disk status
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+24G	/root/sequenza1/primary_testdata
+85G	/root/sequenza1/ephemeral_build_testdata
+
+==> package-build-no-check
+[INFO] Disk status
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+24G	/root/sequenza1/primary_testdata
+85G	/root/sequenza1/ephemeral_build_testdata
+[WARN] Falling back to ulimit -v 67108864 KB; this is per process, not a process-tree memory cap.
+[INFO] Verifying committed hg38 cytoband source checksum
+cytoBand.txt.gz: OK
+[INFO] Regenerating minimized hg38 cytobands
+[OK] Prepared minimized cytobands source: /root/sequenza1/ephemeral_build_testdata/sequenza_redesign_cran_bundle/prepared-cytobands/hg38-cytobands-minimal.R.tmp.oC2ZX1 (862 rows)
+[OK] Reproduced minimized cytobands: /root/sequenza1/ephemeral_build_testdata/sequenza_redesign_cran_bundle/prepared-cytobands/hg38-cytobands-minimal.R
+[INFO] Staging package copy: /root/sequenza1/ephemeral_build_testdata/sequenza_redesign_cran_bundle/sequenza_redesign
+[INFO] Composing sequenza_core source from: /root/sequenza1/sequenza-utils_redesign/sequenza_core
+[INFO] Building CRAN-style source tarball
+* checking for file ‘/root/sequenza1/ephemeral_build_testdata/sequenza_redesign_cran_bundle/sequenza_redesign/DESCRIPTION’ ... OK
+* preparing ‘sequenza’:
+* checking DESCRIPTION meta-information ... OK
+* cleaning src
+* checking for LF line-endings in source and make files and shell scripts
+* checking for empty or unneeded directories
+* looking to see if a ‘data/datalist’ file should be added
+* building ‘sequenza_3.0.0.tar.gz’
+
+[OK] Built tarball: /root/sequenza1/ephemeral_build_testdata/sequenza_redesign_cran_bundle/dist/sequenza_3.0.0.tar.gz
+[OK] Staged package dir: /root/sequenza1/ephemeral_build_testdata/sequenza_redesign_cran_bundle/sequenza_redesign
+[INFO] Skipping package check
+
+==> wes-equality
+[INFO] Disk status
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+/dev/nvme0n1p2  3.7T  2.6T  964G  73% /root/sequenza1
+24G	/root/sequenza1/primary_testdata
+85G	/root/sequenza1/ephemeral_build_testdata
+[WARN] Falling back to ulimit -v 67108864 KB; this is per process, not a process-tree memory cap.
+[INFO] Wiping cached run artifacts in: /root/sequenza1/ephemeral_build_testdata/out_wes_old300
+[INFO] Wiping cached run artifacts in: /root/sequenza1/ephemeral_build_testdata/out_wes_redesign300
+[INFO] Reusing staged redesign package: /root/sequenza1/ephemeral_build_testdata/sequenza_redesign_cran_bundle_for_equal/sequenza_redesign
+[INFO] R deps already cached in old lib: /root/sequenza1/ephemeral_build_testdata/r_libs/old_sequenza_300 
+[INFO] sequenza version in old lib: 3.0.0 
+[INFO] R deps already cached in redesign lib: /root/sequenza1/ephemeral_build_testdata/r_libs/redesign_sequenza_300 
+[INFO] sequenza version in redesign lib: 3.0.0 
+[INFO] R dependency fingerprint (old):
+  - sequenza: 3.0.0
+  - iotools: 0.3-2
+  - readr: 2.1.6
+  - seqminer: 8.0
+  - copynumber: 1.29.0.9000
+  - pbapply: 1.7-4
+  - squash: 1.0.9
+[INFO] R dependency fingerprint (redesign):
+  - sequenza: 3.0.0
+  - iotools: 0.4-0
+  - readr: 2.1.6
+  - seqminer: 9.7
+  - copynumber: 1.29.0.9000
+  - pbapply: 1.7-4
+  - squash: 1.0.9
+[INFO] Running baseline pipeline (old script)
+[WARN] local sequenza-utils: c_pileup is hard-disabled; using pure Python parser.
+[INFO] old-sequenza iotools pin already satisfied: 0.3.2 
+[INFO] Building GC wiggle: /root/sequenza1/ephemeral_build_testdata/out_wes_old300/seqz/Homo_sapiens_assembly38.fasta.gc50.wig.gz
+[INFO] GC wiggle canonical chromosome count: 24 (chr1 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr2 chr20 chr21 chr22 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chrX chrY)
+[INFO] Running sequenza-utils bam2seqz in parallel (8 workers)
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[INFO] Merging chromosome-level seqz outputs -> /root/sequenza1/ephemeral_build_testdata/out_wes_old300/seqz/tumor_vs_normal.seqz.gz
+[INFO] Running sequenza-utils seqz_binning
+[INFO] Preparing plain-text binned seqz for R: /root/sequenza1/ephemeral_build_testdata/out_wes_old300/seqz/tumor_vs_normal.small.seqz
+[INFO] Running sequenza in R
+Collecting GC information ........ done
+
+Processing chr1:
+   123 variant calls.
+   18 copy-number segments.
+   7139 heterozygous positions.
+   458268 homozygous positions.
+Processing chr2:
+   77 variant calls.
+   19 copy-number segments.
+   5262 heterozygous positions.
+   321012 homozygous positions.
+Processing chr3:
+   47 variant calls.
+   30 copy-number segments.
+   4233 heterozygous positions.
+   276443 homozygous positions.
+Processing chr4:
+   44 variant calls.
+   13 copy-number segments.
+   2987 heterozygous positions.
+   171054 homozygous positions.
+Processing chr5:
+   43 variant calls.
+   18 copy-number segments.
+   3275 heterozygous positions.
+   212562 homozygous positions.
+Processing chr6:
+   2345 variant calls.
+   26 copy-number segments.
+   2342 heterozygous positions.
+   239721 homozygous positions.
+Processing chr7:
+   60 variant calls.
+   23 copy-number segments.
+   4521 heterozygous positions.
+   287494 homozygous positions.
+Processing chr8:
+   46 variant calls.
+   24 copy-number segments.
+   3138 heterozygous positions.
+   180710 homozygous positions.
+Processing chr9:
+   44 variant calls.
+   14 copy-number segments.
+   3320 heterozygous positions.
+   190599 homozygous positions.
+Processing chr10:
+   23 variant calls.
+   18 copy-number segments.
+   3187 heterozygous positions.
+   172365 homozygous positions.
+Processing chr11:
+   52 variant calls.
+   19 copy-number segments.
+   4146 heterozygous positions.
+   256139 homozygous positions.
+Processing chr12:
+   45 variant calls.
+   24 copy-number segments.
+   3702 heterozygous positions.
+   234599 homozygous positions.
+Processing chr13:
+   11 variant calls.
+   4 copy-number segments.
+   1320 heterozygous positions.
+   77136 homozygous positions.
+Processing chr14:
+   74 variant calls.
+   19 copy-number segments.
+   2437 heterozygous positions.
+   175177 homozygous positions.
+Processing chr15:
+   36 variant calls.
+   7 copy-number segments.
+   2555 heterozygous positions.
+   167345 homozygous positions.
+Processing chr16:
+   871 variant calls.
+   6 copy-number segments.
+   1567 heterozygous positions.
+   220121 homozygous positions.
+Processing chr17:
+   41 variant calls.
+   31 copy-number segments.
+   4338 heterozygous positions.
+   259234 homozygous positions.
+Processing chr18:
+   22 variant calls.
+   7 copy-number segments.
+   1336 heterozygous positions.
+   81816 homozygous positions.
+Processing chr19:
+   55 variant calls.
+   25 copy-number segments.
+   5344 heterozygous positions.
+   285943 homozygous positions.
+Processing chr20:
+   32 variant calls.
+   5 copy-number segments.
+   2126 heterozygous positions.
+   126706 homozygous positions.
+Processing chr21:
+   5 variant calls.
+   5 copy-number segments.
+   1162 heterozygous positions.
+   41222 homozygous positions.
+Processing chr22:
+   34 variant calls.
+   21 copy-number segments.
+   2415 heterozygous positions.
+   129134 homozygous positions.
+Processing chrX:
+   593 variant calls.
+   4 copy-number segments.
+   95 heterozygous positions.
+   130303 homozygous positions.
+Processing chrY:
+   1 variant calls.
+   1 copy-number segments.
+   39 heterozygous positions.
+   115 homozygous positions.
+There were 50 or more warnings (use warnings() to see the first 50)
+[OK] Pipeline complete.
+- Segments/CNV calls: /root/sequenza1/ephemeral_build_testdata/out_wes_old300/results/tumor_vs_normal_segments.txt
+- Mutation table:     /root/sequenza1/ephemeral_build_testdata/out_wes_old300/results/tumor_vs_normal_mutations.txt
+- Full result folder: /root/sequenza1/ephemeral_build_testdata/out_wes_old300/results
+[INFO] old GC wig canonical chromosome count: 24 (chr1 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr2 chr20 chr21 chr22 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chrX chrY)
+[INFO] Redesign pileup chromosome scope: 24 (chr1 chr2 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr20 chr21 chr22 chrX chrY)
+[INFO] Reusing cached pileups: /root/sequenza1/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.normal.pileup.gz and /root/sequenza1/ephemeral_build_testdata/tmp/redesign_equal/pileup/tumor_vs_normal.tumor.pileup.gz
+[INFO] Running redesign pipeline (pileup-first script)
+[INFO] Redesign R core has no extra CRAN runtime deps.
+[INFO] Reusing cached sequenza install from redesign source: /root/sequenza1/ephemeral_build_testdata/sequenza_redesign_cran_bundle_for_equal/sequenza_redesign
+[INFO] Running sequenza_core preprocessing
+[INFO] Start mpile2seqz_binning
+[INFO] Indexing prerequisite pileup inputs
+[INFO] Resolving chromosome regions
+[INFO] Chromosome selection resolved 24 partition(s): chr1, chr2, chr3, chr4, chr5, chr6, chr7, chr8, chr9, chr10, chr11, chr12, chr13, chr14, chr15, chr16, chr17, chr18, chr19, chr20, chr21, chr22, chrX, chrY
+[INFO] Building GC windows
+[INFO] Cleaning stale partition outputs
+[INFO] Preparing chromosome worker tasks
+[INFO] Running chromosome workers
+[INFO] binned seqz manifest selects 24 partition(s): tumor_vs_normal.small.seqz_chr1 tumor_vs_normal.small.seqz_chr2 tumor_vs_normal.small.seqz_chr3 tumor_vs_normal.small.seqz_chr4 tumor_vs_normal.small.seqz_chr5 tumor_vs_normal.small.seqz_chr6 tumor_vs_normal.small.seqz_chr7 tumor_vs_normal.small.seqz_chr8 tumor_vs_normal.small.seqz_chr9 tumor_vs_normal.small.seqz_chr10 tumor_vs_normal.small.seqz_chr11 tumor_vs_normal.small.seqz_chr12 tumor_vs_normal.small.seqz_chr13 tumor_vs_normal.small.seqz_chr14 tumor_vs_normal.small.seqz_chr15 tumor_vs_normal.small.seqz_chr16 tumor_vs_normal.small.seqz_chr17 tumor_vs_normal.small.seqz_chr18 tumor_vs_normal.small.seqz_chr19 tumor_vs_normal.small.seqz_chr20 tumor_vs_normal.small.seqz_chr21 tumor_vs_normal.small.seqz_chr22 tumor_vs_normal.small.seqz_chrX tumor_vs_normal.small.seqz_chrY
+[INFO] Committed validated binned seqz cache metadata
+[INFO] Running sequenza in R
+Collecting GC information ........................ done
+
+Processing chr1:
+   123 variant calls.
+   18 copy-number segments.
+   7139 heterozygous positions.
+   458268 homozygous positions.
+Processing chr2:
+   77 variant calls.
+   19 copy-number segments.
+   5262 heterozygous positions.
+   321012 homozygous positions.
+Processing chr3:
+   47 variant calls.
+   30 copy-number segments.
+   4233 heterozygous positions.
+   276443 homozygous positions.
+Processing chr4:
+   44 variant calls.
+   13 copy-number segments.
+   2987 heterozygous positions.
+   171054 homozygous positions.
+Processing chr5:
+   43 variant calls.
+   18 copy-number segments.
+   3275 heterozygous positions.
+   212562 homozygous positions.
+Processing chr6:
+   2345 variant calls.
+   26 copy-number segments.
+   2342 heterozygous positions.
+   239721 homozygous positions.
+Processing chr7:
+   60 variant calls.
+   23 copy-number segments.
+   4521 heterozygous positions.
+   287494 homozygous positions.
+Processing chr8:
+   46 variant calls.
+   24 copy-number segments.
+   3138 heterozygous positions.
+   180710 homozygous positions.
+Processing chr9:
+   44 variant calls.
+   14 copy-number segments.
+   3320 heterozygous positions.
+   190599 homozygous positions.
+Processing chr10:
+   23 variant calls.
+   18 copy-number segments.
+   3187 heterozygous positions.
+   172365 homozygous positions.
+Processing chr11:
+   52 variant calls.
+   19 copy-number segments.
+   4146 heterozygous positions.
+   256139 homozygous positions.
+Processing chr12:
+   45 variant calls.
+   24 copy-number segments.
+   3702 heterozygous positions.
+   234599 homozygous positions.
+Processing chr13:
+   11 variant calls.
+   4 copy-number segments.
+   1320 heterozygous positions.
+   77136 homozygous positions.
+Processing chr14:
+   74 variant calls.
+   19 copy-number segments.
+   2437 heterozygous positions.
+   175177 homozygous positions.
+Processing chr15:
+   36 variant calls.
+   7 copy-number segments.
+   2555 heterozygous positions.
+   167345 homozygous positions.
+Processing chr16:
+   871 variant calls.
+   6 copy-number segments.
+   1567 heterozygous positions.
+   220121 homozygous positions.
+Processing chr17:
+   41 variant calls.
+   31 copy-number segments.
+   4338 heterozygous positions.
+   259234 homozygous positions.
+Processing chr18:
+   22 variant calls.
+   7 copy-number segments.
+   1336 heterozygous positions.
+   81816 homozygous positions.
+Processing chr19:
+   55 variant calls.
+   25 copy-number segments.
+   5344 heterozygous positions.
+   285943 homozygous positions.
+Processing chr20:
+   32 variant calls.
+   5 copy-number segments.
+   2126 heterozygous positions.
+   126706 homozygous positions.
+Processing chr21:
+   5 variant calls.
+   5 copy-number segments.
+   1162 heterozygous positions.
+   41222 homozygous positions.
+Processing chr22:
+   34 variant calls.
+   21 copy-number segments.
+   2415 heterozygous positions.
+   129134 homozygous positions.
+Processing chrX:
+   593 variant calls.
+   4 copy-number segments.
+   95 heterozygous positions.
+   130303 homozygous positions.
+Processing chrY:
+   1 variant calls.
+   1 copy-number segments.
+   39 heterozygous positions.
+   115 homozygous positions.
+There were 50 or more warnings (use warnings() to see the first 50)
+[OK] Redesign pipeline complete.
+- Segments/CNV calls: /root/sequenza1/ephemeral_build_testdata/out_wes_redesign300/results/tumor_vs_normal_segments.txt
+- Mutation table:     /root/sequenza1/ephemeral_build_testdata/out_wes_redesign300/results/tumor_vs_normal_mutations.txt
+- Full result folder: /root/sequenza1/ephemeral_build_testdata/out_wes_redesign300/results
+[INFO] old raw seqz canonical chromosome count: 24 (chr1 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr2 chr20 chr21 chr22 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chrX chrY)
+[INFO] old binned seqz canonical chromosome count: 24 (chr1 chr10 chr11 chr12 chr13 chr14 chr15 chr16 chr17 chr18 chr19 chr2 chr20 chr21 chr22 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chrX chrY)
+[INFO] Redesign raw seqz not present (merged preprocessing default); skipping raw seqz scope check
+Error: object 'read.seqz.partition.manifest' not found
+Execution halted
+Error: invalid partition manifest for redesign binned seqz partitions: /root/sequenza1/ephemeral_build_testdata/out_wes_redesign300/seqz/tumor_vs_normal.small.seqz.partitions.tsv
+Error: rerun with cache wipe:
+  bash test_redesign_equal.sh --wipe-caches

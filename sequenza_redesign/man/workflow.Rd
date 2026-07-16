@@ -57,7 +57,7 @@
   \item{verbose}{logical, indicating whether to print information about the chromosome being processed.}
   \item{chromosome.list}{vector containing the index or the names of the chromosome to include in the model fitting.}
   \item{breaks}{Optional data.frame in the format chrom, start.pos, end.pos, defining a pre-existing segmentation. When the argument is set the built-in segmentation will be skipped in favor of the suggested breaks.}
-  \item{breaks.method}{Argument indicating the resolution of the segmentation. Possible values are \code{fast}, \code{het} and \code{full}, where \code{fast} allows the lower resolution and \code{full} the higher. Custom values of \code{gamma} and \code{kmin} need to be adjusted to have optimal results.}
+  \item{breaks.method}{Argument indicating the resolution of the segmentation. Possible values are \code{fast}, \code{het} and \code{full}, where \code{fast} allows the lower resolution and \code{full} the higher. All methods accept the canonical labels \code{chr1} through \code{chr22}, \code{chrX}, and \code{chrY} emitted by \code{sequenza_core}. Custom values of \code{gamma} and \code{kmin} need to be adjusted to have optimal results.}
   \item{assembly}{genome assembly used for chromosome-arm assignment. sequenza_redesign packages hg38 cytobands only.}
   \item{weighted.mean}{boolean to select if the segments should be calculated using the read depth as weights to calculate depth ratio and B-allele frequency means.}
   \item{normalization.method}{string defining the operation to perform during the GC-normalization process. Possible values are \code{mean} (default) and \code{median}. A \code{median} normalization is preferable with noisy data.}

@@ -1,0 +1,13 @@
+test.cytobands: 
+Test packaged cytobands: ......................
+test.model: 
+Test sequenza models: ...........
+test.read: 
+Test read seqz data: .........................
+test.segments: 
+Test chromosome handling in segmentation: ...............
+test.sequenza_core_bindings: 
+Test sequenza_core R wrapper: ..
+
+══ DONE ════════════════════════════════════════════════════════════════════════
+[OK] Executed 22 test blocks

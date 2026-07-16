@@ -1,0 +1,32 @@
+field	value	evidence
+evidence_id	cnv005-fix-2026-07-15	curated evidence identifier
+issue	CNV-005	bug_audit.md
+collected_utc	2026-07-15	collection date
+base_head	a445bfa0f5d6f3b32bf12f3ca7eff1068f146ca7	git rev-parse HEAD before fix commit
+source_state	base HEAD plus files bound by source-files.sha256	working-tree test run
+architecture	aarch64	R CMD check and uname
+operating_system	Fedora Linux 42 Container Image	R CMD check
+kernel	Linux 6.17.0-1026-nvidia	uname
+r_version	4.5.3	R CMD check
+r_platform	aarch64-conda-linux-gnu	R CMD check
+cxx_compiler	conda-forge GCC 15.2.0	R CMD check
+python_version	3.13.14	test environment
+samtools_version	1.23.1	test environment
+bwa_version	0.7.19	test environment package inventory
+cmake_version	4.3.4	test environment
+assembly	hg38	WES workflow configuration
+sample_id	tumor_vs_normal	result filenames
+chromosome_scope	chr1..chr22,chrX,chrY	CI scope validation and fast-path log
+threads	8	CI invocation
+memory_max	64G	CI invocation
+memory_limit_backend	ulimit -v 67108864 KB per process	CI logs
+minimum_free_disk_gate	100 GiB	CI invocation
+observed_free_disk	961..964 GiB	CI logs
+input_downloads	false; existing inputs hash checked	CI invocation and log
+wes_analysis	fresh baseline and redesign outputs	ci-wes-fresh.log
+wes_validation	all four outputs byte-identical	ci-wes-validation.log
+fast_segmentation	24 chromosomes; 194 segments	wes-fast-segmentation.log
+wgs_analysis	skipped by request	CI invocation and log
+package_check	R CMD check --as-cran --no-manual	package-check log
+package_check_status	1 WARNING; 3 NOTEs; 0 ERRORs	package-check log
+package_tests	22 blocks; 76 pass; 0 fail/warn/skip	r-cmd-check-testthat.Rout

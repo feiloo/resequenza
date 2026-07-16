@@ -30,4 +30,32 @@ test_that("Minimized cytobands support p/q arm lookup", {
         cyto.data = cyto
     )
     expect_equal(arms, c("p", "q", "p", "q"))
+
+    expect_equal(
+        sequenza:::getArms(
+            chrom = c("1", "1", "X", "Y"),
+            pos = c(1, 200000000, 1, 60000000),
+            pos.unit = "bp",
+            cyto.data = cyto
+        ),
+        arms
+    )
+})
+
+test_that("Canonical chromosome labels use one strict normalization contract", {
+    numeric <- c(1:22, 23, 24)
+    prefix.free <- c(as.character(1:22), "X", "Y")
+    prefixed <- paste0("chr", prefix.free)
+
+    expect_equal(sequenza:::numericChrom(numeric), numeric)
+    expect_equal(sequenza:::numericChrom(prefix.free), numeric)
+    expect_equal(sequenza:::numericChrom(as.character(numeric)), numeric)
+    expect_equal(sequenza:::numericChrom(prefixed), numeric)
+    expect_equal(sequenza:::numericChrom(factor(prefixed)), numeric)
+
+    invalid <- c("chrM", "chr23", "HLA-A*01:01", "mychr1", "", NA)
+    for (label in invalid) {
+        expect_error(sequenza:::numericChrom(label),
+            "unsupported chromosome label")
+    }
 })

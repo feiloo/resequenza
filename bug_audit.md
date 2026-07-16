@@ -67,7 +67,7 @@ from the supported interface, and the package tests are proven to execute.
 | QA-001 | High | Rewrite test gate | The strict package path can silently skip all `testthat` tests | Gate fixed; existing test failures exposed |
 | CNV-003 | Medium | Inherited | Missing ratios remain in the weighted denominator | Open |
 | CNV-004 | Medium | Inherited | Segment-start observations can be dropped | Open |
-| CNV-005 | Medium | Inherited/vendored | Fast segmentation fails on canonical `chr...` names | Open |
+| CNV-005 | Medium | Inherited/vendored | Fast segmentation fails on canonical `chr...` names | Fixed |
 | IO-001 | Medium | Rewrite | `intersection` partition output conflicts with a canonical-24 reader | Fixed |
 | PRE-003 | Medium | Rewrite | Mpileup reference-skip tokens desynchronize base qualities | Fixed |
 | CNV-006 | Medium | Inherited | Sparse chromosomes can produce malformed windows | Open |
@@ -751,6 +751,27 @@ semantics, preferably `[start, end]` for genomic coordinates. Validate that:
 - **Severity:** Medium
 - **Origin:** Vendored behavior exposed by rewrite naming
 - **Affected stage:** Optional `breaks.method="fast"` segmentation
+
+#### Remediation status (2026-07-15)
+
+Fixed. The vendored chromosome normalizer now accepts numeric, prefix-free,
+and anchored `chr`-prefixed canonical chromosomes, maps X/Y consistently, and
+rejects missing, non-canonical, or accidental embedded-prefix labels. Cytoband
+arm assignment and both segmentation boundaries use this same normalizer.
+
+Fast segmentation now normalizes before entering the vendored algorithms,
+preserves canonical input naming on output (including `chrX` and `chrY`), and
+does not print its former row-count debug line. Regression tests cover all 24
+canonical labels, prefix-free equivalence, p/q arm assignment, unsupported
+contigs, mixed naming conventions, and the fast segmentation path. Focused
+`aspcf` and `pcf` tests cover the other two segmentation implementations.
+
+Current-head verification rebuilt the composed package, ran all 22 `testthat`
+blocks, and ran full-WES `breaks.method="fast"` extraction across all 24
+chromosomes. The fast path returned 194 segments with nonempty results for
+every chromosome. A fresh WES baseline-versus-redesign run also matched all
+four compatibility outputs: segments, mutations, alternative solutions, and
+cellularity/ploidy confidence intervals.
 
 #### Affected code
 

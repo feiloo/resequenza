@@ -1,0 +1,186 @@
+[WARN] Falling back to ulimit -v 67108864 KB; this is per process, not a process-tree memory cap.
+[INFO] Verifying committed hg38 cytoband source checksum
+cytoBand.txt.gz: OK
+[INFO] Regenerating minimized hg38 cytobands
+[OK] Prepared minimized cytobands source: /root/sequenza1/ephemeral_build_testdata/cnv005_cran_bundle/prepared-cytobands/hg38-cytobands-minimal.R.tmp.gRgt1q (862 rows)
+[OK] Reproduced minimized cytobands: /root/sequenza1/ephemeral_build_testdata/cnv005_cran_bundle/prepared-cytobands/hg38-cytobands-minimal.R
+[INFO] Staging package copy: /root/sequenza1/ephemeral_build_testdata/cnv005_cran_bundle/sequenza_redesign
+[INFO] Composing sequenza_core source from: /root/sequenza1/sequenza-utils_redesign/sequenza_core
+[INFO] Building CRAN-style source tarball
+* checking for file ‘/root/sequenza1/ephemeral_build_testdata/cnv005_cran_bundle/sequenza_redesign/DESCRIPTION’ ... OK
+* preparing ‘sequenza’:
+* checking DESCRIPTION meta-information ... OK
+* cleaning src
+* checking for LF line-endings in source and make files and shell scripts
+* checking for empty or unneeded directories
+* looking to see if a ‘data/datalist’ file should be added
+* building ‘sequenza_3.0.0.tar.gz’
+
+[OK] Built tarball: /root/sequenza1/ephemeral_build_testdata/cnv005_cran_bundle/dist/sequenza_3.0.0.tar.gz
+[OK] Staged package dir: /root/sequenza1/ephemeral_build_testdata/cnv005_cran_bundle/sequenza_redesign
+[INFO] Running strict R CMD check --as-cran
+[INFO] R CMD check library: /root/sequenza1/ephemeral_build_testdata/r_libs/cnv005_check
+[INFO] Ensuring build/test-only dependency: testthat
+* using log directory ‘/root/sequenza1/ephemeral_build_testdata/cnv005_cran_bundle/check/sequenza.Rcheck’
+* using R version 4.5.3 (2026-03-11)
+* using platform: aarch64-conda-linux-gnu
+* R was compiled by
+    aarch64-conda-linux-gnu-cc (conda-forge gcc 14.3.0-19) 14.3.0
+    GNU Fortran (conda-forge gcc 14.3.0-19) 14.3.0
+* running under: Fedora Linux 42 (Container Image)
+* using session charset: UTF-8
+* using option ‘--as-cran’
+* checking for file ‘sequenza/DESCRIPTION’ ... OK
+* this is package ‘sequenza’ version ‘3.0.0’
+* package encoding: UTF-8
+* checking CRAN incoming feasibility ...Warning: unable to access index for repository https://CRAN.R-project.org/src/contrib:
+  cannot open URL 'https://CRAN.R-project.org/src/contrib/PACKAGES'
+Warning: unable to access index for repository https://bioconductor.org/packages/3.22/bioc/src/contrib:
+  cannot open URL 'https://bioconductor.org/packages/3.22/bioc/src/contrib/PACKAGES'
+Warning: unable to access index for repository https://bioconductor.org/packages/3.22/data/annotation/src/contrib:
+  cannot open URL 'https://bioconductor.org/packages/3.22/data/annotation/src/contrib/PACKAGES'
+Warning: unable to access index for repository https://bioconductor.org/packages/3.22/data/experiment/src/contrib:
+  cannot open URL 'https://bioconductor.org/packages/3.22/data/experiment/src/contrib/PACKAGES'
+Warning in url(sprintf("%s/src/contrib/PACKAGES.gz", u), "rb") :
+  URL 'https://CRAN.R-project.org/src/contrib/PACKAGES.gz': status was 'Could not resolve hostname'
+NB: need Internet access to use CRAN incoming checks
+ NOTE
+Maintainer: ‘Francesco Favero <favero.francesco@gmail.com>’
+
+Found the following (possibly) invalid URLs:
+  URL: http://annonc.oxfordjournals.org/content/26/1/64
+    From: inst/CITATION
+    Status: Error
+    Message: libcurl error code 6:
+      	Could not resolve host: annonc.oxfordjournals.org
+  URL: https://bitbucket.org/sequenzatools/sequenza/issues
+    From: DESCRIPTION
+    Status: Error
+    Message: libcurl error code 6:
+      	Could not resolve host: bitbucket.org
+  URL: https://groups.google.com/forum/#!forum/sequenza-user-group
+    From: DESCRIPTION
+    Status: Error
+    Message: libcurl error code 6:
+      	Could not resolve host: groups.google.com
+  URL: https://sequenzatools.bitbucket.io
+    From: DESCRIPTION
+    Status: Error
+    Message: libcurl error code 6:
+      	Could not resolve host: sequenzatools.bitbucket.io
+
+The Date field is over a month old.
+* checking package namespace information ... OK
+* checking package dependencies ...Warning: unable to access index for repository https://CRAN.R-project.org/src/contrib:
+  cannot open URL 'https://CRAN.R-project.org/src/contrib/PACKAGES'
+Warning: unable to access index for repository https://bioconductor.org/packages/3.22/bioc/src/contrib:
+  cannot open URL 'https://bioconductor.org/packages/3.22/bioc/src/contrib/PACKAGES'
+Warning: unable to access index for repository https://bioconductor.org/packages/3.22/data/annotation/src/contrib:
+  cannot open URL 'https://bioconductor.org/packages/3.22/data/annotation/src/contrib/PACKAGES'
+Warning: unable to access index for repository https://bioconductor.org/packages/3.22/data/experiment/src/contrib:
+  cannot open URL 'https://bioconductor.org/packages/3.22/data/experiment/src/contrib/PACKAGES'
+ OK
+* checking if this is a source package ... OK
+* checking if there is a namespace ... OK
+* checking for .dll and .exe files ... OK
+* checking for hidden files and directories ... OK
+* checking for portable file names ... OK
+* checking for sufficient/correct file permissions ... OK
+* checking serialization versions ... OK
+* checking whether package ‘sequenza’ can be installed ... OK
+* used C++ compiler: ‘aarch64-conda-linux-gnu-c++ (conda-forge gcc 15.2.0-19) 15.2.0’
+* checking C++ specification ... OK
+* checking installed package size ... OK
+* checking package directory ... OK
+* checking for future file timestamps ... NOTE
+unable to verify current time
+* checking DESCRIPTION meta-information ... OK
+* checking top-level files ... NOTE
+Files ‘README.md’ or ‘NEWS.md’ cannot be checked without ‘pandoc’ being installed.
+* checking for left-over files ... OK
+* checking index information ... OK
+* checking package subdirectories ... OK
+* checking code files for non-ASCII characters ... OK
+* checking R files for syntax errors ... OK
+* checking whether the package can be loaded ... OK
+* checking whether the package can be loaded with stated dependencies ... OK
+* checking whether the package can be unloaded cleanly ... OK
+* checking whether the namespace can be loaded with stated dependencies ... OK
+* checking whether the namespace can be unloaded cleanly ... OK
+* checking use of S3 registration ... OK
+* checking dependencies in R code ... OK
+* checking S3 generic/method consistency ... OK
+* checking replacement functions ... OK
+* checking foreign function calls ... OK
+* checking R code for possible problems ... OK
+* checking Rd files ... OK
+* checking Rd metadata ... OK
+* checking Rd line widths ... OK
+* checking Rd cross-references ... OK
+* checking for missing documentation entries ... OK
+* checking for code/documentation mismatches ... OK
+* checking Rd \usage sections ... OK
+* checking Rd contents ... OK
+* checking for unstated dependencies in examples ... OK
+* checking contents of ‘data’ directory ... OK
+* checking data for non-ASCII characters ... OK
+* checking data for ASCII and uncompressed saves ... OK
+* checking line endings in C/C++/Fortran sources/headers ... OK
+* checking line endings in Makefiles ... OK
+* checking compilation flags in Makevars ... OK
+* checking for GNU extensions in Makefiles ... OK
+* checking for portable use of $(BLAS_LIBS) and $(LAPACK_LIBS) ... OK
+* checking use of PKG_*FLAGS in Makefiles ... OK
+* checking use of SHLIB_OPENMP_*FLAGS in Makefiles ... OK
+* checking pragmas in C/C++ headers and code ... OK
+* checking compilation flags used ... OK
+* checking compiled code ... WARNING
+File ‘sequenza/libs/sequenza.so’:
+  Found ‘_exit’, possibly from ‘_exit’ (C)
+    Object: ‘sequenza_core_core.o’
+  Found ‘stderr’, possibly from ‘stderr’ (C)
+    Object: ‘sequenza_core_core.o’
+
+Compiled code should not call entry points which might terminate R nor
+write to stdout/stderr instead of to the console, nor use Fortran I/O
+nor system RNGs nor [v]sprintf.
+
+See ‘Writing portable packages’ in the ‘Writing R Extensions’ manual.
+* checking examples ... OK
+* checking for unstated dependencies in ‘tests’ ... OK
+* checking tests ...
+  Running ‘testthat.R’
+ OK
+* checking PDF version of manual ... WARNING
+LaTeX errors when creating PDF version.
+This typically indicates Rd problems.
+* checking PDF version of manual without index ... ERROR
+Re-running with no redirection of stdout/stderr.
+Hmm ... looks like a package
+Converting parsed Rd's to LaTeX .
+Creating pdf output from LaTeX ...
+Warning in texi2dvi(file = file, pdf = TRUE, clean = clean, quiet = quiet,  :
+  texi2dvi script/program not available, using emulation
+Error in texi2dvi(file = file, pdf = TRUE, clean = clean, quiet = quiet,  : 
+  pdflatex is not available
+Warning in texi2dvi(file = file, pdf = TRUE, clean = clean, quiet = quiet,  :
+  texi2dvi script/program not available, using emulation
+Error in texi2dvi(file = file, pdf = TRUE, clean = clean, quiet = quiet,  : 
+  pdflatex is not available
+Error in running tools::texi2pdf()
+You may want to clean up by 'rm -Rf /tmp/RtmpKN9jP4/Rd2pdf7324fbec42'
+* checking HTML version of manual ... NOTE
+Skipping checking HTML validation: no command 'tidy' found.
+Please obtain a recent version of HTML Tidy by downloading a binary
+release or compiling the source code from <https://www.html-tidy.org/>.
+* checking for non-standard things in the check directory ... NOTE
+Found the following files/directories:
+  ‘sequenza-manual.tex’
+* checking for detritus in the temp directory ... OK
+* DONE
+
+Status: 1 ERROR, 2 WARNINGs, 5 NOTEs
+See
+  ‘/root/sequenza1/ephemeral_build_testdata/cnv005_cran_bundle/check/sequenza.Rcheck/00check.log’
+for details.
+
