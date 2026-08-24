@@ -22,11 +22,11 @@
   \item{Bf}{vector of B-allele frequencies (values can range from 0 to 0.5).}
   \item{mufreq}{vector of mutation frequencies (values can range from 0 to 1).}
   \item{depth.ratio}{vector of depth ratios.}
-  \item{sd.ratio}{standard deviation observed in the depth ratio measures in a segment}
-  \item{sd.Bf}{standard deviation observed in the B-allele frequency measures in a segment}
-  \item{weight.Bf}{vector of weights for B-allele frequency values.}
+  \item{sd.ratio}{standard deviation observed in the depth ratio measures in a segment.}
+  \item{sd.Bf}{standard deviation observed in the B-allele frequency measures in a segment.}
+  \item{weight.Bf}{vector of weights for B-allele frequency values. Values must be finite and strictly positive wherever \code{Bf} is observed.}
   \item{weight.mufreq}{vector of weights for the mutation frequency values.}
-  \item{weight.ratio}{vector of weights for the depth ratio values.}
+  \item{weight.ratio}{vector of weights for the depth ratio values. Values must be finite and strictly positive wherever \code{depth.ratio} is observed.}
   \item{cellularity}{fraction of tumor cells in the sample.}
   \item{ploidy}{2 * ratio between total DNA content in a tumor cell and a normal cell.}
   \item{avg.depth.ratio}{average normalized depth ratio.}
@@ -39,14 +39,30 @@
 
 \value{
   \item{CNt}{copy number of the tumor cell at the tested point.}
-  \item{A}{number of A-alleles at the tested point.}
-  \item{B}{number of B-alleles at the tested point.}
+  \item{A}{number of A-alleles at the tested point, or \code{NA} when BAF evidence is unavailable.}
+  \item{B}{number of B-alleles at the tested point, or \code{NA} when BAF evidence is unavailable.}
   \item{CNn}{copy number of the normal cell at the tested point (equal to CNn given as argument).}
   \item{Mt}{number of mutated alleles at the tested point.}
   \item{LPP}{log-posterior probability of model fitting at the given point/segment.}
 }
 \details{
   \code{baf.bayes} and \code{mufreq.bayes} use a naive Bayesian approach to calculate the posterior probability of fitness of the data point with the model point resulting from the given values of cellularity and DNA-content.
+
+  Before \code{baf.bayes} scores model states, it normalizes depth-ratio and
+  BAF uncertainty independently across the supplied rows. For each signal, the
+  fallback is the median of the strictly positive finite segment standard
+  deviations. Zero, negative, missing, and nonfinite standard deviations are
+  replaced by that fallback, and every usable standard deviation is bounded
+  below by \code{0.001}. The floor is one part per thousand on these
+  dimensionless scales and matches the precision used for adjusted depth ratios
+  during extraction.
+
+  If a signal has no positive finite standard deviation, that likelihood
+  component is omitted instead of being scored with zero scale. Rows with no
+  evaluable component fail explicitly. Missing observations may carry missing
+  weights because that component is absent; weights for observed components
+  must be finite and strictly positive. Only finite posterior scores are
+  eligible for copy-number selection.
 }
 
 \seealso{

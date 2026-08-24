@@ -21,16 +21,6 @@ sequenza.fit <- function(sequenza.extract, female = TRUE,
     avg.depth.ratio <- sequenza.extract$avg.depth.ratio
 
     if (method == "baf") {
-
-        avg.sd.ratio <- sum(segs.all$sd.ratio * segs.all$N.ratio,
-            na.rm = TRUE) / sum(segs.all$N.ratio, na.rm = TRUE)
-        avg.sd.Bf <- sum(segs.all$sd.BAF * segs.all$N.BAF, na.rm = TRUE) /
-            sum(segs.all$N.BAF, na.rm = TRUE)
-        segs.all$sd.BAF[segs.all$sd.BAF == 0] <- max(
-            segs.all$sd.BAF, na.rm = TRUE)
-        segs.all$sd.ratio[segs.all$sd.ratio == 0] <- max(
-            segs.all$sd.ratio, na.rm = TRUE)
-
         segs.filt <- segs.all$N.ratio > N.ratio.filter &
             segs.all$N.BAF > N.BAF.filter
         segs.filt <- segs.len >= segment.filter & segs.filt

@@ -37,12 +37,12 @@ The names below are used consistently in this document:
 
 ## Executive Conclusion
 
-The rewrite reproduces the original on the cached canonical WES fixture, but
-the original is not a safe correctness oracle. Several defects in the original
-CNV path are also present in the rewrite. The most serious verified defect is
-that zero segment uncertainty can produce arbitrary copy-number assignments and
-`LPP=-Inf`. This condition is present in real cached WES output, not only in a
-synthetic edge case.
+Historical verification showed that the rewrite reproduced the original on the
+cached canonical WES fixture, but the original is not a safe correctness oracle.
+Several defects in the original CNV path were initially retained in the
+rewrite. The most serious verified defect allowed zero segment uncertainty to
+produce arbitrary copy-number assignments and `LPP=-Inf`; CNV-001 is now fixed
+in the rewrite with independently specified finite-uncertainty semantics.
 
 The audit identified:
 
@@ -59,7 +59,7 @@ from the supported interface, and the package tests are proven to execute.
 
 | ID | Severity | Origin | Summary | Status |
 |---|---|---|---|---|
-| CNV-001 | Critical | Inherited | Zero or invalid segment uncertainty can select arbitrary CN states | Open |
+| CNV-001 | Critical | Inherited | Zero or invalid segment uncertainty can select arbitrary CN states | Fixed in rewrite |
 | CNV-002 | High | Inherited/configuration | `chrX`/`chrY` are not recognized by `X`/`Y` defaults | Open |
 | PRE-001 | High | Inherited | Boundary variants receive the preceding bin's GC value | Open |
 | OPS-001 | High | Rewrite | Partial or stale outputs can be treated as valid cache entries | Partially fixed; pileup cache remains open |
@@ -161,13 +161,50 @@ the R `testthat` suite was skipped entirely.
 - **Origin:** Inherited from the original R implementation
 - **Affected stage:** Segment-level allele-specific CN assignment
 
-#### Affected code
+#### Remediation status (2026-08-24)
+
+**Status: fixed in the rewrite.** All BAF-based fitting and final segment
+assignment now pass through one `normalize.baf.evidence()` policy. For each
+observed signal independently, it uses the median of strictly positive finite
+segment SDs as the robust fallback, replaces zero, negative, missing, and
+nonfinite SDs with that value, and bounds usable SDs below by `0.001`. The floor
+is one part per thousand on the dimensionless BAF and depth-ratio scales and
+matches the three-decimal adjusted-ratio precision used during extraction.
+
+Observed components require finite strictly positive weights. A component with
+no defensible SD is omitted; BAF omission also makes allele-specific `A` and `B`
+explicitly missing. A row with neither component fails instead of receiving a
+CN state. Only finite candidate posteriors may be selected, `baf.model.fit()`
+rejects nonfinite grid scores, result preparation rejects nonfinite segment
+scores, and the writer refuses to serialize them. The earlier fitting-only
+maximum-SD substitution was removed, so fitting and final assignment cannot
+drift onto different uncertainty policies. The original package remains
+unchanged as a legacy compatibility baseline.
+
+Focused `CNV-001` tests cover independent median pooling, the `0.001` floor,
+zero, negative, `NA`, `NaN`, and infinite SDs, both-zero and all-zero inputs,
+zero, negative, missing, and infinite weights, ratio-only and BAF-only calls,
+ratio-priority behavior, global fitting, final assignment, and the write guard.
+All eight focused blocks and 75 assertions pass. The composed-package suite
+passes all 45 blocks and 325 assertions. `R CMD check --as-cran --no-manual`
+completes with no errors or warnings; its five NOTEs are environmental or
+pre-existing portability findings.
+
+A read-only rescore of all 381 cached rewrite WES segments at their recorded
+cellularity `1`, ploidy `3.2`, and average depth ratio eliminated all nine
+nonfinite scores: the recomputed table has zero nonfinite `LPP` values. Eight of
+those nine rows changed total CN, as expected for removal of an arbitrary
+legacy selection. No WES output was overwritten or rebaselined, and the
+release-scale WES/WGS gates remain pending independent review.
+
+#### Affected and fixed code
 
 - `sequenza/R/bayes.R:65`
 - `sequenza/R/results.R:124`
-- `sequenza_redesign/R/bayes.R:65`
-- `sequenza_redesign/R/fit.R:25`
+- `sequenza_redesign/R/bayes.R:41`
+- `sequenza_redesign/R/fit.R:23`
 - `sequenza_redesign/R/results.R:143`
+- `sequenza_redesign/R/results.R:233`
 
 #### Observed behavior
 
@@ -1374,9 +1411,9 @@ The rewrite is ready for a production-release decision only when:
 
 ## Immediate Next Action
 
-Continue Phase 0 with small failing uncertainty tests for CNV-001: zero, missing,
-nonfinite, and all-zero segment standard deviations; nonpositive weights; and
-the rule that no CN state may be selected from an all-nonfinite likelihood
-vector. Define one shared uncertainty-normalization policy for fitting and final
-assignment before changing either caller. Do not regenerate WES expected output
-until the corrected uncertainty semantics are independently verified.
+Begin Phase 2 with focused CNV-002 tests for `X`, `Y`, `chrX`, and `chrY` under
+explicit male and female models. Route fitting, segment assignment, mutation
+assignment, CLI configuration, and result metadata through the existing
+central chromosome normalizer and one required sex setting. Keep corrected WES
+outputs unrebaselined until the remaining biological semantics are independently
+verified.

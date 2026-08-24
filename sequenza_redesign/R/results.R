@@ -161,6 +161,10 @@ sequenza.prepare.results <- function(sequenza.extract, cp.table = NULL,
         seg.xy <- cbind(seg.tab[segs.is.xy, ], cn.alleles)
         seg.res <- rbind(seg.res, seg.xy)
     }
+    if (!is.numeric(seg.res$LPP) || any(!is.finite(seg.res$LPP))) {
+        stop("segment copy-number inference produced a nonfinite posterior ",
+            "score", call. = FALSE)
+    }
 
     if (nrow(mut.tab) > 0) {
         mut.alleles <- mufreq.bayes(mufreq = mut.tab$F[!mut.is.xy],
@@ -227,6 +231,11 @@ sequenza.result.metadata <- function(result, sample.id) {
 }
 
 sequenza.write.core.results <- function(result, sample.id, out.dir) {
+    if (!is.numeric(result$segments$LPP) ||
+        any(!is.finite(result$segments$LPP))) {
+        stop("refusing to write a nonfinite segment posterior score",
+            call. = FALSE)
+    }
     make_filename <- function(x) {
         file.path(out.dir, paste(sample.id, x, sep = "_"))
     }

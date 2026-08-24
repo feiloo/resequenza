@@ -7,6 +7,7 @@ Changes in version 3.0.0 (2019-05-09)
  - Provide coverage profile of the 2 samples separately, before and after normalization
  - Provide CG-content vs depth profile for each samples, before and after normalization
  - Draw standard "mirrored" BAF (from 0 to 1) in the raw genome view
+ - Prevent invalid segment uncertainty from producing nonfinite CN likelihoods
 
 
 Changes in version 2.1.2 (2015-08-18)
