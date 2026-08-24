@@ -175,6 +175,7 @@ Then run (without the trailing comma):
     --normal-r1 primary_testdata/seqc_wes_data/WES_EA_N_1_R1.fastq.gz \
     --normal-r2 primary_testdata/seqc_wes_data/WES_EA_N_1_R2.fastq.gz \
     --reference primary_testdata/reference/Homo_sapiens_assembly38.fasta \
+    --sex female \
     --threads 20 --no-systemd-limit
 MSG
 }

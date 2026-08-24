@@ -39,6 +39,10 @@ sequenza.extract <- function(file, window = 1e6, overlap = 1,
     norm.gc.list <- list()
     if (is.null(dim(breaks))) {
         breaks <- NULL
+    } else if (!("chrom" %in% names(breaks))) {
+        stop("breaks must contain a chrom column", call. = FALSE)
+    } else {
+        breaks$chrom <- canonicalChrom(breaks$chrom)
     }
     if (!is.seqz.partition.prefix(file)) {
         stop(
@@ -49,10 +53,11 @@ sequenza.extract <- function(file, window = 1e6, overlap = 1,
             )
         )
     }
-    chr.vect <- as.character(gc.stats$file.metrics$chr)
+    chr.vect <- canonicalChrom(gc.stats$file.metrics$chr)
     if (is.null(chromosome.list)) {
         chromosome.list <- chr.vect
     } else {
+        chromosome.list <- canonicalChrom(chromosome.list)
         chromosome.list <- chromosome.list[chromosome.list %in% chr.vect]
     }
     for (chr in chromosome.list) {
@@ -60,6 +65,7 @@ sequenza.extract <- function(file, window = 1e6, overlap = 1,
             message("Processing ", chr, ":", appendLF = TRUE)
         }
         seqz.data <- read.seqz(file, chr_name = chr)
+        seqz.data$chromosome <- canonicalChrom(seqz.data$chromosome)
 
         norm_tumor_depth <- seqz.data$depth.tumor /
             gc.tumor.vect[as.character(seqz.data$GC.percent)]

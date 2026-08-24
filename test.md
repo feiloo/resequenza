@@ -75,6 +75,7 @@ bash test_redesign_equal.sh \
   --tumor-bam /primary_testdata_ro/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam \
   --normal-bam /primary_testdata_ro/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam \
   --reference /primary_testdata_ro/reference/Homo_sapiens_assembly38.fasta \
+  --sex female \
   --wipe-cache
 ```
 

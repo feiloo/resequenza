@@ -25,6 +25,7 @@ Options:
   --sample-id ID         Sample id/prefix (default: tumor_vs_normal)
   --assembly NAME        Genome assembly / cytoband set for segmentation
                          (default: hg38)
+  --sex female|male      Required normal sex-chromosome copy-number model
   --threads N            Threads/workers (default: 20)
   --bin-width N          seqz binning window (default: 50)
   --old-outdir DIR       Baseline output directory (default: ephemeral_build_testdata/out_wes_old300)
@@ -92,6 +93,7 @@ new_sequenza_utils_src="${script_dir}/sequenza-utils_redesign"
 compose_redesign_script="${script_dir}/compose_sequenza_redesign_cran_bundle.sh"
 sample_id="tumor_vs_normal"
 assembly="hg38"
+sex=""
 threads=20
 bin_width=50
 old_outdir="${work_root}/out_wes_old300"
@@ -145,6 +147,8 @@ while [[ $# -gt 0 ]]; do
       sample_id="$2"; shift 2 ;;
     --assembly)
       assembly="$2"; shift 2 ;;
+    --sex)
+      sex="$2"; shift 2 ;;
     --threads)
       threads="$2"; shift 2 ;;
     --bin-width)
@@ -191,6 +195,15 @@ while [[ $# -gt 0 ]]; do
       exit 1 ;;
   esac
 done
+
+if [[ "$deps_only" -eq 0 && -z "$sex" ]]; then
+  echo "Error: --sex is required and must be 'female' or 'male'" >&2
+  exit 1
+fi
+if [[ -n "$sex" && "$sex" != "female" && "$sex" != "male" ]]; then
+  echo "Error: --sex must be 'female' or 'male' (got: $sex)" >&2
+  exit 1
+fi
 
 check_cmd() {
   local c="$1"
@@ -1216,7 +1229,7 @@ assert_seqz_scope_ok() {
     echo "Error: suspiciously narrow seqz scope in ${label}: ${count} canonical chromosomes" >&2
     echo "Error: this usually indicates stale or partial cache artifacts." >&2
     echo "Error: rerun with cache wipe:" >&2
-    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+    echo "  bash test_redesign_equal.sh --sex '$sex' --wipe-caches" >&2
     exit 1
   fi
 }
@@ -1249,7 +1262,7 @@ RS
     rm -f "$names_tmp"
     echo "Error: invalid partition manifest for ${label}: ${prefix}.partitions.tsv" >&2
     echo "Error: rerun with cache wipe:" >&2
-    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+    echo "  bash test_redesign_equal.sh --sex '$sex' --wipe-caches" >&2
     exit 1
   fi
   mapfile -t present < "$names_tmp"
@@ -1274,7 +1287,7 @@ RS
   if [[ "${#present[@]}" -lt "$min_canonical" ]]; then
     echo "Error: suspiciously narrow partitioned seqz scope in ${label}: ${#present[@]} canonical chromosomes" >&2
     echo "Error: rerun with cache wipe:" >&2
-    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+    echo "  bash test_redesign_equal.sh --sex '$sex' --wipe-caches" >&2
     exit 1
   fi
 }
@@ -1308,7 +1321,7 @@ assert_gc_wig_scope_ok() {
     echo "Error: suspiciously narrow GC wig scope in ${label}: ${count} canonical chromosomes" >&2
     echo "Error: this usually indicates stale or partial cache artifacts." >&2
     echo "Error: rerun with cache wipe:" >&2
-    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+    echo "  bash test_redesign_equal.sh --sex '$sex' --wipe-caches" >&2
     exit 1
   fi
 }
@@ -1331,7 +1344,8 @@ equality_result_names() {
     "${sample_id}_segments.txt" \
     "${sample_id}_mutations.txt" \
     "${sample_id}_alternative_solutions.txt" \
-    "${sample_id}_confints_CP.txt"
+    "${sample_id}_confints_CP.txt" \
+    "${sample_id}_run_manifest.tsv"
 }
 
 equality_cache_key_file() {
@@ -1388,9 +1402,10 @@ write_expected_equality_cache_key() {
   fi
 
   {
-    printf 'format=sequenza-equality-result-cache-v1\n'
+    printf 'format=sequenza-equality-result-cache-v2\n'
     printf 'label=%s\n' "$label"
-    printf 'sample_id=%s\nassembly=%s\nbin_width=%s\n' "$sample_id" "$assembly" "$bin_width"
+    printf 'sample_id=%s\nassembly=%s\nsex=%s\nbin_width=%s\n' \
+      "$sample_id" "$assembly" "$sex" "$bin_width"
     printf 'tumor_bam=%s\n' "$(equality_file_identity "$tumor_bam")"
     printf 'tumor_bai=%s\n' "$(equality_file_identity "$(equality_index_path "$tumor_bam")")"
     printf 'normal_bam=%s\n' "$(equality_file_identity "$normal_bam")"
@@ -1448,7 +1463,7 @@ equality_cache_is_reusable() {
   fi
   rm -f "$expected_key"
 
-  [[ "$(wc -l < "$hash_file")" -eq 4 ]] || return 1
+  [[ "$(wc -l < "$hash_file")" -eq 5 ]] || return 1
   hash_dir="$(dirname "$hash_file")"
   while IFS= read -r name; do
     expected_result_names+=("$name")
@@ -1489,7 +1504,7 @@ fail_invalid_equality_cache() {
   local label="$1"
   echo "[ERROR] Refusing to reuse or overwrite an incomplete, stale, or corrupted ${label} equality cache." >&2
   echo "[ERROR] Remove cached run outputs explicitly with:" >&2
-  echo "  bash test_redesign_equal.sh --wipe-cache" >&2
+  echo "  bash test_redesign_equal.sh --sex '$sex' --wipe-cache" >&2
   exit 1
 }
 
@@ -1509,6 +1524,7 @@ run_baseline_if_needed() {
       --normal-bam "$normal_bam" \
       --reference "$reference" \
       --assembly "$assembly" \
+      --sex "$sex" \
       --sample-id "$sample_id" \
       --threads "$threads" \
       --bin-width "$bin_width" \
@@ -1538,6 +1554,7 @@ run_redesign_if_needed() {
       --tumor-pileup "$tumor_pileup" \
       --reference "$reference_fasta" \
       --assembly "$assembly" \
+      --sex "$sex" \
       --ignore-nonchr-contigs \
       --sequenza-src "$new_sequenza_test_src" \
       --sequenza-utils-src "$new_sequenza_utils_src" \

@@ -108,6 +108,11 @@ data.file
 
 The main interface consists of 3 functions:
 
+The normal sex-chromosome model is always explicit: pass `sex = "female"` or
+`sex = "male"` to both fitting and result construction. Female results exclude
+Y; male X/Y segment and mutation calls carry `CNn = 1`. Chromosome aliases are
+normalized to `chr1` through `chrY`, and mixed prefix conventions are rejected.
+
 -   sequenza.extract: process seqz data, normalization and segmentation
 
 ``` r
@@ -117,7 +122,7 @@ test <- sequenza.extract(data.file, verbose = FALSE)
 -   sequenza.fit: run grid-search approach to estimate cellularity and ploidy
 
 ``` r
-CP <- sequenza.fit(test)
+CP <- sequenza.fit(test, sex = "female")
 ```
 
 -   sequenza.results: write portable TSV result files using suggested or selected solution
@@ -125,7 +130,7 @@ CP <- sequenza.fit(test)
 ``` r
 sequenza.results(sequenza.extract = test,
     cp.table = CP, sample.id = "Test",
-    out.dir="TEST")
+    out.dir="TEST", sex = "female")
 ```
 
 Plots and Results
@@ -148,10 +153,10 @@ Each generated file is briefly explained in the following table
 | Test\_cp\_lpp\_grid.tsv          | Cellularity/ploidy likelihood grid for external plotting                                                                                                                                   |
 | Test\_depth\_windows.tsv         | Window-level raw and GC-normalized depth summaries for normal and tumor samples                                                                                                            |
 | Test\_gc\_depth.tsv              | GC/depth count table for external GC-bias plotting                                                                                                                                         |
-| Test\_metadata.tsv               | Run metadata, selected solution, and package version                                                                                                                                       |
+| Test\_metadata.tsv               | Run metadata, explicit sample sex model, selected solution, and package version                                                                                                            |
 | Test\_mutations.txt              | Table with mutation and estimated number of mutated alleles (Mt)                                                                                                                           |
 | Test\_ratio\_windows.tsv         | Window-level raw and GC-normalized depth-ratio summaries for external plotting                                                                                                             |
-| Test\_segments.txt               | Table listing the detected segments, with estimated copy number state at each sement                                                                                                       |
+| Test\_segments.txt               | Table listing detected segments with normal copy number (`CNn`) and estimated tumor copy-number state                                                                                      |
 | Test\_sequenza\_log.txt          | Log with version and time information                                                                                                                                                      |
 
 ### Segments results

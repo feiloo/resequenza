@@ -43,6 +43,8 @@ Several defects in the original CNV path were initially retained in the
 rewrite. The most serious verified defect allowed zero segment uncertainty to
 produce arbitrary copy-number assignments and `LPP=-Inf`; CNV-001 is now fixed
 in the rewrite with independently specified finite-uncertainty semantics.
+CNV-002 is also fixed with one canonical chromosome-label contract and an
+explicit sex-chromosome copy-number model throughout the production workflow.
 
 The audit identified:
 
@@ -60,7 +62,7 @@ from the supported interface, and the package tests are proven to execute.
 | ID | Severity | Origin | Summary | Status |
 |---|---|---|---|---|
 | CNV-001 | Critical | Inherited | Zero or invalid segment uncertainty can select arbitrary CN states | Fixed in rewrite |
-| CNV-002 | High | Inherited/configuration | `chrX`/`chrY` are not recognized by `X`/`Y` defaults | Open |
+| CNV-002 | High | Inherited/configuration | `chrX`/`chrY` are not recognized by `X`/`Y` defaults | Fixed in rewrite |
 | PRE-001 | High | Inherited | Boundary variants receive the preceding bin's GC value | Open |
 | OPS-001 | High | Rewrite | Partial or stale outputs can be treated as valid cache entries | Partially fixed; pileup cache remains open |
 | PRE-002 | High | Inherited and rewrite-exposed | Tumor, normal, and FASTA reference consistency is not enforced | Open |
@@ -298,6 +300,44 @@ calls.
 - **Severity:** High
 - **Origin:** Inherited R defaults combined with current GRCh38 naming
 - **Affected stage:** Fitting, CN assignment, mutation CN assignment
+
+#### Remediation status (2026-08-24)
+
+**Status: fixed in the rewrite.** `canonicalChrom()` is now the single label
+contract for numeric IDs, prefix-free aliases, and the internal `chr1` through
+`chrY` representation. Partition lookup and extraction use it directly;
+segmentation and cytoband paths use it through `numericChrom()`; fitting and
+result construction canonicalize the complete extraction object before any
+sex-chromosome comparison. A single input that mixes prefixed and prefix-free
+labels fails instead of being partially normalized.
+
+The R fitting and result APIs now require `sex="female"` or `sex="male"`.
+There is no implicit female model. An explicitly supplied legacy `female=`
+logical remains accepted, but an omitted model, invalid value, or conflict
+fails. Fitted cellularity/ploidy tables retain sex provenance, and result
+construction rejects a table fitted under the other model.
+
+Female results exclude Y while retaining diploid X. Male X and Y use the
+haploid normal model for both segments and mutations. Every emitted segment
+now carries an explicit `CNn` column, matching the existing mutation `CNn`
+provenance. Results retain `sex`, canonical X/Y labels, and the compatibility
+`female` value; written metadata includes the selected sex.
+
+Both production runners require `--sex female|male` and pass the same value to
+fitting and result construction. The WGS wrapper and WES equality harness
+propagate it as well. Each runner writes a run manifest containing sex, and sex
+is part of the versioned equality-result cache key and its hashed manifest, so
+results from one model cannot be reused under the other.
+
+Six focused CNV-002 blocks and 31 assertions cover explicit configuration,
+female Y exclusion, male X/Y segment and mutation `CNn=1`, alias equivalence,
+mixed-label rejection, fit/result provenance consistency, and written
+metadata. The complete composed-package suite passes all 51 blocks and 356
+assertions. The lightweight runner contract test passes, all affected shell
+files pass `bash -n`, and `R CMD check --as-cran` completes with no errors or
+warnings; its five NOTEs are environmental or pre-existing portability
+findings. No cached WES output was overwritten or rebaselined, and the
+release-scale WES/WGS gates remain pending independent review.
 
 #### Affected code
 
@@ -925,8 +965,8 @@ without Y and male inputs with Y therefore use the same mode. Noncanonical
 contigs are never silently promoted into the CNV scope.
 
 This resolves preprocessing scope only. The downstream normal-copy-number sex
-model remains a separate CNV-002 configuration issue and still must be made
-explicit in production execution.
+model was subsequently made explicit in production execution by the CNV-002
+remediation above.
 
 The scope sidecar records all 24 canonical presence/selection states plus
 ignored-contig records. `data_rows=0` distinguishes a selected chromosome that
@@ -1198,11 +1238,12 @@ Goal: bind each run to one explicit genome and sex model.
 
 Recommended implementation order:
 
-1. Introduce centralized chromosome normalization.
-2. Fix CNV-002 and require/record sex.
+1. Introduce centralized chromosome normalization. **Completed by CNV-002.**
+2. Fix CNV-002 and require/record sex. **Completed.**
 3. Add normal/tumor reference-base equality checks.
 4. Add pileup/FASTA and GRCh38 profile validation.
-5. Record assembly, reference, and sex in results and manifests.
+5. Record assembly, reference, and sex in results and manifests. **Sex is
+   complete; reference provenance remains open under PRE-002.**
 
 Exit criteria:
 
@@ -1411,9 +1452,7 @@ The rewrite is ready for a production-release decision only when:
 
 ## Immediate Next Action
 
-Begin Phase 2 with focused CNV-002 tests for `X`, `Y`, `chrX`, and `chrY` under
-explicit male and female models. Route fitting, segment assignment, mutation
-assignment, CLI configuration, and result metadata through the existing
-central chromosome normalizer and one required sex setting. Keep corrected WES
-outputs unrebaselined until the remaining biological semantics are independently
+Proceed to PRE-001 and correct boundary-variant GC assignment in the native
+binner with a small chromosome-scoped fixture. Keep corrected WES outputs
+unrebaselined until the remaining biological semantics are independently
 verified.

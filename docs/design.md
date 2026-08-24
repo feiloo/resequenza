@@ -8,6 +8,12 @@ The main user workflow is:
 2. `sequenza.fit()`
 3. `sequenza.results()`
 
+Fitting and result construction require the same explicit `sex = "female"` or
+`sex = "male"` normal-copy-number model. Internally, every chromosome label is
+canonicalized to `chr1` through `chrY`; mixed prefixed and prefix-free inputs
+are rejected. Female results exclude Y, while male X/Y segment and mutation
+results carry `CNn = 1`.
+
 ## Core Models and Components
 - **Input/Parsing:** `read.seqz()` ingests `.seqz(.gz)` data, using tabix (`.tbi`) when present for region-level reads.
 - **GC Normalization:** GC-depth modeling and normalization are handled in `R/gcstats.R` and extraction internals.

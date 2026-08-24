@@ -16,6 +16,7 @@ Required:
   --normal-pileup FILE   Indexed normal pileup (.gz + .tbi/.csi)
   --tumor-pileup FILE    Indexed tumor pileup (.gz + .tbi/.csi)
   --reference FILE       Reference FASTA (used by merged preprocessing)
+  --sex female|male      Normal sex-chromosome copy-number model
 
 Optional:
   --outdir DIR           Output directory (default: ./ephemeral_build_testdata/sequenza_redesign_run)
@@ -49,6 +50,7 @@ Example:
     --normal-pileup input/normal.pileup.gz \
     --tumor-pileup input/tumor.pileup.gz \
     --reference primary_testdata/reference/Homo_sapiens_assembly38.fasta \
+    --sex female \
     --sample-id WES_EA_T1_vs_N1 \
     --outdir ephemeral_build_testdata/out_wes_redesign \
     --threads 20
@@ -64,6 +66,7 @@ data_root="${script_dir}/ephemeral_build_testdata"
 outdir="${data_root}/sequenza_redesign_run"
 sample_id="tumor_vs_normal"
 assembly="hg38"
+sex=""
 detect_default_threads() {
   if command -v nproc >/dev/null 2>&1; then
     nproc
@@ -102,6 +105,8 @@ while [[ $# -gt 0 ]]; do
       sample_id="$2"; shift 2 ;;
     --assembly)
       assembly="$2"; shift 2 ;;
+    --sex)
+      sex="$2"; shift 2 ;;
     --threads)
       threads="$2"; shift 2 ;;
     --chromosome-selection)
@@ -140,6 +145,15 @@ fi
 
 if [[ "$chromosome_selection" != "intersection" && "$chromosome_selection" != "canonical24" ]]; then
   echo "Error: --chromosome-selection must be 'intersection' or 'canonical24' (got: $chromosome_selection)" >&2
+  exit 1
+fi
+
+if [[ -z "$sex" ]]; then
+  echo "Error: --sex is required and must be 'female' or 'male'" >&2
+  exit 1
+fi
+if [[ "$sex" != "female" && "$sex" != "male" ]]; then
+  echo "Error: --sex must be 'female' or 'male' (got: $sex)" >&2
   exit 1
 fi
 
@@ -647,32 +661,45 @@ results_dir="$outdir/results"
 mkdir -p "$results_dir"
 
 echo "[INFO] Running sequenza in R"
-Rscript - "$r_seqz_input" "$sample_id" "$results_dir" "$assembly" <<'RS'
+Rscript - "$r_seqz_input" "$sample_id" "$results_dir" "$assembly" "$sex" <<'RS'
 args <- commandArgs(trailingOnly = TRUE)
 seqz_file <- args[[1]]
 sample_id <- args[[2]]
 out_dir <- args[[3]]
 assembly <- args[[4]]
+sex <- args[[5]]
 options(lifecycle_verbosity = "quiet")
 
 suppressPackageStartupMessages(library(sequenza))
 
 seqz_data <- sequenza.extract(seqz_file, verbose = TRUE, assembly = assembly)
-cp_table <- sequenza.fit(seqz_data)
+cp_table <- sequenza.fit(seqz_data, sex = sex)
 sequenza.results(
   sequenza.extract = seqz_data,
   cp.table = cp_table,
   sample.id = sample_id,
-  out.dir = out_dir
+  out.dir = out_dir,
+  sex = sex
+)
+write.table(
+  data.frame(
+    key = c("sample_id", "sex", "assembly", "seqz_input"),
+    value = c(sample_id, sex, assembly, seqz_file),
+    stringsAsFactors = FALSE
+  ),
+  file = file.path(out_dir, paste0(sample_id, "_run_manifest.tsv")),
+  sep = "\t", quote = FALSE, row.names = FALSE
 )
 RS
 
 segments_file="$results_dir/${sample_id}_segments.txt"
 mutations_file="$results_dir/${sample_id}_mutations.txt"
+run_manifest_file="$results_dir/${sample_id}_run_manifest.tsv"
 
 cat <<DONE
 [OK] Redesign pipeline complete.
 - Segments/CNV calls: ${segments_file}
 - Mutation table:     ${mutations_file}
+- Run manifest:       ${run_manifest_file}
 - Full result folder: ${results_dir}
 DONE

@@ -519,7 +519,11 @@ run_step "syntax" \
     "${script_dir}/run_sequenza_cnv.sh" \
     "${script_dir}/compute_pileup.sh" \
     "${script_dir}/run_seqc2_wgs_redesign.sh" \
-    "${script_dir}/test_redesign_equal.sh"
+    "${script_dir}/test_redesign_equal.sh" \
+    "${script_dir}/tests/test-cnv002-cli.sh"
+
+run_step "cnv002-cli-contract" \
+  bash "${script_dir}/tests/test-cnv002-cli.sh"
 
 require_free_space_gb "$work_dir" "$min_free_gb" "package build"
 run_step "package-build-no-check" \
@@ -552,6 +556,7 @@ if [[ "$run_wes" -eq 1 ]]; then
     --tumor-bam "${primary_dir}/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam"
     --normal-bam "${primary_dir}/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam"
     --reference "${primary_dir}/reference/Homo_sapiens_assembly38.fasta"
+    --sex female
     --old-outdir "${work_dir}/out_wes_old300"
     --new-outdir "${work_dir}/out_wes_redesign300"
     --tmpdir "${work_dir}/tmp/redesign_equal"
@@ -581,6 +586,7 @@ if [[ "$run_wgs" -eq 1 ]]; then
     --pair "$wgs_pair"
     --input-dir "${primary_dir}/seqc2_wgs_data"
     --reference "${primary_dir}/reference/Homo_sapiens_assembly38.fasta"
+    --sex female
     --outdir "${work_dir}/seqc2_wgs_redesign/${wgs_pair}"
     --sequenza-src "$staged_redesign_src"
     --r-lib "${work_dir}/r_libs/run_seqc2_wgs_redesign"

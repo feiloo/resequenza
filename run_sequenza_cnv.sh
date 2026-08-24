@@ -20,6 +20,7 @@ Inputs (choose one mode):
 
 Required:
   --reference FILE     Reference FASTA
+  --sex female|male    Normal sex-chromosome copy-number model
 
 Optional:
   --outdir DIR         Output directory (default: ./ephemeral_build_testdata/sequenza_run)
@@ -43,6 +44,7 @@ Example (FASTQ mode):
     --normal-r1 primary_testdata/seqc_wes_data/WES_EA_N_1_R1.fastq.gz \
     --normal-r2 primary_testdata/seqc_wes_data/WES_EA_N_1_R2.fastq.gz \
     --reference primary_testdata/reference/Homo_sapiens_assembly38.fasta \
+    --sex female \
     --sample-id WES_EA_T1_vs_N1 --outdir ephemeral_build_testdata/out_wes --threads 8
 
 Example (BAM mode):
@@ -50,6 +52,7 @@ Example (BAM mode):
     --tumor-bam primary_testdata/seqc_wes_data/WES_EA_T_1.bwa.dedup.bam \
     --normal-bam primary_testdata/seqc_wes_data/WES_EA_N_1.bwa.dedup.bam \
     --reference primary_testdata/reference/Homo_sapiens_assembly38.fasta \
+    --sex female \
     --sample-id WES_EA_T1_vs_N1 --outdir ephemeral_build_testdata/out_wes
 USAGE
 }
@@ -63,6 +66,7 @@ data_root="${script_dir}/ephemeral_build_testdata"
 outdir="${data_root}/sequenza_run"
 sample_id="tumor_vs_normal"
 assembly="hg38"
+sex=""
 threads=8
 bin_width=50
 reference=""
@@ -103,6 +107,8 @@ while [[ $# -gt 0 ]]; do
       sample_id="$2"; shift 2 ;;
     --assembly)
       assembly="$2"; shift 2 ;;
+    --sex)
+      sex="$2"; shift 2 ;;
     --threads)
       threads="$2"; shift 2 ;;
     --bin-width)
@@ -125,6 +131,15 @@ while [[ $# -gt 0 ]]; do
       exit 1 ;;
   esac
 done
+
+if [[ -z "$sex" ]]; then
+  echo "Error: --sex is required and must be 'female' or 'male'" >&2
+  exit 1
+fi
+if [[ "$sex" != "female" && "$sex" != "male" ]]; then
+  echo "Error: --sex must be 'female' or 'male' (got: $sex)" >&2
+  exit 1
+fi
 
 check_file() {
   local f="$1"
@@ -231,7 +246,7 @@ assert_gc_wig_scope_ok() {
     echo "Error: this usually indicates a stale/partial GC wig cache." >&2
     echo "Error: remove GC wig and rerun (or wipe caches in test script):" >&2
     echo "  rm -f '$gc_file'" >&2
-    echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+    echo "  bash test_redesign_equal.sh --sex '$sex' --wipe-caches" >&2
     exit 1
   fi
 }
@@ -564,7 +579,7 @@ elif [[ -f "${binned_seqz}.tbi" || -f "${binned_seqz}.csi" ]]; then
   echo "Error: found cached binned seqz index: ${binned_seqz}.tbi/.csi" >&2
   echo "Error: remove binned seqz indexes or wipe caches before running:" >&2
   echo "  rm -f '${binned_seqz}.tbi' '${binned_seqz}.csi'" >&2
-  echo "  bash test_redesign_equal.sh --wipe-caches" >&2
+  echo "  bash test_redesign_equal.sh --sex '$sex' --wipe-caches" >&2
   exit 1
 fi
 
@@ -588,12 +603,13 @@ results_dir="$outdir/results"
 mkdir -p "$results_dir"
 
 echo "[INFO] Running sequenza in R"
-Rscript - "$r_seqz_input" "$sample_id" "$results_dir" "$assembly" <<'RS'
+Rscript - "$r_seqz_input" "$sample_id" "$results_dir" "$assembly" "$sex" <<'RS'
 args <- commandArgs(trailingOnly = TRUE)
 seqz_file <- args[[1]]
 sample_id <- args[[2]]
 out_dir <- args[[3]]
 assembly <- args[[4]]
+sex <- args[[5]]
 options(lifecycle_verbosity = "quiet")
 if (!nzchar(Sys.getenv("VROOM_CONNECTION_SIZE"))) {
   Sys.setenv(VROOM_CONNECTION_SIZE = "67108864")
@@ -602,21 +618,51 @@ if (!nzchar(Sys.getenv("VROOM_CONNECTION_SIZE"))) {
 suppressPackageStartupMessages(library(sequenza))
 
 seqz_data <- sequenza.extract(seqz_file, verbose = TRUE, assembly = assembly)
-cp_table <- sequenza.fit(seqz_data)
-sequenza.results(
+sex.arguments <- if ("sex" %in% names(formals(sequenza.fit))) {
+  list(sex = sex, XY = c(X = "chrX", Y = "chrY"))
+} else {
+  list(
+    female = identical(sex, "female"),
+    XY = c(X = "chrX", Y = "chrY")
+  )
+}
+cp_table <- do.call(
+  sequenza.fit,
+  c(list(sequenza.extract = seqz_data), sex.arguments)
+)
+result.sex.arguments <- if ("sex" %in% names(formals(sequenza.results))) {
+  list(sex = sex, XY = c(X = "chrX", Y = "chrY"))
+} else {
+  list(
+    female = identical(sex, "female"),
+    XY = c(X = "chrX", Y = "chrY")
+  )
+}
+do.call(sequenza.results, c(list(
   sequenza.extract = seqz_data,
   cp.table = cp_table,
   sample.id = sample_id,
   out.dir = out_dir
+), result.sex.arguments))
+write.table(
+  data.frame(
+    key = c("sample_id", "sex", "assembly", "seqz_input"),
+    value = c(sample_id, sex, assembly, seqz_file),
+    stringsAsFactors = FALSE
+  ),
+  file = file.path(out_dir, paste0(sample_id, "_run_manifest.tsv")),
+  sep = "\t", quote = FALSE, row.names = FALSE
 )
 RS
 
 segments_file="$results_dir/${sample_id}_segments.txt"
 mutations_file="$results_dir/${sample_id}_mutations.txt"
+run_manifest_file="$results_dir/${sample_id}_run_manifest.tsv"
 
 cat <<DONE
 [OK] Pipeline complete.
 - Segments/CNV calls: ${segments_file}
 - Mutation table:     ${mutations_file}
+- Run manifest:       ${run_manifest_file}
 - Full result folder: ${results_dir}
 DONE

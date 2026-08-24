@@ -11,6 +11,7 @@ Run both:
   2) redesign benchmark test
 
 Options:
+  --sex female|male        Required sample sex for generated CNV results
   --threads N              Passed to test_redesign_equal.sh
   --wipe-caches            Passed to test_redesign_equal.sh
   --force                  Passed to test_redesign_equal.sh
@@ -25,8 +26,8 @@ Options:
   -h, --help               Show help
 
 Examples:
-  bash test_all.sh --wipe-caches --threads 20
-  bash test_all.sh --max-f1-drop 0.01 --compare-events ALL,DEL,DUP
+  bash test_all.sh --sex female --wipe-caches --threads 20
+  bash test_all.sh --sex female --max-f1-drop 0.01 --compare-events ALL,DEL,DUP
 USAGE
 }
 
@@ -34,11 +35,17 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 run_equal=1
 run_benchmark=1
+sex=""
 equal_args=()
 benchmark_args=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --sex)
+      sex="$2"
+      equal_args+=("$1" "$2")
+      benchmark_args+=("$1" "$2")
+      shift 2 ;;
     --threads)
       equal_args+=("$1" "$2"); shift 2 ;;
     --old-copynumber-src|--copynumber-src)
@@ -60,6 +67,11 @@ while [[ $# -gt 0 ]]; do
       exit 1 ;;
   esac
 done
+
+if [[ "$sex" != "female" && "$sex" != "male" ]]; then
+  echo "Error: --sex is required and must be 'female' or 'male'" >&2
+  exit 1
+fi
 
 if [[ "$run_equal" -eq 0 && "$run_benchmark" -eq 0 ]]; then
   echo "Error: both --skip-equal and --skip-benchmark are set; nothing to run." >&2

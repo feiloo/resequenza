@@ -195,6 +195,10 @@ Each result cache has:
   environment;
 - a SHA-256 manifest for all four compared outputs.
 
+The cache also requires and hashes the runner manifest, including the explicit
+sample sex model. Sex is part of the completion key, so a female result cannot
+be reused for a male run or vice versa.
+
 The key includes BAMs, BAM indices, FASTA, FAI, source hashes, runner hash,
 assembly, bin width, sample ID, and a fingerprint of installed R package
 versions. The redesign key additionally identifies both pileups and their
@@ -205,7 +209,7 @@ partial, stale, or corrupted equality output fails hard. The manual cleanup
 command is:
 
 ```bash
-bash test_redesign_equal.sh --wipe-cache
+bash test_redesign_equal.sh --sex female --wipe-cache
 ```
 
 ## SHA-256 Manifest Validation

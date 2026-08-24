@@ -96,9 +96,18 @@ sequenza.gc.table <- function(sequenza.extract) {
 }
 
 sequenza.prepare.results <- function(sequenza.extract, cp.table = NULL,
-    cellularity = NULL, ploidy = NULL, female = TRUE, CNt.max = 20,
-    ratio.priority = FALSE, XY = c(X = "X", Y = "Y"),
-    chromosome.list = 1:24) {
+    cellularity = NULL, ploidy = NULL, female = NULL, CNt.max = 20,
+    ratio.priority = FALSE, XY = c(X = "chrX", Y = "chrY"),
+    chromosome.list = 1:24, sex = NULL) {
+
+    sex.config <- sequenza.resolve.sex(sex = sex, female = female)
+    sex <- sex.config$sex
+    female <- sex.config$female
+    XY <- sequenza.sex.chromosomes(XY)
+    sequenza.extract <- sequenza.canonicalize.extract(sequenza.extract)
+    chromosome.list <- sequenza.resolve.chromosome.list(
+        sequenza.extract, chromosome.list
+    )
 
     seg.tab <- do.call(rbind, sequenza.extract$segments[chromosome.list])
     seg.len <- (seg.tab$end.pos - seg.tab$start.pos) / 1e6
@@ -113,6 +122,10 @@ sequenza.prepare.results <- function(sequenza.extract, cp.table = NULL,
     }
 
     if (!is.null(cp.table)) {
+        fit.sex <- attr(cp.table, "sex", exact = TRUE)
+        if (!is.null(fit.sex) && !identical(fit.sex, sex)) {
+            stop("cp.table sex does not match result sex", call. = FALSE)
+        }
         cp.grid <- sequenza.cp.grid(cp.table)
         cint <- get.ci(cp.table)
         if (is.null(cellularity)) {
@@ -125,17 +138,10 @@ sequenza.prepare.results <- function(sequenza.extract, cp.table = NULL,
 
     mut.tab <- na.exclude(do.call(rbind,
         sequenza.extract$mutations[chromosome.list]))
-    if (female) {
-        segs.is.xy <- seg.tab$chromosome == XY["Y"]
-    } else {
-        segs.is.xy <- seg.tab$chromosome %in% XY
-    }
+    excluded.chromosomes <- if (female) XY["Y"] else XY
+    segs.is.xy <- seg.tab$chromosome %in% excluded.chromosomes
     if (nrow(mut.tab) > 0 && "chromosome" %in% names(mut.tab)) {
-        if (female) {
-            mut.is.xy <- mut.tab$chromosome == XY["Y"]
-        } else {
-            mut.is.xy <- mut.tab$chromosome %in% XY
-        }
+        mut.is.xy <- mut.tab$chromosome %in% excluded.chromosomes
     } else {
         mut.is.xy <- rep(FALSE, nrow(mut.tab))
     }
@@ -149,6 +155,7 @@ sequenza.prepare.results <- function(sequenza.extract, cp.table = NULL,
         weight.ratio = seg.len[!segs.is.xy],
         sd.Bf = seg.tab$sd.BAF[!segs.is.xy],
         weight.Bf = 1, ratio.priority = ratio.priority, CNn = 2)
+    cn.alleles <- cbind(CNn = rep(2, sum(!segs.is.xy)), cn.alleles)
     seg.res <- cbind(seg.tab[!segs.is.xy, ], cn.alleles)
     if (!female && sum(segs.is.xy) >= 1) {
         cn.alleles <- baf.bayes(Bf = NA, CNt.max = CNt.max,
@@ -158,6 +165,7 @@ sequenza.prepare.results <- function(sequenza.extract, cp.table = NULL,
             sd.ratio = seg.tab$sd.ratio[segs.is.xy],
             weight.ratio = seg.len[segs.is.xy], sd.Bf = NA,
             weight.Bf = NA, ratio.priority = ratio.priority, CNn = 1)
+        cn.alleles <- cbind(CNn = rep(1, sum(segs.is.xy)), cn.alleles)
         seg.xy <- cbind(seg.tab[segs.is.xy, ], cn.alleles)
         seg.res <- rbind(seg.res, seg.xy)
     }
@@ -167,19 +175,26 @@ sequenza.prepare.results <- function(sequenza.extract, cp.table = NULL,
     }
 
     if (nrow(mut.tab) > 0) {
-        mut.alleles <- mufreq.bayes(mufreq = mut.tab$F[!mut.is.xy],
-            CNt.max = CNt.max,
-            depth.ratio = mut.tab$adjusted.ratio[!mut.is.xy],
-            cellularity = cellularity, ploidy = ploidy,
-            avg.depth.ratio = avg.depth.ratio, CNn = 2)
-        mut.res <- cbind(mut.tab[!mut.is.xy, ], mut.alleles)
+        if (any(!mut.is.xy)) {
+            mut.alleles <- mufreq.bayes(mufreq = mut.tab$F[!mut.is.xy],
+                CNt.max = CNt.max,
+                depth.ratio = mut.tab$adjusted.ratio[!mut.is.xy],
+                cellularity = cellularity, ploidy = ploidy,
+                avg.depth.ratio = avg.depth.ratio, CNn = 2)
+            mut.res <- cbind(mut.tab[!mut.is.xy, , drop = FALSE],
+                mut.alleles)
+        } else {
+            mut.res <- cbind(mut.tab[FALSE, , drop = FALSE],
+                data.frame(CNn = numeric(), CNt = numeric(),
+                    Mt = numeric(), LPP = numeric()))
+        }
         if (!female && sum(mut.is.xy) >= 1) {
             mut.alleles <- mufreq.bayes(mufreq = mut.tab$F[mut.is.xy],
                 CNt.max = CNt.max,
                 depth.ratio = mut.tab$adjusted.ratio[mut.is.xy],
                 cellularity = cellularity, ploidy = ploidy,
                 avg.depth.ratio = avg.depth.ratio, CNn = 1)
-            mut.xy <- cbind(mut.tab[mut.is.xy, ], mut.alleles)
+            mut.xy <- cbind(mut.tab[mut.is.xy, , drop = FALSE], mut.alleles)
             mut.res <- rbind(mut.res, mut.xy)
         }
     } else {
@@ -204,10 +219,10 @@ sequenza.prepare.results <- function(sequenza.extract, cp.table = NULL,
     windows <- sequenza.window.tables(sequenza.extract, chromosome.list)
     gc.depth <- sequenza.gc.table(sequenza.extract)
 
-    if (female) {
-        result.segs.is.xy <- seg.res$chromosome == XY["Y"]
+    result.segs.is.xy <- if (female) {
+        seg.res$chromosome == XY["Y"]
     } else {
-        result.segs.is.xy <- seg.res$chromosome %in% XY
+        seg.res$chromosome %in% XY
     }
 
     list(segments = seg.res, mutations = mut.res, cp.grid = cp.grid,
@@ -216,17 +231,18 @@ sequenza.prepare.results <- function(sequenza.extract, cp.table = NULL,
         cn.sizes = cn.sizes, avg.depth.ratio = avg.depth.ratio,
         segs.is.xy = result.segs.is.xy, chromosome.list = chromosome.list,
         cp.table = cp.table, sequenza.extract = sequenza.extract,
-        female = female, CNt.max = CNt.max, ratio.priority = ratio.priority,
-        XY = XY)
+        sex = sex, female = female, CNt.max = CNt.max,
+        ratio.priority = ratio.priority, XY = XY)
 }
 
 sequenza.result.metadata <- function(result, sample.id) {
     data.frame(key = c("sample_id", "sequenza_version", "created_at",
-            "cellularity", "ploidy", "avg_depth_ratio", "female",
+            "cellularity", "ploidy", "avg_depth_ratio", "sex", "female",
             "CNt_max", "ratio_priority"),
         value = as.character(c(sample.id, packageVersion("sequenza"), date(),
             result$cellularity, result$ploidy, result$avg.depth.ratio,
-            result$female, result$CNt.max, result$ratio.priority)),
+            result$sex, result$female, result$CNt.max,
+            result$ratio.priority)),
         stringsAsFactors = FALSE)
 }
 
@@ -268,9 +284,13 @@ sequenza.write.core.results <- function(result, sample.id, out.dir) {
 
 sequenza.results <- function(sequenza.extract, cp.table = NULL,
     sample.id, out.dir = getwd(), cellularity = NULL, ploidy = NULL,
-    female = TRUE, CNt.max = 20, ratio.priority = FALSE,
-    XY = c(X = "X", Y = "Y"), chromosome.list = 1:24,
-    make.plots = FALSE) {
+    female = NULL, CNt.max = 20, ratio.priority = FALSE,
+    XY = c(X = "chrX", Y = "chrY"), chromosome.list = 1:24,
+    make.plots = FALSE, sex = NULL) {
+    sex.config <- sequenza.resolve.sex(sex = sex, female = female)
+    sex <- sex.config$sex
+    female <- NULL
+
     if (!file.exists(out.dir)) {
         dir.ok <- dir.create(path = out.dir, recursive = TRUE)
         if (!dir.ok) {
@@ -281,7 +301,7 @@ sequenza.results <- function(sequenza.extract, cp.table = NULL,
     result <- sequenza.prepare.results(sequenza.extract = sequenza.extract,
         cp.table = cp.table, cellularity = cellularity, ploidy = ploidy,
         female = female, CNt.max = CNt.max, ratio.priority = ratio.priority,
-        XY = XY, chromosome.list = chromosome.list)
+        XY = XY, chromosome.list = chromosome.list, sex = sex)
     sequenza.write.core.results(result = result, sample.id = sample.id,
         out.dir = out.dir)
 
@@ -290,7 +310,8 @@ sequenza.results <- function(sequenza.extract, cp.table = NULL,
             cp.table = cp.table, sample.id = sample.id, out.dir = out.dir,
             cellularity = cellularity, ploidy = ploidy, female = female,
             CNt.max = CNt.max, ratio.priority = ratio.priority, XY = XY,
-            chromosome.list = chromosome.list, result = result)
+            chromosome.list = chromosome.list, result = result,
+            sex = result$sex)
     }
 
     invisible(result)
@@ -298,9 +319,32 @@ sequenza.results <- function(sequenza.extract, cp.table = NULL,
 
 sequenza.results.plots <- function(sequenza.extract, cp.table = NULL,
     sample.id, out.dir = getwd(), cellularity = NULL, ploidy = NULL,
-    female = TRUE, CNt.max = 20, ratio.priority = FALSE,
-    XY = c(X = "X", Y = "Y"), chromosome.list = 1:24,
-    result = NULL) {
+    female = NULL, CNt.max = 20, ratio.priority = FALSE,
+    XY = c(X = "chrX", Y = "chrY"), chromosome.list = 1:24,
+    result = NULL, sex = NULL) {
+    if (is.null(result)) {
+        sex.config <- sequenza.resolve.sex(sex = sex, female = female)
+        sex <- sex.config$sex
+        female <- NULL
+    } else {
+        if (is.null(result$sex)) {
+            stored.sex <- sequenza.resolve.sex(
+                female = result$female
+            )$sex
+        } else {
+            stored.sex <- result$sex
+        }
+        if (!is.null(sex) || !is.null(female)) {
+            requested.sex <- sequenza.resolve.sex(
+                sex = sex, female = female
+            )$sex
+            if (!identical(requested.sex, stored.sex)) {
+                stop("plot sex does not match result sex", call. = FALSE)
+            }
+        }
+        result$sex <- stored.sex
+    }
+
     if (!file.exists(out.dir)) {
         dir.ok <- dir.create(path = out.dir, recursive = TRUE)
         if (!dir.ok) {
@@ -314,7 +358,7 @@ sequenza.results.plots <- function(sequenza.extract, cp.table = NULL,
             cp.table = cp.table, cellularity = cellularity, ploidy = ploidy,
             female = female, CNt.max = CNt.max,
             ratio.priority = ratio.priority, XY = XY,
-            chromosome.list = chromosome.list)
+            chromosome.list = chromosome.list, sex = sex)
     }
 
     make_filename <- function(x) {
@@ -402,7 +446,12 @@ sequenza.results.plots <- function(sequenza.extract, cp.table = NULL,
 
     pdf(chrw.file)
     for (i in unique(result$segments$chromosome)) {
-        if (!result$female && i %in% result$XY) {
+        segment.normal.cn <- unique(result$segments$CNn[
+            result$segments$chromosome == i
+        ])
+        if (length(segment.normal.cn) == 1L) {
+            CNn <- segment.normal.cn
+        } else if (!result$female && canonicalChrom(i) %in% result$XY) {
             CNn <- 1
         } else {
             CNn <- 2

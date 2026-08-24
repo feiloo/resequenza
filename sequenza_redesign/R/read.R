@@ -1,5 +1,5 @@
 seqz.partition.chromosomes <- function() {
-    paste0("chr", c(1:22, "X", "Y"))
+    canonicalChrom(1:24)
 }
 
 seqz.partition.manifest.format <- function() {
@@ -23,10 +23,7 @@ seqz.partition.header <- function() {
 normalize.seqz.chromosome <- function(chr_name) {
     chr_name <- as.character(chr_name)
     chr_name <- strsplit(chr_name, split = ":", fixed = TRUE)[[1]][1]
-    if (!grepl("^chr", chr_name)) {
-        chr_name <- paste0("chr", chr_name)
-    }
-    chr_name
+    canonicalChrom(chr_name)
 }
 
 seqz.partition.path <- function(prefix, chromosome) {

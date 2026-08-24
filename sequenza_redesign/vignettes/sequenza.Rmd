@@ -129,7 +129,9 @@ CP <- CP.example
 
 
 
-The main interface consists of 3 functions:
+The main interface consists of 3 functions. The normal sex-chromosome model is
+explicit: pass `sex = "female"` or `sex = "male"` to fitting and result
+construction. Female results exclude Y, while male X/Y calls use `CNn = 1`.
 
  - sequenza.extract: process seqz data, normalization and segmentation
 ```{r extract, eval=FALSE, message=FALSE, warning=FALSE, results="hide"}
@@ -138,14 +140,14 @@ test <- sequenza.extract(data.file, verbose = FALSE)
 
  - sequenza.fit: run grid-search approach to estimate cellularity and ploidy
 ```{r fit, eval=FALSE}
-CP <- sequenza.fit(test)
+CP <- sequenza.fit(test, sex = "female")
 ```
 
  - sequenza.results: write portable TSV result files using suggested or selected solution
 ```{r results, eval=FALSE}
 sequenza.results(sequenza.extract = test,
     cp.table = CP, sample.id = "Test",
-    out.dir="TEST")
+    out.dir="TEST", sex = "female")
 ```
 
 # Plots and Results

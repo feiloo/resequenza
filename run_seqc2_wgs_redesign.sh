@@ -24,6 +24,7 @@ Options:
   --threads N             Parallelism for both pileup generation and redesign
                           preprocessing (default: all CPUs)
   --assembly NAME         Genome assembly / cytoband set (default: hg38)
+  --sex female|male       Required normal sex-chromosome copy-number model
   --force-pileup          Rebuild pileups even if cached
   --strict-contigs        Do not pass --ignore-nonchr-contigs to redesign
   --sequenza-src DIR      Redesign sequenza R source (default: ./sequenza_redesign)
@@ -38,7 +39,7 @@ Options:
   -h, --help              Show this help
 
 Example:
-  bash run_seqc2_wgs_redesign.sh --pair IL_1 --threads 32
+  bash run_seqc2_wgs_redesign.sh --pair IL_1 --sex female --threads 32
 USAGE
 }
 
@@ -76,6 +77,7 @@ input_dir="${script_dir}/primary_testdata/seqc2_wgs_data"
 reference="${script_dir}/primary_testdata/reference/Homo_sapiens_assembly38.fasta"
 threads="$(detect_default_threads)"
 assembly="hg38"
+sex=""
 force_pileup=0
 ignore_nonchr_contigs=1
 sequenza_src="${script_dir}/sequenza_redesign"
@@ -103,6 +105,8 @@ while [[ $# -gt 0 ]]; do
       threads="$2"; shift 2 ;;
     --assembly)
       assembly="$2"; shift 2 ;;
+    --sex)
+      sex="$2"; shift 2 ;;
     --force-pileup)
       force_pileup=1; shift ;;
     --strict-contigs)
@@ -132,6 +136,15 @@ while [[ $# -gt 0 ]]; do
 done
 
 validate_pair "$pair"
+
+if [[ -z "$sex" ]]; then
+  echo "Error: --sex is required and must be 'female' or 'male'" >&2
+  exit 1
+fi
+if [[ "$sex" != "female" && "$sex" != "male" ]]; then
+  echo "Error: --sex must be 'female' or 'male' (got: $sex)" >&2
+  exit 1
+fi
 
 if ! [[ "$threads" =~ ^[0-9]+$ ]] || [[ "$threads" -lt 1 ]]; then
   echo "Error: --threads must be an integer >= 1 (got: $threads)" >&2
@@ -209,6 +222,7 @@ redesign_args=(
   --outdir "$outdir"
   --sample-id "$sample_id"
   --assembly "$assembly"
+  --sex "$sex"
   --threads "$threads"
   --sequenza-src "$sequenza_src"
   --sequenza-utils-src "$sequenza_utils_src"

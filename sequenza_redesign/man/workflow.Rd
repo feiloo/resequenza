@@ -20,24 +20,25 @@
     ignore.normal = FALSE, gc.stats = NULL,
     segments.samples = FALSE)
 
-  sequenza.fit(sequenza.extract, female = TRUE, N.ratio.filter = 10,
+  sequenza.fit(sequenza.extract, female = NULL, N.ratio.filter = 10,
                N.BAF.filter = 1, segment.filter = 3e6,
-               mufreq.treshold = 0.10, XY = c(X = "X", Y = "Y"),
+               mufreq.treshold = 0.10, XY = c(X = "chrX", Y = "chrY"),
                cellularity = seq(0.1,1,0.01), ploidy = seq(1, 7, 0.1),
                ratio.priority = FALSE, method = "baf",
                priors.table = data.frame(CN = 2, value = 2),
-               chromosome.list = 1:24, mc.cores = getOption("mc.cores", 2L))
+               chromosome.list = 1:24, mc.cores = getOption("mc.cores", 2L),
+               sex = NULL)
 
   sequenza.results(sequenza.extract, cp.table = NULL, sample.id, out.dir = getwd(),
-                   cellularity = NULL, ploidy = NULL, female = TRUE, CNt.max = 20,
-                   ratio.priority = FALSE, XY = c(X = "X", Y = "Y"),
-                   chromosome.list = 1:24, make.plots = FALSE)
+                   cellularity = NULL, ploidy = NULL, female = NULL, CNt.max = 20,
+                   ratio.priority = FALSE, XY = c(X = "chrX", Y = "chrY"),
+                   chromosome.list = 1:24, make.plots = FALSE, sex = NULL)
 
   sequenza.results.plots(sequenza.extract, cp.table = NULL, sample.id,
                    out.dir = getwd(), cellularity = NULL, ploidy = NULL,
-                   female = TRUE, CNt.max = 20, ratio.priority = FALSE,
-                   XY = c(X = "X", Y = "Y"), chromosome.list = 1:24,
-                   result = NULL)
+                   female = NULL, CNt.max = 20, ratio.priority = FALSE,
+                   XY = c(X = "chrX", Y = "chrY"), chromosome.list = 1:24,
+                   result = NULL, sex = NULL)
 }
 
 \arguments{
@@ -67,12 +68,20 @@
   \item{sequenza.extract}{a list of objects as output from the \code{sequenza.extract} function.}
   \item{method}{method to use to fit the data; possible values are \code{baf} to use \code{\link{baf.model.fit}} or \code{mufreq} to use the \code{\link{mufreq.model.fit}} function to fit the data.}
   \item{cp.table}{a list of objects as output from the \code{sequenza.fit} function.}
-  \item{female}{logical, indicating whether the sample is male or female, to properly handle the X and Y chromosomes. Implementation only works for the human normal karyotype.}
+  \item{female}{legacy logical alias for \code{sex}. It is accepted only when
+  supplied explicitly; conflicting \code{female} and \code{sex} values fail.}
+  \item{sex}{required character value, exactly \code{"female"} or
+  \code{"male"}, selecting the human normal sex-chromosome copy-number model.
+  Female calls exclude Y. Male X and Y calls use \code{CNn=1}. Unknown or
+  unreported sex must be resolved by the caller and is not silently mapped to
+  either model.}
   \item{CNt.max}{maximum copy number to consider in the model.}
   \item{N.ratio.filter}{threshold of minimum number of observation of depth ratio in a segment.}
   \item{N.BAF.filter}{threshold of minimum number of observation of B-allele frequency in a segment.}
   \item{segment.filter}{threshold segment length (in base pairs) to filter out short segments, that can cause noise when fitting the cellularity and ploidy parameters. The threshold will not affect the allele-specific segmentation.}
-  \item{XY}{character vector of length 2 specifying the labels used for the X and Y chromosomes.}
+  \item{XY}{character vector of length 2 specifying X followed by Y. Both
+  prefix-free aliases and canonical \code{chrX}/\code{chrY} are accepted and
+  normalized to the canonical labels. Mixed prefix conventions are rejected.}
   \item{cellularity}{vector of candidate cellularity parameters.}
   \item{ploidy}{vector candidate ploidy parameters.}
   \item{priors.table}{data frame with the columns \code{CN} and \code{value}, containing the copy numbers and the corresponding weights. To every copy number is assigned the value 1 as default, so every values different then 1 will change the corresponding weight.}
@@ -125,9 +134,9 @@
 
 data.file <- "/path/to/sample.small.seqz"
 test <- sequenza.extract(data.file)
-test.CP   <- sequenza.fit(test)
+test.CP   <- sequenza.fit(test, sex = "female")
 sequenza.results(test, test.CP, out.dir = "example",
-                 sample.id = "example")
+                 sample.id = "example", sex = "female")
 
    }
 }

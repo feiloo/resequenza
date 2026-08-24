@@ -13,6 +13,7 @@ export R_LIBS_USER=/root/sequenza1/.Rlib
   --tumor-bam WES_EA_T_1.bwa.dedup.bam \
   --normal-bam WES_EA_N_1.bwa.dedup.bam \
   --reference reference/Homo_sapiens_assembly38.fasta \
+  --sex female \
   --outdir out_wes \
   --threads 20 \
   --no-systemd-limit

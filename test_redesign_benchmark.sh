@@ -19,6 +19,7 @@ Options:
   --new-segments FILE         Redesign segments file
   --target-zip FILE           SEQC CNV target zip file
   --out-tsv FILE              Output metrics TSV
+  --sex female|male           Sex used if default CNV results must be generated
   --compare-events LIST       Events to assert (comma-separated, default: ALL)
                               Allowed: ALL,DEL,DUP
   --max-precision-drop FLOAT  Max allowed redesign precision drop (default: 0.05)
@@ -47,6 +48,7 @@ compare_events="ALL"
 max_precision_drop="0.05"
 max_recall_drop="0.05"
 max_f1_drop="0.03"
+sex=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -58,6 +60,8 @@ while [[ $# -gt 0 ]]; do
       target_zip="$2"; shift 2 ;;
     --out-tsv)
       out_tsv="$2"; shift 2 ;;
+    --sex)
+      sex="$2"; shift 2 ;;
     --compare-events)
       compare_events="$2"; shift 2 ;;
     --max-precision-drop)
@@ -112,8 +116,12 @@ default_target_abs="$(abspath "$default_target_zip")"
 
 if { [[ "$old_segments_abs" == "$default_old_abs" ]] && [[ ! -s "$old_segments_abs" ]]; } \
   || { [[ "$new_segments_abs" == "$default_new_abs" ]] && [[ ! -s "$new_segments_abs" ]]; }; then
+  if [[ "$sex" != "female" && "$sex" != "male" ]]; then
+    echo "Error: --sex female|male is required to generate default CNV results" >&2
+    exit 1
+  fi
   echo "[INFO] Missing default old/new segment cache; generating via test_redesign_equal.sh"
-  bash "${script_dir}/test_redesign_equal.sh"
+  bash "${script_dir}/test_redesign_equal.sh" --sex "$sex"
 fi
 
 if [[ "$target_zip_abs" == "$default_target_abs" && ! -s "$target_zip_abs" ]]; then

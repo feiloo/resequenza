@@ -19,7 +19,8 @@ in this document.
 ## What Is Working Well
 
 1. Main compatibility workflow is reproducible.
-- `bash test_redesign_equal.sh --wipe-cache` passes end-to-end on `GRCh38` / `hg38`.
+- `bash test_redesign_equal.sh --sex female --wipe-cache` passes end-to-end on
+  `GRCh38` / `hg38`.
 - The old baseline and redesign agree on:
   - `segments`
   - `mutations`
@@ -53,9 +54,10 @@ in this document.
 - A current-head local WES rerun from fresh analysis outputs also passes all
   four baseline-versus-redesign comparisons, and full-WES fast segmentation
   succeeds on all 24 canonical chromosomes.
-- Remaining work includes primary CNV correctness fixes, reference/sex contract
-  enforcement, the remaining native package-check warning, and adding a
-  manifest to the pileup cache.
+- Remaining work includes the other primary CNV/preprocessing correctness
+  fixes, reference-consistency enforcement, the remaining native
+  package-check warning, and adding a manifest to the pileup cache. The
+  chromosome-label and explicit-sex contract is now enforced by CNV-002.
 
 2. Fresh-environment reproducibility is improved, but not complete.
 - The local equality test now works.
@@ -164,6 +166,7 @@ Use existing cached pileups/seqz/results first:
 
 ```bash
 bash test_redesign_equal.sh \
+  --sex female \
   --memory-max 64G
 ```
 
@@ -176,6 +179,7 @@ Only after the cached equality gate passes:
 
 ```bash
 bash test_redesign_equal.sh \
+  --sex female \
   --memory-max 64G \
   --wipe-cache
 ```
@@ -194,6 +198,7 @@ Run full WGS only after all smaller gates pass:
 ```bash
 bash run_seqc2_wgs_redesign.sh \
   --pair IL_1 \
+  --sex female \
   --threads 8 \
   --memory-max 64G
 ```

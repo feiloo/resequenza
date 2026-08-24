@@ -161,7 +161,7 @@ test_that("CNV-001 uses the shared policy during global fitting", {
     observed <- sequenza.fit(
         cnv001_extract(sd.ratio = c(0, 0), sd.BAF = c(0.1, 0.1)),
         chromosome.list = "chr1", cellularity = 1, ploidy = 2,
-        mc.cores = 1
+        mc.cores = 1, sex = "female"
     )
 
     expect_true(all(is.finite(observed$lpp)))
@@ -176,7 +176,8 @@ test_that("CNV-001 writes only finite segment posterior scores", {
 
     observed <- sequenza.results(
         extract, sample.id = "cnv001", out.dir = out.dir,
-        cellularity = 1, ploidy = 2, chromosome.list = "chr1"
+        cellularity = 1, ploidy = 2, chromosome.list = "chr1",
+        sex = "female"
     )
     written <- read.delim(file.path(out.dir, "cnv001_segments.txt"))
 
@@ -196,7 +197,8 @@ test_that("CNV-001 writes only finite segment posterior scores", {
     expect_error(
         sequenza:::sequenza.prepare.results(
             cnv001_extract(sd.ratio = c(0, 0), sd.BAF = c(0, 0)),
-            cellularity = 1, ploidy = 2, chromosome.list = "chr1"
+            cellularity = 1, ploidy = 2, chromosome.list = "chr1",
+            sex = "female"
         ),
         "no evaluable likelihood components"
     )
