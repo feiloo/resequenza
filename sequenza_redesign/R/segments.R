@@ -139,6 +139,63 @@ segment.breaks <- function(seqz.tab, breaks, min.reads.baf = 1,
         value <- mean(x)
         if (is.finite(value)) value else NA_real_
     }
+    validate.intervals <- function(intervals, chromosome) {
+        if (nrow(intervals) == 0) {
+            stop("no segment intervals for chromosome ", chromosome,
+                call. = FALSE)
+        }
+        if (!is.numeric(intervals$start.pos) ||
+            !is.numeric(intervals$end.pos)) {
+            stop("segment interval coordinates must be numeric for chromosome ",
+                chromosome, call. = FALSE)
+        }
+        if (any(!is.finite(intervals$start.pos)) ||
+            any(!is.finite(intervals$end.pos))) {
+            stop("segment interval coordinates must be finite for chromosome ",
+                chromosome, call. = FALSE)
+        }
+        if (any(intervals$start.pos > intervals$end.pos)) {
+            stop("segment interval start exceeds end for chromosome ",
+                chromosome, call. = FALSE)
+        }
+        if (nrow(intervals) > 1) {
+            if (any(diff(intervals$start.pos) <= 0)) {
+                stop("segment intervals must be ordered by increasing start ",
+                    "position for chromosome ", chromosome, call. = FALSE)
+            }
+            overlap <- which(intervals$start.pos[-1] <=
+                intervals$end.pos[-nrow(intervals)])
+            if (length(overlap) > 0) {
+                first <- overlap[[1]]
+                second <- first + 1L
+                stop("overlapping segment intervals for chromosome ",
+                    chromosome, ": [", intervals$start.pos[[first]], ", ",
+                    intervals$end.pos[[first]], "] and [",
+                    intervals$start.pos[[second]], ", ",
+                    intervals$end.pos[[second]], "]", call. = FALSE)
+            }
+        }
+        intervals
+    }
+    assign.intervals <- function(position, starts, ends) {
+        assignment <- rep(NA_integer_, length(position))
+        finite.index <- which(is.finite(position))
+        if (length(finite.index) == 0) return(assignment)
+
+        candidate <- findInterval(position[finite.index], starts)
+        inside <- candidate > 0L
+        inside[inside] <- position[finite.index[inside]] <=
+            ends[candidate[inside]]
+        assignment[finite.index[inside]] <- candidate[inside]
+        assignment
+    }
+
+    required.break.columns <- c("chrom", "start.pos", "end.pos")
+    missing.break.columns <- setdiff(required.break.columns, names(breaks))
+    if (length(missing.break.columns) > 0) {
+        stop("breaks is missing required columns: ",
+            paste(missing.break.columns, collapse = ", "), call. = FALSE)
+    }
 
     chr.order <- unique(seqz.tab$chromosome)
     seqz.tab <- split(seqz.tab, f = seqz.tab$chromosome)
@@ -151,19 +208,16 @@ segment.breaks <- function(seqz.tab, breaks, min.reads.baf = 1,
             is.finite(seqz.i$good.reads) & seqz.i$good.reads > 0 &
             seqz.i$good.reads >= min.reads.baf
         seqz.b.i <- seqz.i[baf.valid, , drop = FALSE]
-        breaks.i <- breaks[breaks$chrom == names(seqz.tab)[i], ]
+        chromosome <- names(seqz.tab)[i]
+        breaks.i <- breaks[breaks$chrom %in% chromosome,
+            required.break.columns, drop = FALSE]
+        breaks.i <- validate.intervals(breaks.i, chromosome)
         nb <- nrow(breaks.i)
-        breaks.vect <- do.call(cbind, split.data.frame(breaks.i[,
-            c("start.pos", "end.pos")], f = 1:nb))
-        unique.breaks <- function(b, offset = 1) {
-            while(any(diff(b) == 0)) {
-                b[which(diff(b) == 0) + 1] <- b[diff(b) == 0] + offset
-            }
-            b
-        }
-        breaks.vect <- unique.breaks(b = as.numeric(breaks.vect), offset = 1)
-        fact.r.i <- cut(seqz.r.i$position, breaks.vect)
-        fact.b.i <- cut(seqz.b.i$position, breaks.vect)
+        interval.levels <- seq_len(nb)
+        fact.r.i <- factor(assign.intervals(seqz.r.i$position,
+            breaks.i$start.pos, breaks.i$end.pos), levels = interval.levels)
+        fact.b.i <- factor(assign.intervals(seqz.b.i$position,
+            breaks.i$start.pos, breaks.i$end.pos), levels = interval.levels)
         ratio.split <- split(seqz.r.i$adjusted.ratio, f = fact.r.i)
         A.split <- split(seqz.b.i$Af, f = fact.b.i)
         B.split <- split(seqz.b.i$Bf, f = fact.b.i)
@@ -189,14 +243,13 @@ segment.breaks <- function(seqz.tab, breaks, min.reads.baf = 1,
             seg.i.r <- vapply(ratio.split, finite.mean, numeric(1))
         }
         segments.i <- data.frame(chromosome = names(seqz.tab)[i],
-            start.pos = as.numeric(breaks.vect[-length(breaks.vect)]),
-            end.pos = as.numeric(breaks.vect[-1]),
+            start.pos = breaks.i$start.pos,
+            end.pos = breaks.i$end.pos,
             Bf = window.quantiles[2, ], N.BAF = seg.i.s.b,
             sd.BAF = seg.i.b.sd, depth.ratio = seg.i.r,
             N.ratio = seg.i.s.r, sd.ratio = seg.i.r.sd,
             stringsAsFactors = FALSE)
-        segments[[i]] <- segments.i[seq(from = 1,
-            to = nrow(segments.i), by = 2), ]
+        segments[[i]] <- segments.i
     }
     segments <- do.call(rbind, segments[as.factor(chr.order)])
     row.names(segments) <- 1:nrow(segments)

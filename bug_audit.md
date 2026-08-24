@@ -66,7 +66,7 @@ from the supported interface, and the package tests are proven to execute.
 | PRE-002 | High | Inherited and rewrite-exposed | Tumor, normal, and FASTA reference consistency is not enforced | Open |
 | QA-001 | High | Rewrite test gate | The strict package path can silently skip all `testthat` tests | Gate fixed; existing test failures exposed |
 | CNV-003 | Medium | Inherited | Missing ratios remain in the weighted denominator | Fixed in rewrite |
-| CNV-004 | Medium | Inherited | Segment-start observations can be dropped | Open |
+| CNV-004 | Medium | Inherited | Segment-start observations can be dropped | Fixed in rewrite |
 | CNV-005 | Medium | Inherited/vendored | Fast segmentation fails on canonical `chr...` names | Fixed |
 | IO-001 | Medium | Rewrite | `intersection` partition output conflicts with a canonical-24 reader | Fixed |
 | PRE-003 | Medium | Rewrite | Mpileup reference-skip tokens desynchronize base qualities | Fixed |
@@ -671,10 +671,8 @@ a legacy compatibility baseline.
 
 Focused `CNV-003` tests cover the original `NA, 2` reproducer, `NaN`, `Inf`,
 nonpositive and nonfinite weights, weighted/unweighted consistency, all-missing
-ratios, and independent BAF validity. The composed-package suite passes all 27
-test blocks and 105 assertions. `R CMD check --as-cran --no-manual` passes code,
-examples, and tests with no errors or warnings; its five NOTEs are environmental
-or pre-existing package-portability findings.
+ratios, and independent BAF validity. These tests remain green in the current
+composed-package suite.
 
 #### Affected code
 
@@ -721,6 +719,25 @@ missing segment statistic rather than zero.
 - **Severity:** Medium
 - **Origin:** Inherited
 - **Affected stage:** Mapping loci into segmented intervals
+
+#### Remediation status (2026-08-24)
+
+**Status: fixed in the rewrite.** `sequenza_redesign::segment.breaks()` no
+longer flattens starts and ends into alternating `cut()` bins. Each chromosome's
+segments are validated as ordered, finite, nonoverlapping closed intervals, and
+every finite locus is mapped directly to at most one `[start, end]` interval.
+Loci in gaps or outside all intervals remain intentionally unassigned. One-base
+intervals are preserved, while intervals that share a coordinate or otherwise
+overlap fail before summary statistics are produced. The original package
+remains unchanged as a legacy compatibility baseline.
+
+Focused `CNV-004` tests cover first and later starts, interval ends, contiguous
+and gapped intervals, outside loci, one-base intervals, overlap rejection, and
+assignment conservation. All 18 focused assertions pass. The current composed
+package suite passes all 31 test blocks and 123 assertions. The strict
+`R CMD check --as-cran --no-manual` passes code, examples, and tests with no
+errors or warnings; its five NOTEs are environmental or pre-existing
+package-portability findings.
 
 #### Affected code
 
@@ -1336,8 +1353,8 @@ The rewrite is ready for a production-release decision only when:
 
 ## Immediate Next Action
 
-Continue Phase 0 with small failing interval-assignment tests for CNV-004, then
-replace the alternating `cut()` representation with explicit nonoverlapping
-segment intervals. Continue the direct CNV mathematics sequence with CNV-006 and
-CNV-001 after CNV-004 is green. Do not regenerate WES expected output until those
-corrected semantics are independently verified.
+Continue Phase 0 with small failing sparse-window tests for CNV-006. Define and
+implement explicit empty, one-locus, short-span, exact-window, and overlapping-
+window behavior consistently in `windowValues()` and `windowBf()`. Continue with
+CNV-001 only after CNV-006 is green. Do not regenerate WES expected output until
+those corrected semantics are independently verified.
