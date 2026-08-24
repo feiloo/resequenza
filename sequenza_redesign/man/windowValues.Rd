@@ -20,10 +20,11 @@
     \item{x}{variable to be windowed.}
     \item{positions}{base-pair positions.}
     \item{chromosomes}{names or numbers of the chromosomes.}
-    \item{window}{size of windows used for binning data. Smaller windows will
-        take more time to compute.}
-    \item{overlap}{integer defining the number of overlapping windows. Default
-        is 0, no overlap.}
+    \item{window}{positive integer size of windows used for binning data.
+        Smaller windows will take more time to compute.}
+    \item{overlap}{non-negative integer defining the number of overlapping
+        windows. Default is 0, no overlap. Values that would produce a
+        sub-base-pair window offset are rejected.}
     \item{weight}{weights to be assigned to each value of \code{x}, usually
         related to the read depth.}
     \item{start.coord}{coordinate at which to start computing the windows. If
@@ -49,13 +50,27 @@
 
     The output of \code{windowValues} and \code{windowBf} can be used as input
     for \code{\link{plotWindows}}.
+
+    A chromosome whose finite-position span is no larger than \code{window}
+    produces exactly one bounded summary, including one-base and one-locus
+    chromosomes. A chromosome with no finite positions produces a zero-row
+    data frame with the documented output columns; completely empty inputs
+    produce an empty list.
+
+    The first window includes both bounds. Subsequent windows exclude their
+    lower bound and include their upper bound. This assigns boundary positions
+    once when \code{overlap = 0} while retaining the requested overlap for
+    overlapping windows. Positions before \code{start.coord}, in uncovered
+    gaps, or beyond the last window are not summarized.
 }
 
 \value{
     a list of data.frame, one per chromosome. Each data.frame contains
     base-pair windows covering the chromosome. Each row of the data.frame
     correspond to a window and its weighted mean, 25th and 75th percentiles of
-    the input values, and the number of data points within each window.
+    the input values, and the number of data points within each window. Window
+    bounds are always finite. A chromosome without finite positions has a
+    typed zero-row data frame.
 }
 
 \seealso{

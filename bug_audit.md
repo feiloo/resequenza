@@ -70,7 +70,7 @@ from the supported interface, and the package tests are proven to execute.
 | CNV-005 | Medium | Inherited/vendored | Fast segmentation fails on canonical `chr...` names | Fixed |
 | IO-001 | Medium | Rewrite | `intersection` partition output conflicts with a canonical-24 reader | Fixed |
 | PRE-003 | Medium | Rewrite | Mpileup reference-skip tokens desynchronize base qualities | Fixed |
-| CNV-006 | Medium | Inherited | Sparse chromosomes can produce malformed windows | Open |
+| CNV-006 | Medium | Inherited | Sparse chromosomes can produce malformed windows | Fixed in rewrite |
 
 ## Audit Scope
 
@@ -964,6 +964,27 @@ the chosen mpileup semantics. Document every supported token class.
 - **Origin:** Inherited
 - **Affected stage:** Windowed ratio and BAF summaries
 
+#### Remediation status (2026-08-24)
+
+**Status: fixed in the rewrite.** `windowValues()` and `windowBf()` now share
+one validated window-layout implementation. Completely empty inputs return an
+empty list, chromosomes without finite positions return typed zero-row summary
+tables, and every nonempty chromosome span no larger than the requested window
+produces exactly one bounded summary. Longer spans preserve the established
+overlap geometry while including the first coordinate. Window bounds are always
+finite, and invalid overlap settings fail before coordinate construction. The
+original package remains unchanged as a legacy compatibility baseline.
+
+Focused `CNV-006` tests cover empty chromosomes, one locus at and beyond the
+start coordinate, two-locus short spans, exact spans, natural start coordinates,
+multiple-chromosome order, longer spans, overlap 0, 1, and 2, deterministic
+counts and bounds, and invalid overlap geometry. All six focused blocks and 127
+assertions pass. The current composed package suite passes all 37 test blocks
+and 250 assertions. The strict
+`R CMD check --as-cran --no-manual` passes code, documentation, examples, and
+tests with no errors or warnings; its five NOTEs are environmental or
+pre-existing package-portability findings.
+
 #### Affected code
 
 - `sequenza_redesign/R/extract.R:1`
@@ -1353,8 +1374,9 @@ The rewrite is ready for a production-release decision only when:
 
 ## Immediate Next Action
 
-Continue Phase 0 with small failing sparse-window tests for CNV-006. Define and
-implement explicit empty, one-locus, short-span, exact-window, and overlapping-
-window behavior consistently in `windowValues()` and `windowBf()`. Continue with
-CNV-001 only after CNV-006 is green. Do not regenerate WES expected output until
-those corrected semantics are independently verified.
+Continue Phase 0 with small failing uncertainty tests for CNV-001: zero, missing,
+nonfinite, and all-zero segment standard deviations; nonpositive weights; and
+the rule that no CN state may be selected from an all-nonfinite likelihood
+vector. Define one shared uncertainty-normalization policy for fitting and final
+assignment before changing either caller. Do not regenerate WES expected output
+until the corrected uncertainty semantics are independently verified.
