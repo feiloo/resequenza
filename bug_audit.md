@@ -65,7 +65,7 @@ from the supported interface, and the package tests are proven to execute.
 | OPS-001 | High | Rewrite | Partial or stale outputs can be treated as valid cache entries | Partially fixed; pileup cache remains open |
 | PRE-002 | High | Inherited and rewrite-exposed | Tumor, normal, and FASTA reference consistency is not enforced | Open |
 | QA-001 | High | Rewrite test gate | The strict package path can silently skip all `testthat` tests | Gate fixed; existing test failures exposed |
-| CNV-003 | Medium | Inherited | Missing ratios remain in the weighted denominator | Open |
+| CNV-003 | Medium | Inherited | Missing ratios remain in the weighted denominator | Fixed in rewrite |
 | CNV-004 | Medium | Inherited | Segment-start observations can be dropped | Open |
 | CNV-005 | Medium | Inherited/vendored | Fast segmentation fails on canonical `chr...` names | Fixed |
 | IO-001 | Medium | Rewrite | `intersection` partition output conflicts with a canonical-24 reader | Fixed |
@@ -657,6 +657,24 @@ Passing parity alone must never be described as proof of CNV correctness.
 - **Severity:** Medium
 - **Origin:** Inherited
 - **Affected stage:** Segment summary statistics
+
+#### Remediation status (2026-08-24)
+
+**Status: fixed in the rewrite.** `sequenza_redesign::segment.breaks()` now
+constructs independent paired-validity masks for ratio and BAF summaries. Ratio
+values, weights, counts, and standard deviations use exactly the same finite
+observations; weighted ratios additionally require finite positive normal-depth
+weights. BAF summaries require finite `Af`, `Bf`, and positive finite
+`good.reads`. Empty valid sets produce explicit `NA` statistics with count zero
+instead of zero or a nonfinite result. The original package remains unchanged as
+a legacy compatibility baseline.
+
+Focused `CNV-003` tests cover the original `NA, 2` reproducer, `NaN`, `Inf`,
+nonpositive and nonfinite weights, weighted/unweighted consistency, all-missing
+ratios, and independent BAF validity. The composed-package suite passes all 27
+test blocks and 105 assertions. `R CMD check --as-cran --no-manual` passes code,
+examples, and tests with no errors or warnings; its five NOTEs are environmental
+or pre-existing package-portability findings.
 
 #### Affected code
 
@@ -1318,7 +1336,8 @@ The rewrite is ready for a production-release decision only when:
 
 ## Immediate Next Action
 
-Start with Phase 0 and add the small failing tests for CNV-001, CNV-003, and
-CNV-004. Those findings affect the direct CN calculation path and can be fixed
-and validated without a large-data run. Do not regenerate WES expected output
-until those corrected semantics are independently verified.
+Continue Phase 0 with small failing interval-assignment tests for CNV-004, then
+replace the alternating `cut()` representation with explicit nonoverlapping
+segment intervals. Continue the direct CNV mathematics sequence with CNV-006 and
+CNV-001 after CNV-004 is green. Do not regenerate WES expected output until those
+corrected semantics are independently verified.

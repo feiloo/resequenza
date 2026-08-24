@@ -118,21 +118,39 @@ find.breaks <- function(seqz.baf, gamma = 80, kmin = 10,
 
 segment.breaks <- function(seqz.tab, breaks, min.reads.baf = 1,
     weighted.mean = TRUE) {
-    if (weighted.mean){
-        w.r <- sqrt(seqz.tab$depth.normal)
-        rw <- seqz.tab$adjusted.ratio * w.r
-        w.b <- sqrt(seqz.tab$good.reads)
-        bw <- seqz.tab$Bf * w.b
-        seqz.tab <- cbind(seqz.tab[, c("chromosome", "position",
-            "zygosity.normal", "good.reads", "Af", "Bf")],
-            rw = rw, w.r = w.r, bw = bw, w.b = w.b)
+    ratio.valid <- is.finite(seqz.tab$adjusted.ratio)
+    if (weighted.mean) {
+        ratio.valid <- ratio.valid & is.finite(seqz.tab$depth.normal) &
+            seqz.tab$depth.normal > 0
+        seqz.tab$w.r <- NA_real_
+        seqz.tab$rw <- NA_real_
+        seqz.tab$w.r[ratio.valid] <- sqrt(seqz.tab$depth.normal[ratio.valid])
+        seqz.tab$rw[ratio.valid] <- seqz.tab$adjusted.ratio[ratio.valid] *
+            seqz.tab$w.r[ratio.valid]
     }
+    seqz.tab$ratio.valid <- ratio.valid
+
+    finite.sd <- function(x) {
+        value <- sd(x)
+        if (is.finite(value)) value else NA_real_
+    }
+    finite.mean <- function(x) {
+        if (length(x) == 0) return(NA_real_)
+        value <- mean(x)
+        if (is.finite(value)) value else NA_real_
+    }
+
     chr.order <- unique(seqz.tab$chromosome)
     seqz.tab <- split(seqz.tab, f = seqz.tab$chromosome)
     segments <- list()
     for (i in 1:length(seqz.tab)) {
-        seqz.b.i <- seqz.tab[[i]][seqz.tab[[i]]$zygosity.normal == "het", ]
-        seqz.b.i <- seqz.b.i[seqz.b.i$good.reads >= min.reads.baf, ]
+        seqz.i <- seqz.tab[[i]]
+        seqz.r.i <- seqz.i[seqz.i$ratio.valid, , drop = FALSE]
+        baf.valid <- seqz.i$zygosity.normal %in% "het" &
+            is.finite(seqz.i$Af) & is.finite(seqz.i$Bf) &
+            is.finite(seqz.i$good.reads) & seqz.i$good.reads > 0 &
+            seqz.i$good.reads >= min.reads.baf
+        seqz.b.i <- seqz.i[baf.valid, , drop = FALSE]
         breaks.i <- breaks[breaks$chrom == names(seqz.tab)[i], ]
         nb <- nrow(breaks.i)
         breaks.vect <- do.call(cbind, split.data.frame(breaks.i[,
@@ -144,61 +162,47 @@ segment.breaks <- function(seqz.tab, breaks, min.reads.baf = 1,
             b
         }
         breaks.vect <- unique.breaks(b = as.numeric(breaks.vect), offset = 1)
-        fact.r.i <- cut(seqz.tab[[i]]$position, breaks.vect)
+        fact.r.i <- cut(seqz.r.i$position, breaks.vect)
         fact.b.i <- cut(seqz.b.i$position, breaks.vect)
-        seg.i.s.r <- sapply(X = split(seqz.tab[[i]]$chromosome,
-            f = fact.r.i), FUN = length)
-        seg.i.s.b <- sapply(X = split(seqz.b.i$chromosome,
-            f = fact.b.i), FUN = length)
+        ratio.split <- split(seqz.r.i$adjusted.ratio, f = fact.r.i)
+        A.split <- split(seqz.b.i$Af, f = fact.b.i)
+        B.split <- split(seqz.b.i$Bf, f = fact.b.i)
+        d.split <- split(seqz.b.i$good.reads, f = fact.b.i)
+        seg.i.s.r <- vapply(ratio.split, length, integer(1))
+        seg.i.s.b <- vapply(B.split, length, integer(1))
+        seg.i.r.sd <- vapply(ratio.split, finite.sd, numeric(1))
+        seg.i.b.sd <- vapply(B.split, finite.sd, numeric(1))
+        window.quantiles <- mapply(b_allele_freq, Af = A.split,
+            Bf = B.split, good.reads = d.split, conf = 0.95)
 
         if (weighted.mean) {
-            seg.i.rw    <- sapply(X = split(seqz.tab[[i]]$rw, f = fact.r.i),
-                FUN = function(a) sum(a, na.rm = TRUE))
-            seg.i.w.r   <- sapply(X = split(seqz.tab[[i]]$w.r, f = fact.r.i),
-                FUN = function(a) sum(a, na.rm = TRUE))
-            seg.i.r.sd  <- sapply(X = split(seqz.tab[[i]]$rw /
-                seqz.tab[[i]]$w.r, f = fact.r.i),
-                FUN = function(a) sd(a, na.rm = TRUE))
-            seg.i.b.sd  <- sapply(X = split(seqz.b.i$bw /
-                seqz.b.i$w.b, f = fact.b.i),
-                FUN = function(a) sd(a, na.rm = TRUE))
-            A.split <- split(seqz.b.i$Af, f = fact.b.i)
-            B.split <- split(seqz.b.i$Bf, f = fact.b.i)
-            d.split <- split(seqz.b.i$good.reads, f = fact.b.i)
-            window.quantiles <- mapply(b_allele_freq, Af = A.split,
-                Bf = B.split, good.reads = d.split, conf = 0.95)
-            segments.i <- data.frame(chromosome  = names(seqz.tab)[i],
-                start.pos = as.numeric(breaks.vect[-length(breaks.vect)]),
-                end.pos = as.numeric(breaks.vect[-1]),
-                Bf = window.quantiles[2, ], N.BAF = seg.i.s.b,
-                sd.BAF = seg.i.b.sd, depth.ratio = seg.i.rw / seg.i.w.r,
-                N.ratio = seg.i.s.r, sd.ratio = seg.i.r.sd,
-                stringsAsFactors = FALSE)
+            rw.split <- split(seqz.r.i$rw, f = fact.r.i)
+            w.r.split <- split(seqz.r.i$w.r, f = fact.r.i)
+            seg.i.rw <- vapply(rw.split, sum, numeric(1))
+            seg.i.w.r <- vapply(w.r.split, sum, numeric(1))
+            seg.i.r <- rep(NA_real_, length(seg.i.rw))
+            valid.summary <- seg.i.s.r > 0 & is.finite(seg.i.rw) &
+                is.finite(seg.i.w.r) & seg.i.w.r > 0
+            seg.i.r[valid.summary] <- seg.i.rw[valid.summary] /
+                seg.i.w.r[valid.summary]
         } else {
-            seg.i.r    <- sapply(X = split(seqz.tab[[i]]$adjusted.ratio,
-                f = fact.r.i), FUN = function(a) mean(a, na.rm = TRUE))
-            A.split <- split(seqz.b.i$Af, f = fact.b.i)
-            B.split <- split(seqz.b.i$Bf, f = fact.b.i)
-            d.split <- split(seqz.b.i$good.reads, f = fact.b.i)
-            window.quantiles <- mapply(b_allele_freq, Af = A.split,
-                Bf = B.split, good.reads = d.split, conf = 0.95)
-            seg.i.r.sd <- sapply(X = split(seqz.tab[[i]]$adjusted.ratio,
-                f = fact.r.i), FUN = function(a) sd(a, na.rm = TRUE))
-            seg.i.b.sd <- sapply(X = split(seqz.b.i$Bf, f = fact.b.i),
-                FUN = function(a) sd(a, na.rm = TRUE))
-            segments.i <- data.frame(chromosome  = names(seqz.tab)[i],
-                start.pos = as.numeric(breaks.vect[-length(breaks.vect)]),
-                end.pos = as.numeric(breaks.vect[-1]),
-                Bf = window.quantiles[2, ], N.BAF = seg.i.s.b,
-                sd.BAF = seg.i.b.sd, depth.ratio = seg.i.r,
-                N.ratio = seg.i.s.r, sd.ratio = seg.i.r.sd,
-                stringsAsFactors = FALSE)
+            seg.i.r <- vapply(ratio.split, finite.mean, numeric(1))
         }
+        segments.i <- data.frame(chromosome = names(seqz.tab)[i],
+            start.pos = as.numeric(breaks.vect[-length(breaks.vect)]),
+            end.pos = as.numeric(breaks.vect[-1]),
+            Bf = window.quantiles[2, ], N.BAF = seg.i.s.b,
+            sd.BAF = seg.i.b.sd, depth.ratio = seg.i.r,
+            N.ratio = seg.i.s.r, sd.ratio = seg.i.r.sd,
+            stringsAsFactors = FALSE)
         segments[[i]] <- segments.i[seq(from = 1,
-            to = nrow(segments.i), by = 2),]
+            to = nrow(segments.i), by = 2), ]
     }
     segments <- do.call(rbind, segments[as.factor(chr.order)])
     row.names(segments) <- 1:nrow(segments)
     len.seg <- (segments$end.pos - segments$start.pos) / 1e6
-    segments[(segments$N.ratio / len.seg) >= 2, ]
+    sufficient.density <- (segments$N.ratio / len.seg) >= 2
+    keep <- is.na(segments$depth.ratio) |
+        (!is.na(sufficient.density) & sufficient.density)
+    segments[keep, , drop = FALSE]
 }
