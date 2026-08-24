@@ -352,12 +352,16 @@ wipe_pileup_cache() {
     "${pileup_dir}/${sid}.normal.pileup.gz.tmp" \
     "${pileup_dir}/${sid}.normal.pileup.gz.tmp.tbi" \
     "${pileup_dir}/${sid}.normal.pileup.gz.tmp.csi" \
+    "${pileup_dir}/${sid}.normal.pileup.gz.cache-key" \
+    "${pileup_dir}/${sid}.normal.pileup.gz.sha256" \
     "${pileup_dir}/${sid}.tumor.pileup.gz" \
     "${pileup_dir}/${sid}.tumor.pileup.gz.tbi" \
     "${pileup_dir}/${sid}.tumor.pileup.gz.csi" \
     "${pileup_dir}/${sid}.tumor.pileup.gz.tmp" \
     "${pileup_dir}/${sid}.tumor.pileup.gz.tmp.tbi" \
-    "${pileup_dir}/${sid}.tumor.pileup.gz.tmp.csi"
+    "${pileup_dir}/${sid}.tumor.pileup.gz.tmp.csi" \
+    "${pileup_dir}/${sid}.tumor.pileup.gz.cache-key" \
+    "${pileup_dir}/${sid}.tumor.pileup.gz.sha256"
   wipe_stale_pileup_parts "$tmp" "$sid"
 }
 
@@ -1066,9 +1070,7 @@ build_pair_pileups() {
   local normal_out="$2"
   local tumor_bam_in="$3"
   local tumor_out="$4"
-  local normal_needed=1
-  local tumor_needed=1
-  local jobs_needed=0
+  local jobs_needed=2
   local parallel_jobs=1
   local threads_per_job=1
   local -a force_args=()
@@ -1083,19 +1085,8 @@ build_pair_pileups() {
     chromosome_args+=(--chromosome "$chr")
   done
 
-  if [[ "$force" -eq 0 && -s "$normal_out" ]] && has_index "$normal_out"; then
-    normal_needed=0
-  fi
-  if [[ "$force" -eq 0 && -s "$tumor_out" ]] && has_index "$tumor_out"; then
-    tumor_needed=0
-  fi
-
-  jobs_needed=$((normal_needed + tumor_needed))
-  if [[ "$jobs_needed" -eq 0 ]]; then
-    echo "[INFO] Reusing cached pileups: $normal_out and $tumor_out"
-    return
-  fi
-
+  # Always invoke compute_pileup.sh. It owns semantic cache validation; file
+  # existence alone is intentionally not a reuse signal.
   require_free_space_gb "$(dirname "$normal_out")" "$min_free_gb" "redesign pileup generation"
 
   parallel_jobs="$jobs_needed"
@@ -1114,7 +1105,7 @@ build_pair_pileups() {
     threads_per_job=1
   fi
 
-  if [[ "$parallel_jobs" -ge 2 && "$normal_needed" -eq 1 && "$tumor_needed" -eq 1 ]]; then
+  if [[ "$parallel_jobs" -ge 2 ]]; then
     local fail=0
     echo "[INFO] Building pileups concurrently (parallel_jobs=${parallel_jobs}, threads_per_job=${threads_per_job}, chromosomes=${#pileup_chromosomes[@]})"
     bash "${script_dir}/compute_pileup.sh" \
@@ -1144,30 +1135,22 @@ build_pair_pileups() {
     fi
   else
     echo "[INFO] Building pileups serially (parallel_jobs=${parallel_jobs}, threads_per_job=${threads_per_job}, chromosomes=${#pileup_chromosomes[@]})"
-    if [[ "$normal_needed" -eq 1 ]]; then
-      bash "${script_dir}/compute_pileup.sh" \
-        --bam "$normal_bam_in" \
-        --reference "$reference" \
-        --output "$normal_out" \
-        --threads "$threads_per_job" \
-        "${disk_args[@]}" \
-        "${chromosome_args[@]}" \
-        "${force_args[@]}"
-    else
-      echo "[INFO] Reusing cached pileup: $normal_out"
-    fi
-    if [[ "$tumor_needed" -eq 1 ]]; then
-      bash "${script_dir}/compute_pileup.sh" \
-        --bam "$tumor_bam_in" \
-        --reference "$reference" \
-        --output "$tumor_out" \
-        --threads "$threads_per_job" \
-        "${disk_args[@]}" \
-        "${chromosome_args[@]}" \
-        "${force_args[@]}"
-    else
-      echo "[INFO] Reusing cached pileup: $tumor_out"
-    fi
+    bash "${script_dir}/compute_pileup.sh" \
+      --bam "$normal_bam_in" \
+      --reference "$reference" \
+      --output "$normal_out" \
+      --threads "$threads_per_job" \
+      "${disk_args[@]}" \
+      "${chromosome_args[@]}" \
+      "${force_args[@]}"
+    bash "${script_dir}/compute_pileup.sh" \
+      --bam "$tumor_bam_in" \
+      --reference "$reference" \
+      --output "$tumor_out" \
+      --threads "$threads_per_job" \
+      "${disk_args[@]}" \
+      "${chromosome_args[@]}" \
+      "${force_args[@]}"
   fi
 }
 

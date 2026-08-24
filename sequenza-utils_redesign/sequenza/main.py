@@ -114,6 +114,15 @@ def add_mpile2seqz_binning_args(parser):
     parser_subset.add_argument(
         "-T", '--tabix', dest='tabix', type=str, default="tabix",
         help='Path of the tabix binary. Default "tabix"')
+    parser_subset.add_argument(
+        '--samtools', dest='samtools', type=str, default='samtools',
+        help=('Path of the samtools binary used for FASTA validation. '
+              'Default "samtools"'))
+    parser_subset.add_argument(
+        '--reference-profile', dest='reference_profile', type=str,
+        choices=['none', 'grch38'], default='none',
+        help=('Optional canonical reference profile validation. '
+              'Default "none"'))
 
     parser_qualitysets.add_argument(
         '-q', '--qlimit', dest='qlimit', default=20, type=int,

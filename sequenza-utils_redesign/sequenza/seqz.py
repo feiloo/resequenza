@@ -18,8 +18,14 @@ def unpack_data(data):
     '''
     normal_record, tumor_record, gc = data
     ref, normal_depth, normal_pileup, normal_quality = normal_record
-    _, tumor_depth, tumor_pileup, tumor_quality = tumor_record
+    tumor_ref, tumor_depth, tumor_pileup, tumor_quality = tumor_record
     ref = str(ref).upper()
+    tumor_ref = str(tumor_ref).upper()
+    if ref != tumor_ref:
+        raise ValueError(
+            'normal/tumor reference-base mismatch at record: '
+            'normal=%s, tumor=%s' % (ref, tumor_ref)
+        )
     normal_depth = int(normal_depth)
     tumor_depth = int(tumor_depth)
     return (
@@ -241,16 +247,13 @@ def binned_seqz_python(seqz_file, window):
             continue
 
         row = parse_seqz_row(line)
-        if row_is_variant(row):
-            buffered_variant_lines.append(row['raw'])
-        if state.is_empty():
-            state.chromosome = row['chromosome']
-            state.start = row['position']
         if should_start_new_window(state, row, window):
             yield format_window(state, buffered_variant_lines)
             buffered_variant_lines = []
             state = WindowState()
         append_row(state, row)
+        if row_is_variant(row):
+            buffered_variant_lines.append(row['raw'])
 
     if not state.is_empty():
         yield format_window(state, buffered_variant_lines)

@@ -65,6 +65,7 @@ constexpr std::array<const char*, 24> CANONICAL_CHROMOSOMES_NATIVE = {
 
 struct SeqzInput {
     char ref = 'N';
+    char tumor_ref = 'N';
     int normal_depth = 0;
     int tumor_depth = 0;
     std::string normal_pileup;
@@ -426,6 +427,30 @@ bool parse_input(PyObject* data_obj, SeqzInput* out) {
     }
     out->ref = ref_c[0];
     Py_DECREF(ref_upper);
+
+    PyObject* tumor_ref_text = PyObject_Str(PyTuple_GetItem(tumor_record, 0));
+    if (tumor_ref_text == nullptr) {
+        return false;
+    }
+    PyObject* tumor_ref_upper =
+        PyObject_CallMethod(tumor_ref_text, "upper", nullptr);
+    Py_DECREF(tumor_ref_text);
+    if (tumor_ref_upper == nullptr) {
+        return false;
+    }
+    const char* tumor_ref_c = PyUnicode_AsUTF8(tumor_ref_upper);
+    if (tumor_ref_c == nullptr) {
+        Py_DECREF(tumor_ref_upper);
+        return false;
+    }
+    if (tumor_ref_c[0] == '\0') {
+        Py_DECREF(tumor_ref_upper);
+        PyErr_SetString(
+            PyExc_ValueError, "tumor reference base must not be empty");
+        return false;
+    }
+    out->tumor_ref = tumor_ref_c[0];
+    Py_DECREF(tumor_ref_upper);
 
     if (!coerce_int(PyTuple_GetItem(normal_record, 1), &out->normal_depth)) {
         return false;
@@ -1069,6 +1094,7 @@ bool set_misc_error(const char* class_name, const std::string& message) {
 void raise_native_error(const NativeError& error) {
     if (error.type_name == "RegionSpecificationError" ||
         error.type_name == "GCWindowError" ||
+        error.type_name == "ReferenceConsistencyError" ||
         error.type_name == "ChromosomeNamingError" ||
         error.type_name == "ChromosomeSelectionError" ||
         error.type_name == "OutputConfigurationError" ||
@@ -2802,13 +2828,6 @@ bool append_raw_seqz_to_binner(const std::string& raw_line,
     if (!parse_binned_row_text_native(raw_line, &row, error)) {
         return false;
     }
-    if (row_is_variant(row)) {
-        buffered_variant_lines->push_back(row.raw);
-    }
-    if (state->is_empty()) {
-        state->chromosome = row.chromosome;
-        state->start = row.position;
-    }
     if (should_start_new_window(*state, row, window)) {
         std::string flushed;
         if (!format_window_text_native(*state, *buffered_variant_lines, &flushed, error)) {
@@ -2821,6 +2840,9 @@ bool append_raw_seqz_to_binner(const std::string& raw_line,
         state->reset();
     }
     append_row(state, row);
+    if (row_is_variant(row)) {
+        buffered_variant_lines->push_back(row.raw);
+    }
     return true;
 }
 
@@ -2846,6 +2868,21 @@ bool compute_seqz_line_text(const RegionTask& task,
                             std::string* out,
                             NativeError* error) {
     out->clear();
+    if (normal_row.chromosome != tumor_row.chromosome ||
+        normal_row.position != tumor_row.position) {
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "paired pileup coordinate mismatch";
+        return false;
+    }
+    if (normal_row.ref != tumor_row.ref) {
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "normal/tumor reference-base mismatch at " +
+            (normal_row.chromosome.empty()
+                ? std::string("record")
+                : normal_row.chromosome + ":" +
+                  std::to_string(normal_row.position));
+        return false;
+    }
     if (normal_row.depth + tumor_row.depth < task.depth_sum) {
         return true;
     }
@@ -2855,7 +2892,7 @@ bool compute_seqz_line_text(const RegionTask& task,
     parse_counts(normal_row.pileup, normal_row.quality,
                  normal_row.depth, normal_row.ref, task.qlimit, &normal);
     parse_counts(tumor_row.pileup, tumor_row.quality,
-                 tumor_row.depth, normal_row.ref, task.qlimit, &tumor);
+                 tumor_row.depth, tumor_row.ref, task.qlimit, &tumor);
     if (normal.sum <= 0 || tumor.sum <= 0) {
         return true;
     }
@@ -3597,6 +3634,8 @@ static PyObject* module_run_mpile2seqz_binning(PyObject* module, PyObject* args,
         (char*)"het_f",
         (char*)"window",
         (char*)"gc_window",
+        (char*)"samtools",
+        (char*)"reference_profile",
         nullptr,
     };
 
@@ -3617,13 +3656,15 @@ static PyObject* module_run_mpile2seqz_binning(PyObject* module, PyObject* args,
     double het_f = -0.1;
     int window = 50;
     int gc_window = 50;
+    const char* samtools_c = "samtools";
+    const char* reference_profile_c = "none";
 
     if (!PyArg_ParseTupleAndKeywords(
-            args, kwargs, "sssssO|ppsiiidddii", kwlist,
+            args, kwargs, "sssssO|ppsiiidddiiss", kwlist,
             &normal_c, &tumor_c, &tabix_c, &out_prefix_c, &reference_c,
             &regions_obj, &verbose, &ignore_nonchr_contigs, &chromosome_selection_c,
             &nproc, &depth_sum, &qlimit, &hom_t, &het_t, &het_f,
-            &window, &gc_window)) {
+            &window, &gc_window, &samtools_c, &reference_profile_c)) {
         return nullptr;
     }
 
@@ -3631,8 +3672,10 @@ static PyObject* module_run_mpile2seqz_binning(PyObject* module, PyObject* args,
     config.normal_path = normal_c;
     config.tumor_path = tumor_c;
     config.tabix_bin = tabix_c;
+    config.samtools_bin = samtools_c;
     config.out_prefix = out_prefix_c;
     config.reference_path = reference_c;
+    config.reference_profile = reference_profile_c;
     config.ignore_nonchr_contigs = ignore_nonchr_contigs != 0;
     config.chromosome_selection = chromosome_selection_c;
     config.nproc = nproc;
@@ -3774,7 +3817,7 @@ static PyObject* module_do_seqz(PyObject* module, PyObject* args, PyObject* kwar
     normal.quality = input.normal_quality;
 
     sequenza_core::PileupRecord tumor;
-    tumor.ref = input.ref;
+    tumor.ref = input.tumor_ref;
     tumor.depth = input.tumor_depth;
     tumor.pileup = input.tumor_pileup;
     tumor.quality = input.tumor_quality;

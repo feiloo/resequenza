@@ -156,6 +156,10 @@ if [[ "$sex" != "female" && "$sex" != "male" ]]; then
   echo "Error: --sex must be 'female' or 'male' (got: $sex)" >&2
   exit 1
 fi
+if [[ "$assembly" != "hg38" ]]; then
+  echo "Error: --assembly must be 'hg38' for the validated GRCh38 reference profile (got: $assembly)" >&2
+  exit 1
+fi
 
 check_file() {
   local f="$1"
@@ -190,11 +194,6 @@ ensure_sequenza_core_static_lib() {
 is_bundled_sequenza_source() {
   local src_dir="$1"
   [[ -f "${src_dir}/src/Makevars" && -d "${src_dir}/src/sequenza_core/include/sequenza_core" ]]
-}
-
-has_index() {
-  local f="$1"
-  [[ -f "${f}.tbi" || -f "${f}.csi" ]]
 }
 
 canonical_seqz_partition_chromosomes() {
@@ -249,10 +248,14 @@ RS
 
 indexed_file_index() {
   local file="$1"
-  if [[ -f "${file}.tbi" ]]; then
+  if [[ -f "${file}.tbi" && -f "${file}.csi" ]]; then
+    return 1
+  elif [[ -f "${file}.tbi" ]]; then
     printf '%s.tbi\n' "$file"
-  else
+  elif [[ -f "${file}.csi" ]]; then
     printf '%s.csi\n' "$file"
+  else
+    return 1
   fi
 }
 
@@ -271,16 +274,18 @@ write_expected_seqz_cache_key() {
   tabix_path="$(command -v tabix)"
 
   {
-    printf 'format=sequenza-redesign-seqz-cache-v2\n'
+    printf 'format=sequenza-redesign-seqz-cache-v3\n'
     printf 'normal=%s\n' "$(file_cache_identity "$normal_pileup")"
     printf 'normal_index=%s\n' "$(file_cache_identity "$normal_index")"
     printf 'tumor=%s\n' "$(file_cache_identity "$tumor_pileup")"
     printf 'tumor_index=%s\n' "$(file_cache_identity "$tumor_index")"
     printf 'reference=%s\n' "$(file_cache_identity "$reference")"
+    printf 'reference_fai=%s\n' "$(file_cache_identity "${reference}.fai")"
     printf 'tabix=%s\n' "$(file_cache_identity "$tabix_path")"
     printf 'runner_source_hash=%s\n' "$(sha256sum "$script_path" | awk '{print $1}')"
     printf 'sequenza_install_hash=%s\n' "$sequenza_install_hash"
     printf 'assembly=%s\n' "$assembly"
+    printf 'reference_profile=grch38\n'
     printf 'chromosome_selection=%s\n' "$chromosome_selection"
     printf 'ignore_nonchr_contigs=%s\n' "$ignore_nonchr_contigs"
     printf 'bin_width=%s\n' "$bin_width"
@@ -470,14 +475,15 @@ check_file "$normal_pileup"
 check_file "$tumor_pileup"
 if [[ -n "$reference" ]]; then
   check_file "$reference"
+  check_file "${reference}.fai"
 fi
 check_nonempty_value "--assembly" "$assembly"
-if ! has_index "$normal_pileup"; then
-  echo "Error: missing index for normal pileup ($normal_pileup). Expected .tbi or .csi" >&2
+if ! normal_pileup_index="$(indexed_file_index "$normal_pileup")"; then
+  echo "Error: expected exactly one index for normal pileup ($normal_pileup): .tbi or .csi" >&2
   exit 1
 fi
-if ! has_index "$tumor_pileup"; then
-  echo "Error: missing index for tumor pileup ($tumor_pileup). Expected .tbi or .csi" >&2
+if ! tumor_pileup_index="$(indexed_file_index "$tumor_pileup")"; then
+  echo "Error: expected exactly one index for tumor pileup ($tumor_pileup): .tbi or .csi" >&2
   exit 1
 fi
 
@@ -597,6 +603,7 @@ else
 fi
 
 check_cmd tabix
+check_cmd samtools
 
 # sequenza_core preprocessing (merged-only redesign workflow)
 raw_seqz_prefix="$outdir/seqz/${sample_id}.seqz"
@@ -616,7 +623,8 @@ elif have_any_seqz_cache_artifact "$binned_seqz_prefix"; then
 else
   echo "[INFO] Running sequenza_core preprocessing"
   Rscript - "$normal_pileup" "$tumor_pileup" "$binned_seqz_prefix" "$reference" \
-    "$threads" "$bin_width" "$ignore_nonchr_contigs" "$chromosome_selection" <<'RS'
+    "$threads" "$bin_width" "$ignore_nonchr_contigs" "$chromosome_selection" \
+    "$assembly" <<'RS'
 args <- commandArgs(trailingOnly = TRUE)
 normal_pileup <- args[[1]]
 tumor_pileup <- args[[2]]
@@ -626,6 +634,7 @@ nproc <- as.integer(args[[5]])
 window <- as.integer(args[[6]])
 ignore_nonchr <- identical(args[[7]], "1")
 chromosome_selection <- args[[8]]
+assembly <- args[[9]]
 
 options(lifecycle_verbosity = "quiet")
 
@@ -639,6 +648,8 @@ result <- sequenza:::sequenza_core_run_mpile2seqz_binning(
   verbose = TRUE,
   ignore_nonchr_contigs = ignore_nonchr,
   chromosome_selection = chromosome_selection,
+  samtools = "samtools",
+  reference_profile = if (identical(assembly, "hg38")) "grch38" else "none",
   nproc = nproc,
   window = window,
   gc_window = window
@@ -661,13 +672,19 @@ results_dir="$outdir/results"
 mkdir -p "$results_dir"
 
 echo "[INFO] Running sequenza in R"
-Rscript - "$r_seqz_input" "$sample_id" "$results_dir" "$assembly" "$sex" <<'RS'
+Rscript - "$r_seqz_input" "$sample_id" "$results_dir" "$assembly" "$sex" \
+  "$normal_pileup" "$tumor_pileup" "$reference" \
+  "$(seqz_cache_key_file "$binned_seqz_prefix")" <<'RS'
 args <- commandArgs(trailingOnly = TRUE)
 seqz_file <- args[[1]]
 sample_id <- args[[2]]
 out_dir <- args[[3]]
 assembly <- args[[4]]
 sex <- args[[5]]
+normal_pileup <- args[[6]]
+tumor_pileup <- args[[7]]
+reference_fasta <- args[[8]]
+seqz_cache_key <- args[[9]]
 options(lifecycle_verbosity = "quiet")
 
 suppressPackageStartupMessages(library(sequenza))
@@ -681,10 +698,41 @@ sequenza.results(
   out.dir = out_dir,
   sex = sex
 )
+file_identity <- function(path) {
+  normalized <- normalizePath(path, mustWork = TRUE)
+  info <- file.info(normalized)
+  paste(
+    normalized,
+    as.character(info$size),
+    format(info$mtime, "%Y-%m-%dT%H:%M:%OS6Z", tz = "UTC"),
+    sep = "|"
+  )
+}
+index_path <- function(path) {
+  candidates <- paste0(path, c(".tbi", ".csi"))
+  present <- candidates[file.exists(candidates)]
+  if (length(present) != 1L) {
+    stop("Expected exactly one pileup index for ", path, call. = FALSE)
+  }
+  present[[1L]]
+}
 write.table(
   data.frame(
-    key = c("sample_id", "sex", "assembly", "seqz_input"),
-    value = c(sample_id, sex, assembly, seqz_file),
+    key = c(
+      "sample_id", "sex", "assembly", "reference_profile", "seqz_input",
+      "normal_pileup", "normal_pileup_index", "tumor_pileup",
+      "tumor_pileup_index", "reference_fasta", "reference_fai",
+      "seqz_cache_key"
+    ),
+    value = c(
+      sample_id, sex, assembly, "grch38",
+      normalizePath(seqz_file, mustWork = FALSE),
+      file_identity(normal_pileup), file_identity(index_path(normal_pileup)),
+      file_identity(tumor_pileup), file_identity(index_path(tumor_pileup)),
+      file_identity(reference_fasta),
+      file_identity(paste0(reference_fasta, ".fai")),
+      file_identity(seqz_cache_key)
+    ),
     stringsAsFactors = FALSE
   ),
   file = file.path(out_dir, paste0(sample_id, "_run_manifest.tsv")),

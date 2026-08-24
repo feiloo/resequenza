@@ -17,7 +17,7 @@ Required:
 Optional:
   --threads N          Chromosome jobs to run in parallel (default: all CPUs)
   --chromosome NAME    Restrict to one chromosome/contig; repeatable
-  --force              Rebuild even if output and index already exist
+  --force              Rebuild an existing cache only after it validates
   --samtools BIN       samtools binary (default: samtools)
   --bgzip BIN          bgzip binary (default: bgzip)
   --tabix BIN          tabix binary (default: tabix)
@@ -31,6 +31,9 @@ Optional:
 
 Notes:
   - The output is bgzip-compressed and tabix-indexed.
+  - Reuse requires matching .cache-key and .sha256 completion metadata.
+  - Incomplete, stale, or hash-mismatched caches are never overwritten,
+    including with --force; remove the exact paths shown by the error first.
   - This script reads BAM/index/reference only; it does not create BAM indexes.
 USAGE
 }
@@ -66,9 +69,141 @@ check_file() {
   fi
 }
 
-has_index() {
+pileup_index_path() {
   local f="$1"
-  [[ -f "${f}.tbi" || -f "${f}.csi" ]]
+  local count=0
+  local selected=""
+  if [[ -f "${f}.tbi" ]]; then
+    selected="${f}.tbi"
+    count=$((count + 1))
+  fi
+  if [[ -f "${f}.csi" ]]; then
+    selected="${f}.csi"
+    count=$((count + 1))
+  fi
+  if [[ "$count" -ne 1 ]]; then
+    return 1
+  fi
+  printf '%s\n' "$selected"
+}
+
+pileup_cache_key_file() {
+  printf '%s.cache-key\n' "$1"
+}
+
+pileup_cache_hash_file() {
+  printf '%s.sha256\n' "$1"
+}
+
+file_cache_identity() {
+  local file="$1"
+  local absolute
+  absolute="$(cd "$(dirname "$file")" && pwd -P)/$(basename "$file")"
+  printf '%s|%s\n' "$absolute" "$(stat -Lc '%s|%y|%d|%i' "$file")"
+}
+
+executable_cache_identity() {
+  local executable="$1"
+  local resolved
+  resolved="$(command -v "$executable")"
+  printf '%s|sha256=%s\n' \
+    "$(file_cache_identity "$resolved")" \
+    "$(sha256sum -- "$resolved" | awk '{print $1}')"
+}
+
+write_expected_pileup_cache_key() {
+  local destination="$1"
+  local chromosome
+  {
+    printf 'format=sequenza-pileup-cache-v1\n'
+    printf 'bam=%s\n' "$(file_cache_identity "$bam")"
+    printf 'bam_index=%s\n' "$(file_cache_identity "${bam}.bai")"
+    printf 'reference=%s\n' "$(file_cache_identity "$reference")"
+    printf 'reference_fai=%s\n' "$(file_cache_identity "${reference}.fai")"
+    printf 'samtools=%s\n' "$(executable_cache_identity "$samtools_bin")"
+    printf 'bgzip=%s\n' "$(executable_cache_identity "$bgzip_bin")"
+    printf 'tabix=%s\n' "$(executable_cache_identity "$tabix_bin")"
+    printf 'script_sha256=%s\n' "$(sha256sum -- "$script_path" | awk '{print $1}')"
+    printf 'mpileup_min_mapping_quality=20\n'
+    printf 'mpileup_min_base_quality=20\n'
+    printf 'chromosome_count=%s\n' "${#chromosomes[@]}"
+    for chromosome in "${chromosomes[@]}"; do
+      printf 'chromosome=%s\n' "$chromosome"
+    done
+  } > "$destination"
+}
+
+have_any_pileup_cache_artifact() {
+  [[ -e "$output" || -e "${output}.tbi" || -e "${output}.csi" ||
+     -e "$(pileup_cache_key_file "$output")" ||
+     -e "$(pileup_cache_hash_file "$output")" ]]
+}
+
+print_pileup_cache_cleanup_command() {
+  printf '  rm -f -- %q %q %q %q %q\n' \
+    "$output" "${output}.tbi" "${output}.csi" \
+    "$(pileup_cache_key_file "$output")" \
+    "$(pileup_cache_hash_file "$output")"
+}
+
+pileup_cache_is_reusable() {
+  local key_file hash_file index_file expected_key
+  local expected_key_hash actual_key_hash hash_dir
+  key_file="$(pileup_cache_key_file "$output")"
+  hash_file="$(pileup_cache_hash_file "$output")"
+  [[ -s "$output" && -f "$key_file" && -f "$hash_file" ]] || return 1
+  if ! index_file="$(pileup_index_path "$output")" || [[ ! -s "$index_file" ]]; then
+    echo "[ERROR] Cached pileup must have exactly one nonempty .tbi or .csi index: $output" >&2
+    return 1
+  fi
+
+  expected_key="$(mktemp "${key_file}.expected.XXXXXX")"
+  write_expected_pileup_cache_key "$expected_key"
+  expected_key_hash="$(sha256sum -- "$expected_key" | awk '{print $1}')"
+  actual_key_hash="$(sha256sum -- "$key_file" | awk '{print $1}')"
+  if [[ "$expected_key_hash" != "$actual_key_hash" ]]; then
+    rm -f "$expected_key"
+    echo "[ERROR] Cached pileup key does not match current inputs, options, tools, or source." >&2
+    echo "[ERROR]   path:            $key_file" >&2
+    echo "[ERROR]   expected sha256: $expected_key_hash" >&2
+    echo "[ERROR]   actual sha256:   $actual_key_hash" >&2
+    return 1
+  fi
+  rm -f "$expected_key"
+
+  hash_dir="$(dirname "$hash_file")"
+  if ! "${script_dir}/scripts/verify_sha256_manifest.sh" \
+      "$hash_file" "$hash_dir" \
+      "$(basename "$output")" "$(basename "$index_file")"; then
+    echo "[ERROR] Cached pileup artifact validation failed: $hash_file" >&2
+    return 1
+  fi
+  return 0
+}
+
+commit_pileup_cache() {
+  local key_file hash_file index_file key_tmp hash_tmp hash_dir
+  key_file="$(pileup_cache_key_file "$output")"
+  hash_file="$(pileup_cache_hash_file "$output")"
+  if ! index_file="$(pileup_index_path "$output")" || [[ ! -s "$index_file" ]]; then
+    echo "Error: refusing to commit pileup cache without exactly one nonempty index: $output" >&2
+    return 1
+  fi
+  key_tmp="$(mktemp "${key_file}.tmp.XXXXXX")"
+  hash_tmp="$(mktemp "${hash_file}.tmp.XXXXXX")"
+  hash_dir="$(dirname "$hash_file")"
+  write_expected_pileup_cache_key "$key_tmp"
+  if ! (
+    cd "$hash_dir"
+    sha256sum -- "$(basename "$output")" "$(basename "$index_file")"
+  ) > "$hash_tmp"; then
+    rm -f "$key_tmp" "$hash_tmp"
+    echo "Error: failed to hash completed pileup artifacts: $output" >&2
+    return 1
+  fi
+  mv -f "$hash_tmp" "$hash_file"
+  # The semantic key is the completion marker and is published last.
+  mv -f "$key_tmp" "$key_file"
 }
 
 available_kb_for_path() {
@@ -212,6 +347,9 @@ fi
 check_cmd "$samtools_bin"
 check_cmd "$bgzip_bin"
 check_cmd "$tabix_bin"
+check_cmd sha256sum
+check_cmd stat
+check_file "${script_dir}/scripts/verify_sha256_manifest.sh"
 
 check_file "$bam"
 check_file "${bam}.bai"
@@ -224,18 +362,6 @@ output_base="$(basename "$output")"
 
 echo "[INFO] Removing stale temporary pileup parts for: $output"
 find "$tmp_parent" -maxdepth 1 -type d -name ".${output_base}.parts.*" -prune -exec rm -rf {} +
-
-if [[ "$force" -eq 0 && -s "$output" ]] && has_index "$output"; then
-  echo "[INFO] Reusing cached pileup: $output"
-  exit 0
-fi
-
-if [[ "$force" -eq 1 ]]; then
-  echo "[INFO] Removing stale pileup output for forced rebuild: $output"
-  rm -f "$output" "${output}.tbi" "${output}.csi" "${output}.tmp" "${output}.tmp.tbi" "${output}.tmp.csi"
-fi
-
-require_free_space_gb "$tmp_parent" "$min_free_gb" "pileup generation"
 
 if [[ "${#chromosomes[@]}" -eq 0 ]]; then
   mapfile -t chromosomes < <(
@@ -257,6 +383,38 @@ if [[ "${#chromosomes[@]}" -eq 0 ]]; then
   echo "Error: no chromosomes/contigs resolved from BAM header: $bam" >&2
   exit 1
 fi
+
+declare -A seen_chromosomes=()
+for chrom in "${chromosomes[@]}"; do
+  if [[ -z "$chrom" || "$chrom" == *$'\t'* || "$chrom" == *$'\n'* ]]; then
+    echo "Error: invalid empty or control-containing chromosome name" >&2
+    exit 1
+  fi
+  if [[ -n "${seen_chromosomes[$chrom]:-}" ]]; then
+    echo "Error: duplicate chromosome requested: $chrom" >&2
+    exit 1
+  fi
+  seen_chromosomes[$chrom]=1
+done
+
+if pileup_cache_is_reusable; then
+  if [[ "$force" -eq 0 ]]; then
+    echo "[INFO] Reusing validated manifest-backed pileup: $output"
+    exit 0
+  fi
+  echo "[INFO] Removing validated pileup cache for forced rebuild: $output"
+  rm -f -- \
+    "$output" "${output}.tbi" "${output}.csi" \
+    "$(pileup_cache_key_file "$output")" \
+    "$(pileup_cache_hash_file "$output")"
+elif have_any_pileup_cache_artifact; then
+  echo "[ERROR] Refusing to reuse or overwrite an incomplete, stale, or corrupted pileup cache." >&2
+  echo "[ERROR] Remove it explicitly before rebuilding:" >&2
+  print_pileup_cache_cleanup_command >&2
+  exit 1
+fi
+
+require_free_space_gb "$tmp_parent" "$min_free_gb" "pileup generation"
 
 tmp_dir="$(mktemp -d "${tmp_parent}/.$(basename "$output").parts.XXXXXX")"
 cleanup() {
@@ -317,10 +475,7 @@ if [[ "$wait_fail" -ne 0 ]]; then
   exit 1
 fi
 
-tmp_output="${output}.tmp"
-tmp_index_tbi="${tmp_output}.tbi"
-tmp_index_csi="${tmp_output}.csi"
-rm -f "$tmp_output" "$tmp_index_tbi" "$tmp_index_csi"
+tmp_output="${tmp_dir}/merged.pileup.gz"
 
 require_free_space_for_merge "$tmp_parent" "$tmp_dir" "$min_free_gb"
 
@@ -328,12 +483,24 @@ echo "[INFO] Merging chromosome pileups -> $output"
 cat "${part_files[@]}" > "$tmp_output"
 "$tabix_bin" -f -s 1 -b 2 -e 2 "$tmp_output"
 
-mv -f "$tmp_output" "$output"
-if [[ -f "${tmp_output}.tbi" ]]; then
-  mv -f "${tmp_output}.tbi" "${output}.tbi"
+if [[ ! -s "$tmp_output" ]]; then
+  echo "Error: merged pileup is empty: $tmp_output" >&2
+  exit 1
 fi
-if [[ -f "${tmp_output}.csi" ]]; then
-  mv -f "${tmp_output}.csi" "${output}.csi"
+if ! tmp_index="$(pileup_index_path "$tmp_output")" || [[ ! -s "$tmp_index" ]]; then
+  echo "Error: tabix did not produce exactly one nonempty index for: $tmp_output" >&2
+  exit 1
 fi
 
-echo "[INFO] Pileup complete: $output"
+mv -f "$tmp_output" "$output"
+case "$tmp_index" in
+  *.tbi) mv -f "$tmp_index" "${output}.tbi" ;;
+  *.csi) mv -f "$tmp_index" "${output}.csi" ;;
+  *)
+    echo "Error: unexpected temporary pileup index path: $tmp_index" >&2
+    exit 1 ;;
+esac
+
+commit_pileup_cache
+
+echo "[INFO] Pileup complete with validated cache manifest: $output"

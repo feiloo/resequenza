@@ -520,10 +520,14 @@ run_step "syntax" \
     "${script_dir}/compute_pileup.sh" \
     "${script_dir}/run_seqc2_wgs_redesign.sh" \
     "${script_dir}/test_redesign_equal.sh" \
-    "${script_dir}/tests/test-cnv002-cli.sh"
+    "${script_dir}/tests/test-cnv002-cli.sh" \
+    "${script_dir}/tests/test-compute-pileup-cache.sh"
 
 run_step "cnv002-cli-contract" \
   bash "${script_dir}/tests/test-cnv002-cli.sh"
+
+run_step "pileup-cache-contract" \
+  bash "${script_dir}/tests/test-compute-pileup-cache.sh"
 
 require_free_space_gb "$work_dir" "$min_free_gb" "package build"
 run_step "package-build-no-check" \

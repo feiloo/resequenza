@@ -3,9 +3,10 @@
 ## Document Status
 
 - Audit date: 2026-07-15
+- Last remediation update: 2026-08-24
 - Repository branch at audit time: `production_readyness`
-- Status: open primary correctness findings; selected rewrite infrastructure
-  findings fixed on 2026-07-15
+- Status: all primary findings fixed in the rewrite; release-scale WES/WGS
+  revalidation remains
 - Scope: functional and scientific correctness of the original Sequenza path and
   the rewrite/port currently represented by `sequenza_redesign` and
   `sequenza_core`
@@ -45,6 +46,10 @@ produce arbitrary copy-number assignments and `LPP=-Inf`; CNV-001 is now fixed
 in the rewrite with independently specified finite-uncertainty semantics.
 CNV-002 is also fixed with one canonical chromosome-label contract and an
 explicit sex-chromosome copy-number model throughout the production workflow.
+PRE-001, PRE-002, and the remaining OPS-001 pileup-cache scope are now fixed:
+boundary variants use their own window GC, matched pileups and FASTA are tied
+to one validated reference profile before output commit, and pileup reuse is
+atomic and manifest-backed.
 
 The audit identified:
 
@@ -63,10 +68,10 @@ from the supported interface, and the package tests are proven to execute.
 |---|---|---|---|---|
 | CNV-001 | Critical | Inherited | Zero or invalid segment uncertainty can select arbitrary CN states | Fixed in rewrite |
 | CNV-002 | High | Inherited/configuration | `chrX`/`chrY` are not recognized by `X`/`Y` defaults | Fixed in rewrite |
-| PRE-001 | High | Inherited | Boundary variants receive the preceding bin's GC value | Open |
-| OPS-001 | High | Rewrite | Partial or stale outputs can be treated as valid cache entries | Partially fixed; pileup cache remains open |
-| PRE-002 | High | Inherited and rewrite-exposed | Tumor, normal, and FASTA reference consistency is not enforced | Open |
-| QA-001 | High | Rewrite test gate | The strict package path can silently skip all `testthat` tests | Gate fixed; existing test failures exposed |
+| PRE-001 | High | Inherited | Boundary variants receive the preceding bin's GC value | Fixed in rewrite |
+| OPS-001 | High | Rewrite | Partial or stale outputs can be treated as valid cache entries | Fixed |
+| PRE-002 | High | Inherited and rewrite-exposed | Tumor, normal, and FASTA reference consistency is not enforced | Fixed in rewrite |
+| QA-001 | High | Rewrite test gate | The strict package path can silently skip all `testthat` tests | Fixed; strict suite green |
 | CNV-003 | Medium | Inherited | Missing ratios remain in the weighted denominator | Fixed in rewrite |
 | CNV-004 | Medium | Inherited | Segment-start observations can be dropped | Fixed in rewrite |
 | CNV-005 | Medium | Inherited/vendored | Fast segmentation fails on canonical `chr...` names | Fixed |
@@ -411,6 +416,13 @@ selected sex must be present in the run manifest and result metadata.
 - **Origin:** Inherited from Python and deliberately preserved in C++
 - **Affected stage:** Seqz binning and GC normalization input
 
+#### Remediation status (2026-08-24)
+
+Fixed in both the native production binner and the Python reference binner.
+Window rollover is evaluated before the current row is appended or buffered,
+so a boundary variant is emitted only with its new window's GC. Independent
+fixtures cover both distance-based and chromosome-transition boundaries.
+
 #### Affected code
 
 - `sequenza-utils/sequenza/seqz.py:177`
@@ -471,7 +483,7 @@ variant. Corrected C++ and corrected reference behavior must agree.
 - **Origin:** Rewrite orchestration
 - **Affected stage:** Preprocessing, package installation, equality testing
 
-#### Remediation status (2026-07-15)
+#### Remediation status (2026-08-24)
 
 The seqz partition, native-package installation, and equality-result cache
 failures are fixed:
@@ -488,8 +500,15 @@ failures are fixed:
 - mismatched existing artifacts fail with a manual cleanup command rather than
   being silently repaired.
 
-The `compute_pileup.sh` existence-based pileup cache remains open, so OPS-001
-is only partially closed.
+The remaining pileup cache is now fixed. `compute_pileup.sh` writes merged
+output and its index through a unique same-filesystem temporary directory,
+publishes a SHA-256 artifact manifest, and commits an input/options/tool/source
+key last as the completion marker. Reuse validates BAM, BAI, FASTA, FAI,
+chromosome scope, fixed quality thresholds, executable identities, source, and
+both output hashes. Incomplete, stale, or corrupt caches fail hard with a
+manual cleanup command, including under `--force`; key and artifact mismatches
+also report expected and actual SHA-256 values.
+The equality harness no longer bypasses this validation.
 
 #### Affected code
 
@@ -600,6 +619,18 @@ artifacts. Interrupted runs cannot leave final-looking output.
   rewrite exposes the assumption as a public-input risk
 - **Affected stage:** Pileup parsing and GC calculation
 
+#### Remediation status (2026-08-24)
+
+Fixed in the native preprocessing boundary. Before any final partition is
+cleaned or committed, a parallel streaming preflight requires equal coordinates
+and reference bases for matched normal/tumor rows and compares those bases to
+the selected FASTA through `samtools faidx`. The FAI must contain every selected
+contig; production `hg38` runs require the canonical `chr1`-`chr22`, `chrX`, and
+`chrY` lengths shared by supported GRCh38 patch releases. Reference, FAI,
+assembly/profile, pileup, index, and seqz-cache identities are recorded in
+cache and run provenance. Focused tests cover both mismatch classes, rejected
+and accepted GRCh38 lengths, and prove validation precedes partition commit.
+
 #### Affected code
 
 - `run_sequenza_redesign.sh:258`
@@ -662,11 +693,10 @@ validated reference assembly identity.
 The skip defect is fixed. `tests/testthat.R` now fails when `testthat` is
 unavailable, the strict composition path installs it as a build/test-only
 dependency, and `_R_CHECK_FORCE_SUGGESTS_` is enabled. A verification check ran
-the suite and initially exposed five unsuccessful tests. The partition-prefix,
-typed-reader class-name, and empty-partition contradictions are now fixed. The
-latest focused installed-package suite leaves one cytoband arm-lookup failure
-and its associated coercion warning; they remain a release blocker rather than
-being hidden by a successful skip.
+the suite and initially exposed five unsuccessful tests, all of which are now
+fixed. The 2026-08-24 strict `R CMD check --as-cran` run executed 51 test blocks
+and 356 assertions with zero failures, warnings, or skips; only five
+environmental or package-portability NOTEs remain.
 
 #### Affected code
 
@@ -1240,10 +1270,9 @@ Recommended implementation order:
 
 1. Introduce centralized chromosome normalization. **Completed by CNV-002.**
 2. Fix CNV-002 and require/record sex. **Completed.**
-3. Add normal/tumor reference-base equality checks.
-4. Add pileup/FASTA and GRCh38 profile validation.
-5. Record assembly, reference, and sex in results and manifests. **Sex is
-   complete; reference provenance remains open under PRE-002.**
+3. Add normal/tumor reference-base equality checks. **Completed by PRE-002.**
+4. Add pileup/FASTA and GRCh38 profile validation. **Completed.**
+5. Record assembly, reference, and sex in results and manifests. **Completed.**
 
 Exit criteria:
 
@@ -1256,9 +1285,10 @@ Exit criteria:
 
 Goal: make seqz generation independently correct rather than only legacy-equal.
 
-1. Correct PRE-001 boundary buffering order in C++.
+1. Correct PRE-001 boundary buffering order in C++. **Completed.**
 2. Correct the reference implementation or create a small independent oracle.
-3. Implement PRE-003 full mpileup token handling.
+   **Completed.**
+3. Implement PRE-003 full mpileup token handling. **Completed.**
 4. Expand deterministic and property-based parser tests.
 5. Confirm serial and parallel output equality.
 
@@ -1273,11 +1303,13 @@ Exit criteria:
 
 Goal: prevent stale or partial data from masquerading as current output.
 
-1. Add atomic temporary output and rename per partition.
-2. Add partition completion manifests.
+1. Add atomic temporary output and rename per partition. **Completed.**
+2. Add partition completion manifests. **Completed.**
 3. Add equivalent provenance manifests for pileups and final result trees.
+   **Completed.**
 4. Replace timestamp/source-path installation reuse with a complete source hash.
-5. Restrict cleanup to manifest-owned artifacts.
+   **Completed.**
+5. Restrict cleanup to manifest-owned artifacts. **Completed.**
 6. Add interruption, disk-full, stale-input, and changed-option tests.
 
 Exit criteria:
@@ -1452,7 +1484,7 @@ The rewrite is ready for a production-release decision only when:
 
 ## Immediate Next Action
 
-Proceed to PRE-001 and correct boundary-variant GC assignment in the native
-binner with a small chromosome-scoped fixture. Keep corrected WES outputs
-unrebaselined until the remaining biological semantics are independently
-verified.
+Classify and review the expected PRE-001-driven WES differences against
+independent intermediate values, then rebaseline the corrected fixture. After
+that, run the guarded clean WES, chromosome-scoped WGS, and full WGS smoke
+sequence without weakening cache validation or storage safeguards.

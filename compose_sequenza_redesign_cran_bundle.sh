@@ -246,7 +246,7 @@ write_staged_makevars "${stage_pkg_dir}/src/Makevars"
 cp "${stage_pkg_dir}/src/Makevars" "${stage_pkg_dir}/src/Makevars.win"
 
 sed -i \
-  's/^SystemRequirements:.*/SystemRequirements: C++17, zlib/' \
+  's/^SystemRequirements:.*/SystemRequirements: C++17, zlib, samtools, tabix/' \
   "${stage_pkg_dir}/DESCRIPTION"
 
 echo "[INFO] Building CRAN-style source tarball"

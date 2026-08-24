@@ -84,8 +84,10 @@ struct RunMpile2SeqzConfig {
     std::string normal_path;
     std::string tumor_path;
     std::string tabix_bin;
+    std::string samtools_bin;
     std::string out_prefix;
     std::string reference_path;
+    std::string reference_profile;
     std::vector<std::string> explicit_regions;
     std::string chromosome_selection;
     bool ignore_nonchr_contigs;

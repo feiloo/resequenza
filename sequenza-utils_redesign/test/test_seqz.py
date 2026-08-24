@@ -1,6 +1,7 @@
 import random
 import unittest
 
+from sequenza.misc import ReferenceConsistencyError
 from sequenza.seqz import (
     binned_seqz,
     binned_seqz_python,
@@ -111,6 +112,21 @@ class TestSeqz(unittest.TestCase):
             with self.subTest(case=case_idx, data=data, params=params):
                 self.assert_do_seqz_parity(data, **params)
 
+    def test_pre002_do_seqz_rejects_normal_tumor_reference_mismatch(self):
+        data = (
+            self.pileup_record('A', 1, '.', 'I'),
+            self.pileup_record('C', 1, '.', 'I'),
+            50,
+        )
+        with self.assertRaisesRegex(
+                ReferenceConsistencyError,
+                'normal/tumor reference-base mismatch'):
+            do_seqz(data)
+        with self.assertRaisesRegex(
+                ValueError,
+                'normal/tumor reference-base mismatch'):
+            do_seqz_python(data)
+
     def test_header(self):
         header = seqz_header()
         self.assertEqual(len(header), 14)
@@ -132,7 +148,7 @@ class TestSeqz(unittest.TestCase):
         ]
         self.assert_binned_seqz_parity(lines, 50)
 
-    def test_binned_seqz_preserves_old_boundary_variant_semantics(self):
+    def test_pre001_boundary_variant_uses_new_window_gc(self):
         header_line = '\t'.join(seqz_header()) + '\n'
         lines = [
             header_line,
@@ -142,8 +158,30 @@ class TestSeqz(unittest.TestCase):
         expected = [
             header_line,
             'chr1\t100\tN\t20\t20\t1.0\t1.0\t0\thom\t60\t1\tN\t.\t0\n',
-            'chr1\t160\tG\t22\t22\t1.0\t0.7\t0.3\thet\t60\t22\tGA\t.\t0\n',
             'chr1\t160\tN\t22\t22\t1.0\t1.0\t0\thom\t50\t1\tN\t.\t0\n',
+            'chr1\t160\tG\t22\t22\t1.0\t0.7\t0.3\thet\t50\t22\tGA\t.\t0\n',
+        ]
+        self.assertEqual(
+            self.collect_binned_lines(binned_seqz_python(iter(lines), 50)),
+            expected,
+        )
+        self.assertEqual(
+            self.collect_binned_lines(binned_seqz(iter(lines), 50)),
+            expected,
+        )
+
+    def test_pre001_chromosome_boundary_variant_uses_new_chromosome_gc(self):
+        header_line = '\t'.join(seqz_header()) + '\n'
+        lines = [
+            header_line,
+            'chr1\t100\tA\t20\t20\t1.0\t1.0\t0\thom\t60\t20\tA\t.\t0\n',
+            'chr2\t1\tG\t22\t22\t1.0\t0.7\t0.3\thet\t40\t22\tGA\t.\t0\n',
+        ]
+        expected = [
+            header_line,
+            'chr1\t100\tN\t20\t20\t1.0\t1.0\t0\thom\t60\t1\tN\t.\t0\n',
+            'chr2\t1\tN\t22\t22\t1.0\t1.0\t0\thom\t40\t1\tN\t.\t0\n',
+            'chr2\t1\tG\t22\t22\t1.0\t0.7\t0.3\thet\t40\t22\tGA\t.\t0\n',
         ]
         self.assertEqual(
             self.collect_binned_lines(binned_seqz_python(iter(lines), 50)),

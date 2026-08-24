@@ -15,8 +15,11 @@ sequenza_core_run_mpile2seqz_binning <- function(
     het_t = 0.25,
     het_f = -0.2,
     window = 50L,
-    gc_window = 50L) {
+    gc_window = 50L,
+    samtools = "samtools",
+    reference_profile = c("none", "grch38")) {
   chromosome_selection <- match.arg(chromosome_selection)
+  reference_profile <- match.arg(reference_profile)
   out_prefix <- as.character(out_prefix)
   if (length(out_prefix) != 1L || is.na(out_prefix) || !nzchar(out_prefix)) {
     stop("out_prefix must be one nonempty path.", call. = FALSE)
@@ -45,7 +48,9 @@ sequenza_core_run_mpile2seqz_binning <- function(
     as.double(het_t),
     as.double(het_f),
     as.integer(window),
-    as.integer(gc_window)
+    as.integer(gc_window),
+    as.character(samtools),
+    as.character(reference_profile)
   )
 
   manifest <- write.seqz.partition.manifest(out_prefix, result)

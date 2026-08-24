@@ -122,7 +122,7 @@ merge_minimized_cytobands() {
   cp "${stage_pkg_dir}/src/Makevars" "${stage_pkg_dir}/src/Makevars.win"
 
   sed -i \
-    's/^SystemRequirements:.*/SystemRequirements: C++17, zlib/' \
+    's/^SystemRequirements:.*/SystemRequirements: C++17, zlib, samtools, tabix/' \
     "${stage_pkg_dir}/DESCRIPTION"
 
   mkdir -p "${stage_pkg_dir}/inst/cytobands/metadata"

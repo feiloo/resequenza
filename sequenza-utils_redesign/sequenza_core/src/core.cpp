@@ -14,6 +14,7 @@
 #include <dirent.h>
 #include <exception>
 #include <fcntl.h>
+#include <fstream>
 #include <mutex>
 #include <set>
 #include <sstream>
@@ -39,6 +40,14 @@ constexpr std::array<const char*, 24> CANONICAL_CHROMOSOMES_NATIVE = {
     "chr1", "chr2", "chr3", "chr4", "chr5", "chr6", "chr7", "chr8",
     "chr9", "chr10", "chr11", "chr12", "chr13", "chr14", "chr15", "chr16",
     "chr17", "chr18", "chr19", "chr20", "chr21", "chr22", "chrX", "chrY",
+};
+constexpr std::array<unsigned long long, 24> GRCH38_CANONICAL_LENGTHS = {
+    248956422ULL, 242193529ULL, 198295559ULL, 190214555ULL,
+    181538259ULL, 170805979ULL, 159345973ULL, 145138636ULL,
+    138394717ULL, 133797422ULL, 135086622ULL, 133275309ULL,
+    114364328ULL, 107043718ULL, 101991189ULL, 90338345ULL,
+    83257441ULL, 80373285ULL, 58617616ULL, 64444167ULL,
+    46709983ULL, 50818468ULL, 156040895ULL, 57227415ULL,
 };
 constexpr size_t CANONICAL_AUTOSOME_COUNT = 22;
 
@@ -225,6 +234,17 @@ struct TabixReader {
     pid_t pid = -1;
     FILE* stream = nullptr;
     int stderr_fd = -1;
+};
+
+struct FastaReader {
+    pid_t pid = -1;
+    FILE* stream = nullptr;
+    int stderr_fd = -1;
+    std::string reference_path;
+    std::string region;
+    int position = 0;
+    char current_base = 'N';
+    bool header_read = false;
 };
 
 struct CommandResult {
@@ -520,6 +540,226 @@ bool next_pileup_row(TabixReader* reader, PileupRow* out, bool* has_value, Nativ
     return true;
 }
 
+bool open_fasta_reader(const std::string& samtools_bin,
+                       const std::string& reference_path,
+                       const std::string& region,
+                       FastaReader* out,
+                       NativeError* error) {
+    int stdout_pipe[2] = {-1, -1};
+    int stderr_pipe[2] = {-1, -1};
+    if (pipe(stdout_pipe) != 0) {
+        error->type_name = "OSError";
+        error->message = "failed to create samtools faidx stdout pipe: " +
+                         std::string(std::strerror(errno));
+        return false;
+    }
+    if (pipe(stderr_pipe) != 0) {
+        close(stdout_pipe[0]);
+        close(stdout_pipe[1]);
+        error->type_name = "OSError";
+        error->message = "failed to create samtools faidx stderr pipe: " +
+                         std::string(std::strerror(errno));
+        return false;
+    }
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(stdout_pipe[0]);
+        close(stdout_pipe[1]);
+        close(stderr_pipe[0]);
+        close(stderr_pipe[1]);
+        error->type_name = "OSError";
+        error->message = "failed to fork samtools faidx: " +
+                         std::string(std::strerror(errno));
+        return false;
+    }
+
+    if (pid == 0) {
+        dup2(stdout_pipe[1], STDOUT_FILENO);
+        dup2(stderr_pipe[1], STDERR_FILENO);
+        close(stdout_pipe[0]);
+        close(stdout_pipe[1]);
+        close(stderr_pipe[0]);
+        close(stderr_pipe[1]);
+        execlp(samtools_bin.c_str(),
+               samtools_bin.c_str(),
+               "faidx",
+               reference_path.c_str(),
+               region.c_str(),
+               static_cast<char*>(nullptr));
+        dprintf(STDERR_FILENO, "failed to exec %s: %s\n",
+                samtools_bin.c_str(), std::strerror(errno));
+        _exit(127);
+    }
+
+    close(stdout_pipe[1]);
+    close(stderr_pipe[1]);
+    FILE* stream = fdopen(stdout_pipe[0], "r");
+    if (stream == nullptr) {
+        const int saved_errno = errno;
+        close(stdout_pipe[0]);
+        close(stderr_pipe[0]);
+        int status = 0;
+        waitpid(pid, &status, 0);
+        error->type_name = "OSError";
+        error->message = "failed to open samtools faidx stdout stream: " +
+                         std::string(std::strerror(saved_errno));
+        return false;
+    }
+
+    out->pid = pid;
+    out->stream = stream;
+    out->stderr_fd = stderr_pipe[0];
+    out->reference_path = reference_path;
+    out->region = region;
+    out->position = 0;
+    out->current_base = 'N';
+    out->header_read = false;
+    return true;
+}
+
+bool read_fasta_header(FastaReader* reader, NativeError* error) {
+    if (reader->header_read) {
+        return true;
+    }
+    char* line_ptr = nullptr;
+    size_t line_cap = 0;
+    const ssize_t line_len = getline(&line_ptr, &line_cap, reader->stream);
+    if (line_len < 0) {
+        free(line_ptr);
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "samtools faidx returned no FASTA record for " +
+                         reader->region + " from " + reader->reference_path;
+        return false;
+    }
+    std::string header(line_ptr, static_cast<size_t>(line_len));
+    free(line_ptr);
+    if (header.empty() || header[0] != '>') {
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "invalid samtools faidx output for " + reader->region +
+                         " from " + reader->reference_path;
+        return false;
+    }
+    size_t token_end = header.find_first_of(" \t\r\n", 1);
+    const std::string observed = header.substr(
+        1,
+        token_end == std::string::npos ? std::string::npos : token_end - 1);
+    if (observed != reader->region) {
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "samtools faidx returned FASTA record " + observed +
+                         " while validating " + reader->region + " from " +
+                         reader->reference_path;
+        return false;
+    }
+    reader->header_read = true;
+    return true;
+}
+
+bool fasta_base_at(FastaReader* reader,
+                   int target_position,
+                   char* base,
+                   NativeError* error) {
+    if (target_position < 1) {
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "invalid 1-based pileup position " +
+                         std::to_string(target_position) + " for " +
+                         reader->region;
+        return false;
+    }
+    if (target_position < reader->position) {
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "pileup coordinates are not sorted for " +
+                         reader->region + ": requested " +
+                         std::to_string(target_position) + " after " +
+                         std::to_string(reader->position);
+        return false;
+    }
+    if (!read_fasta_header(reader, error)) {
+        return false;
+    }
+
+    while (reader->position < target_position) {
+        const int value = fgetc(reader->stream);
+        if (value == EOF) {
+            error->type_name = "ReferenceConsistencyError";
+            if (ferror(reader->stream)) {
+                error->message = "failed reading FASTA " +
+                                 reader->reference_path + " for " +
+                                 reader->region + ": " +
+                                 std::string(std::strerror(errno));
+            } else {
+                error->message = "FASTA " + reader->reference_path +
+                                 " ends before " + reader->region + ":" +
+                                 std::to_string(target_position);
+            }
+            return false;
+        }
+        const unsigned char ch = static_cast<unsigned char>(value);
+        if (std::isspace(ch)) {
+            continue;
+        }
+        if (value == '>') {
+            error->type_name = "ReferenceConsistencyError";
+            error->message = "FASTA record " + reader->region + " in " +
+                             reader->reference_path + " ends before position " +
+                             std::to_string(target_position);
+            return false;
+        }
+        reader->current_base = static_cast<char>(std::toupper(ch));
+        ++reader->position;
+    }
+    *base = reader->current_base;
+    return true;
+}
+
+bool close_fasta_reader(FastaReader* reader, NativeError* error) {
+    if (reader->stream != nullptr) {
+        fclose(reader->stream);
+        reader->stream = nullptr;
+    }
+    std::string stderr_text;
+    if (reader->stderr_fd >= 0) {
+        stderr_text = read_fd_all(reader->stderr_fd);
+        close(reader->stderr_fd);
+        reader->stderr_fd = -1;
+    }
+    int status = 0;
+    if (reader->pid >= 0) {
+        if (waitpid(reader->pid, &status, 0) < 0) {
+            error->type_name = "ReferenceConsistencyError";
+            error->message = "failed waiting for samtools faidx on " +
+                             reader->reference_path + ": " +
+                             std::string(std::strerror(errno));
+            reader->pid = -1;
+            return false;
+        }
+        reader->pid = -1;
+    }
+    if (is_expected_broken_pipe_status(status, stderr_text)) {
+        return true;
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        if (!stderr_text.empty() && stderr_text.back() == '\n') {
+            stderr_text.pop_back();
+        }
+        if (stderr_text.empty()) {
+            stderr_text = "unknown error";
+        }
+        if (is_missing_dependency_status(status, stderr_text)) {
+            error->type_name = "DependencyError";
+            error->message =
+                "Please install samtools or provide its path for FASTA validation";
+        } else {
+            error->type_name = "ReferenceConsistencyError";
+            error->message = "samtools faidx failed for " +
+                             reader->reference_path + " region " +
+                             reader->region + ": " + stderr_text;
+        }
+        return false;
+    }
+    return true;
+}
+
 int interval_relation(int position, int start, int end) {
     if (position < start) {
         return -1;
@@ -778,6 +1018,11 @@ bool validate_run_config(const RunMpile2SeqzConfig& config, NativeError* error) 
         error->message = "missing reference FASTA path";
         return false;
     }
+    if (config.samtools_bin.empty()) {
+        error->type_name = "OutputConfigurationError";
+        error->message = "missing samtools path for FASTA validation";
+        return false;
+    }
     if (config.out_prefix.empty()) {
         error->type_name = "OutputConfigurationError";
         error->message = "missing output prefix";
@@ -799,6 +1044,13 @@ bool validate_run_config(const RunMpile2SeqzConfig& config, NativeError* error) 
         error->message = "unsupported chromosome_selection: " + config.chromosome_selection;
         return false;
     }
+    if (config.reference_profile != "none" &&
+        config.reference_profile != "grch38") {
+        error->type_name = "OutputConfigurationError";
+        error->message = "unsupported reference_profile: " +
+                         config.reference_profile;
+        return false;
+    }
     return true;
 }
 
@@ -818,6 +1070,299 @@ bool list_tabix_chromosomes_checked(const std::string& tabix_bin,
         return false;
     }
     split_lines_nonempty(result.stdout_text, out);
+    return true;
+}
+
+bool validate_reference_index_checked(
+        const RunMpile2SeqzConfig& config,
+        const std::vector<ParsedRegion>& regions,
+        NativeError* error) {
+    const std::string fai_path = config.reference_path + ".fai";
+    std::ifstream input(fai_path);
+    if (!input.is_open()) {
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "reference FASTA index not found or unreadable: " +
+                         fai_path;
+        return false;
+    }
+
+    std::unordered_map<std::string, unsigned long long> lengths;
+    std::string line;
+    size_t line_number = 0;
+    while (std::getline(input, line)) {
+        ++line_number;
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.empty()) {
+            continue;
+        }
+        const std::vector<std::string> fields = split_tabs(line);
+        if (fields.size() < 2 || fields[0].empty()) {
+            error->type_name = "ReferenceConsistencyError";
+            error->message = "malformed FASTA index record at " + fai_path +
+                             ":" + std::to_string(line_number);
+            return false;
+        }
+        unsigned long long length = 0;
+        try {
+            size_t consumed = 0;
+            length = std::stoull(fields[1], &consumed);
+            if (consumed != fields[1].size() || length == 0) {
+                throw std::invalid_argument("invalid length");
+            }
+        } catch (const std::exception&) {
+            error->type_name = "ReferenceConsistencyError";
+            error->message = "invalid contig length in FASTA index at " +
+                             fai_path + ":" + std::to_string(line_number) +
+                             ": " + fields[1];
+            return false;
+        }
+        if (!lengths.emplace(fields[0], length).second) {
+            error->type_name = "ReferenceConsistencyError";
+            error->message = "duplicate contig in FASTA index " + fai_path +
+                             ": " + fields[0];
+            return false;
+        }
+    }
+    if (!input.eof()) {
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "failed reading FASTA index: " + fai_path;
+        return false;
+    }
+
+    for (const ParsedRegion& region : regions) {
+        const auto found = lengths.find(region.query);
+        if (found == lengths.end()) {
+            error->type_name = "ReferenceConsistencyError";
+            error->message = "selected pileup chromosome " + region.query +
+                             " is absent from FASTA index " + fai_path;
+            return false;
+        }
+        if (config.reference_profile != "grch38") {
+            continue;
+        }
+        if (region.query != region.chromosome ||
+            !starts_with(region.query, "chr")) {
+            error->type_name = "ReferenceConsistencyError";
+            error->message =
+                "reference_profile=grch38 requires chr-prefixed canonical "
+                "contigs; selected " + region.query;
+            return false;
+        }
+        size_t canonical_index = CANONICAL_CHROMOSOMES_NATIVE.size();
+        for (size_t i = 0; i < CANONICAL_CHROMOSOMES_NATIVE.size(); ++i) {
+            if (region.chromosome == CANONICAL_CHROMOSOMES_NATIVE[i]) {
+                canonical_index = i;
+                break;
+            }
+        }
+        if (canonical_index == CANONICAL_CHROMOSOMES_NATIVE.size()) {
+            error->type_name = "ReferenceConsistencyError";
+            error->message = "unsupported GRCh38 canonical contig: " +
+                             region.chromosome;
+            return false;
+        }
+        const unsigned long long expected =
+            GRCH38_CANONICAL_LENGTHS[canonical_index];
+        if (found->second != expected) {
+            error->type_name = "ReferenceConsistencyError";
+            error->message =
+                "GRCh38 contig length mismatch for " + region.query +
+                " in " + fai_path + ": expected " +
+                std::to_string(expected) + ", observed " +
+                std::to_string(found->second) +
+                ". Supported profiles are GRCh38 primary chromosomes "
+                "shared by patch releases p0 through p14.";
+            return false;
+        }
+    }
+    return true;
+}
+
+bool validate_region_reference_consistency_checked(
+        const RunMpile2SeqzConfig& config,
+        const ParsedRegion& region,
+        NativeError* error) {
+    TabixReader normal_reader;
+    TabixReader tumor_reader;
+    FastaReader fasta_reader;
+
+    auto close_after_error = [&]() {
+        NativeError ignored;
+        if (normal_reader.stream != nullptr || normal_reader.pid >= 0) {
+            close_tabix_reader(&normal_reader, config.normal_path, &ignored);
+        }
+        if (tumor_reader.stream != nullptr || tumor_reader.pid >= 0) {
+            close_tabix_reader(&tumor_reader, config.tumor_path, &ignored);
+        }
+        if (fasta_reader.stream != nullptr || fasta_reader.pid >= 0) {
+            close_fasta_reader(&fasta_reader, &ignored);
+        }
+    };
+
+    if (!open_tabix_reader(
+            config.tabix_bin, config.normal_path, region.query,
+            &normal_reader, error) ||
+        !open_tabix_reader(
+            config.tabix_bin, config.tumor_path, region.query,
+            &tumor_reader, error) ||
+        !open_fasta_reader(
+            config.samtools_bin, config.reference_path, region.query,
+            &fasta_reader, error)) {
+        close_after_error();
+        return false;
+    }
+
+    PileupRow normal_row;
+    PileupRow tumor_row;
+    bool has_normal = false;
+    bool has_tumor = false;
+    if (!next_pileup_row(&normal_reader, &normal_row, &has_normal, error) ||
+        !next_pileup_row(&tumor_reader, &tumor_row, &has_tumor, error)) {
+        close_after_error();
+        return false;
+    }
+
+    while (has_normal && has_tumor) {
+        if (normal_row.chromosome != region.query) {
+            error->type_name = "ReferenceConsistencyError";
+            error->message = "normal pileup query for " + region.query +
+                             " returned chromosome " +
+                             normal_row.chromosome + " from " +
+                             config.normal_path;
+            close_after_error();
+            return false;
+        }
+        if (tumor_row.chromosome != region.query) {
+            error->type_name = "ReferenceConsistencyError";
+            error->message = "tumor pileup query for " + region.query +
+                             " returned chromosome " +
+                             tumor_row.chromosome + " from " +
+                             config.tumor_path;
+            close_after_error();
+            return false;
+        }
+
+        if (normal_row.position < tumor_row.position) {
+            if (!next_pileup_row(
+                    &normal_reader, &normal_row, &has_normal, error)) {
+                close_after_error();
+                return false;
+            }
+            continue;
+        }
+        if (tumor_row.position < normal_row.position) {
+            if (!next_pileup_row(
+                    &tumor_reader, &tumor_row, &has_tumor, error)) {
+                close_after_error();
+                return false;
+            }
+            continue;
+        }
+
+        const std::string locus =
+            region.query + ":" + std::to_string(normal_row.position);
+        if (normal_row.ref != tumor_row.ref) {
+            error->type_name = "ReferenceConsistencyError";
+            error->message =
+                "normal/tumor reference-base mismatch at " + locus + ": " +
+                config.normal_path + "=" + std::string(1, normal_row.ref) +
+                ", " + config.tumor_path + "=" +
+                std::string(1, tumor_row.ref);
+            close_after_error();
+            return false;
+        }
+
+        char fasta_base = 'N';
+        if (!fasta_base_at(
+                &fasta_reader, normal_row.position, &fasta_base, error)) {
+            close_after_error();
+            return false;
+        }
+        if (normal_row.ref != fasta_base) {
+            error->type_name = "ReferenceConsistencyError";
+            error->message =
+                "pileup/FASTA reference-base mismatch at " + locus +
+                ": pileups=" + std::string(1, normal_row.ref) +
+                ", FASTA " + config.reference_path + "=" +
+                std::string(1, fasta_base);
+            close_after_error();
+            return false;
+        }
+
+        if (!next_pileup_row(
+                &normal_reader, &normal_row, &has_normal, error) ||
+            !next_pileup_row(
+                &tumor_reader, &tumor_row, &has_tumor, error)) {
+            close_after_error();
+            return false;
+        }
+    }
+
+    if (!close_tabix_reader(&normal_reader, config.normal_path, error)) {
+        NativeError ignored;
+        close_tabix_reader(&tumor_reader, config.tumor_path, &ignored);
+        close_fasta_reader(&fasta_reader, &ignored);
+        return false;
+    }
+    if (!close_tabix_reader(&tumor_reader, config.tumor_path, error)) {
+        NativeError ignored;
+        close_fasta_reader(&fasta_reader, &ignored);
+        return false;
+    }
+    return close_fasta_reader(&fasta_reader, error);
+}
+
+bool validate_reference_consistency_checked(
+        const RunMpile2SeqzConfig& config,
+        const std::vector<ParsedRegion>& regions,
+        NativeError* error) {
+    if (!validate_reference_index_checked(config, regions, error)) {
+        return false;
+    }
+    if (regions.empty()) {
+        return true;
+    }
+
+    const int worker_count = std::max(
+        1,
+        std::min(config.nproc, static_cast<int>(regions.size())));
+    std::atomic<size_t> next_index(0);
+    std::atomic<bool> failed(false);
+    std::mutex error_mutex;
+    NativeError first_error;
+
+    auto worker = [&]() {
+        while (!failed.load()) {
+            const size_t region_index = next_index.fetch_add(1);
+            if (region_index >= regions.size()) {
+                return;
+            }
+            NativeError task_error;
+            if (!validate_region_reference_consistency_checked(
+                    config, regions[region_index], &task_error)) {
+                std::lock_guard<std::mutex> lock(error_mutex);
+                if (!failed.exchange(true)) {
+                    first_error = task_error;
+                }
+                return;
+            }
+        }
+    };
+
+    std::vector<std::thread> threads;
+    threads.reserve(static_cast<size_t>(worker_count));
+    for (int i = 0; i < worker_count; ++i) {
+        threads.emplace_back(worker);
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+    if (failed.load()) {
+        *error = first_error;
+        return false;
+    }
     return true;
 }
 
@@ -1332,6 +1877,11 @@ bool run_mpile2seqz_binning_checked(const RunMpile2SeqzConfig& config,
     logger->info("Resolving chromosome regions");
     if (!resolve_regions_for_parallel_checked(
             config, &regions, &selection_result, logger, error)) {
+        return false;
+    }
+
+    logger->info("Validating normal, tumor, and FASTA reference consistency");
+    if (!validate_reference_consistency_checked(config, regions, error)) {
         return false;
     }
 
@@ -1850,13 +2400,6 @@ bool append_raw_seqz_to_binner(const std::string& raw_line,
     if (!parse_binned_row_text_native(raw_line, &row, error)) {
         return false;
     }
-    if (row_is_variant(row)) {
-        buffered_variant_lines->push_back(row.raw);
-    }
-    if (state->is_empty()) {
-        state->chromosome = row.chromosome;
-        state->start = row.position;
-    }
     if (should_start_new_window(*state, row, window)) {
         std::string flushed;
         if (!format_window_text_native(*state, *buffered_variant_lines, &flushed, error)) {
@@ -1869,6 +2412,9 @@ bool append_raw_seqz_to_binner(const std::string& raw_line,
         state->reset();
     }
     append_row(state, row);
+    if (row_is_variant(row)) {
+        buffered_variant_lines->push_back(row.raw);
+    }
     return true;
 }
 
@@ -1895,6 +2441,33 @@ bool compute_seqz_line_text(const RegionTask& task,
                             std::string* out,
                             NativeError* error) {
     out->clear();
+    const std::string normal_label = task.normal_path.empty()
+        ? "normal" : task.normal_path;
+    const std::string tumor_label = task.tumor_path.empty()
+        ? "tumor" : task.tumor_path;
+    if (normal_row.chromosome != tumor_row.chromosome ||
+        normal_row.position != tumor_row.position) {
+        error->type_name = "ReferenceConsistencyError";
+        error->message =
+            "paired pileup coordinate mismatch: " + normal_label + " has " +
+            (normal_row.chromosome.empty() ? "<unknown>" : normal_row.chromosome) +
+            ":" + std::to_string(normal_row.position) + ", while " +
+            tumor_label + " has " +
+            (tumor_row.chromosome.empty() ? "<unknown>" : tumor_row.chromosome) +
+            ":" + std::to_string(tumor_row.position);
+        return false;
+    }
+    if (normal_row.ref != tumor_row.ref) {
+        error->type_name = "ReferenceConsistencyError";
+        const std::string locus = normal_row.chromosome.empty()
+            ? std::string("record")
+            : normal_row.chromosome + ":" + std::to_string(normal_row.position);
+        error->message =
+            "normal/tumor reference-base mismatch at " + locus + ": " +
+            normal_label + "=" + std::string(1, normal_row.ref) + ", " +
+            tumor_label + "=" + std::string(1, tumor_row.ref);
+        return false;
+    }
     if (normal_row.depth + tumor_row.depth < task.depth_sum) {
         return true;
     }
@@ -1904,7 +2477,7 @@ bool compute_seqz_line_text(const RegionTask& task,
     parse_counts(normal_row.pileup, normal_row.quality,
                  normal_row.depth, normal_row.ref, task.qlimit, &normal);
     parse_counts(tumor_row.pileup, tumor_row.quality,
-                 tumor_row.depth, normal_row.ref, task.qlimit, &tumor);
+                 tumor_row.depth, tumor_row.ref, task.qlimit, &tumor);
     if (normal.sum <= 0 || tumor.sum <= 0) {
         return true;
     }
@@ -2420,13 +2993,6 @@ bool binned_seqz(const std::vector<std::string>& input_lines,
             return false;
         }
 
-        if (row_is_variant(row)) {
-            buffered_variant_lines.push_back(row.raw);
-        }
-        if (state.is_empty()) {
-            state.chromosome = row.chromosome;
-            state.start = row.position;
-        }
         if (should_start_new_window(state, row, window)) {
             std::string flushed;
             if (!format_window_text_native(state, buffered_variant_lines, &flushed, error)) {
@@ -2438,6 +3004,9 @@ bool binned_seqz(const std::vector<std::string>& input_lines,
         }
 
         append_row(&state, row);
+        if (row_is_variant(row)) {
+            buffered_variant_lines.push_back(row.raw);
+        }
     }
 
     if (!state.is_empty()) {

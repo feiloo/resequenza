@@ -135,13 +135,18 @@ SEXP run_mpile2seqz_binning_impl(
     SEXP hetTSEXP,
     SEXP hetFSEXP,
     SEXP windowSEXP,
-    SEXP gcWindowSEXP) {
+    SEXP gcWindowSEXP,
+    SEXP samtoolsSEXP,
+    SEXP referenceProfileSEXP) {
     sequenza_core::RunMpile2SeqzConfig config{};
     config.normal_path = as_cpp_string(normalSEXP, "normal");
     config.tumor_path = as_cpp_string(tumorSEXP, "tumor");
     config.tabix_bin = as_cpp_string(tabixSEXP, "tabix");
+    config.samtools_bin = as_cpp_string(samtoolsSEXP, "samtools");
     config.out_prefix = as_cpp_string(outPrefixSEXP, "out_prefix");
     config.reference_path = as_cpp_string(referenceSEXP, "reference");
+    config.reference_profile =
+        as_cpp_string(referenceProfileSEXP, "reference_profile");
     config.explicit_regions = as_cpp_strings(regionsSEXP, "regions");
     config.ignore_nonchr_contigs = as_cpp_bool(ignoreNonchrContigsSEXP, "ignore_nonchr_contigs");
     config.chromosome_selection = as_cpp_string(chromosomeSelectionSEXP, "chromosome_selection");
@@ -227,7 +232,9 @@ extern "C" SEXP _sequenza_sequenza_core_run_mpile2seqz_binning(
     SEXP hetTSEXP,
     SEXP hetFSEXP,
     SEXP windowSEXP,
-    SEXP gcWindowSEXP) {
+    SEXP gcWindowSEXP,
+    SEXP samtoolsSEXP,
+    SEXP referenceProfileSEXP) {
     SEXP result = R_NilValue;
     bool failed = false;
     char error_message[4096] = {0};
@@ -250,7 +257,9 @@ extern "C" SEXP _sequenza_sequenza_core_run_mpile2seqz_binning(
             hetTSEXP,
             hetFSEXP,
             windowSEXP,
-            gcWindowSEXP);
+            gcWindowSEXP,
+            samtoolsSEXP,
+            referenceProfileSEXP);
     } catch (const std::exception& exc) {
         std::snprintf(error_message, sizeof(error_message), "%s", exc.what());
         failed = true;
@@ -274,7 +283,7 @@ static const R_CallMethodDef call_methods[] = {
     {
         "_sequenza_sequenza_core_run_mpile2seqz_binning",
         reinterpret_cast<DL_FUNC>(&_sequenza_sequenza_core_run_mpile2seqz_binning),
-        17
+        19
     },
     {nullptr, nullptr, 0}
 };

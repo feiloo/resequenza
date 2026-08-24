@@ -5,6 +5,7 @@ import glob
 import io
 import time
 import tempfile
+import textwrap
 import multiprocessing as mp
 from types import SimpleNamespace
 from contextlib import redirect_stderr
@@ -12,6 +13,7 @@ import sequenza.main
 import sequenza.misc
 import sequenza.mpile2seqz_binning
 from sequenza import c_seqz
+from sequenza.misc import ReferenceConsistencyError
 from test import ensure_test_data_cache, file_required_for_tests
 
 
@@ -46,6 +48,125 @@ class TestCanonicalRegionSelection(unittest.TestCase):
         autosomes = ['chr%s' % chromosome for chromosome in range(1, 23)]
         with self.assertRaisesRegex(Exception, 'chr22'):
             self._resolve(autosomes, autosomes[:-1])
+
+
+class TestReferenceConsistencyPreflight(unittest.TestCase):
+
+    @staticmethod
+    def _write_executable(path, body):
+        with open(path, 'wt') as handle:
+            handle.write(textwrap.dedent(body).lstrip())
+        os.chmod(path, 0o755)
+
+    def _fixture(self, tmpdir, normal_ref='A', tumor_ref='A', fasta='A'):
+        normal = os.path.join(tmpdir, 'normal.pileup')
+        tumor = os.path.join(tmpdir, 'tumor.pileup')
+        reference = os.path.join(tmpdir, 'reference.fa')
+        tabix = os.path.join(tmpdir, 'tabix')
+        samtools = os.path.join(tmpdir, 'samtools')
+        out_prefix = os.path.join(tmpdir, 'sample.seqz')
+
+        with open(normal, 'wt') as handle:
+            handle.write('chr1\t1\t%s\t1\t.\tI\n' % normal_ref)
+        with open(tumor, 'wt') as handle:
+            handle.write('chr1\t1\t%s\t1\t.\tI\n' % tumor_ref)
+        with open(reference, 'wt') as handle:
+            handle.write('>chr1\n%s\n' % fasta)
+        with open(reference + '.fai', 'wt') as handle:
+            handle.write('chr1\t%s\t6\t%s\t%s\n' % (
+                len(fasta), len(fasta), len(fasta) + 1))
+
+        self._write_executable(tabix, r'''
+            #!/usr/bin/env python3
+            import pathlib
+            import sys
+
+            args = sys.argv[1:]
+            if args[0] == '-f':
+                pathlib.Path(args[-1] + '.tbi').write_text('index\n')
+            elif args[0] == '-l':
+                print('chr1')
+            else:
+                path, region = args
+                with open(path, 'rt') as handle:
+                    for line in handle:
+                        if line.startswith(region + '\t'):
+                            sys.stdout.write(line)
+        ''')
+        self._write_executable(samtools, r'''
+            #!/usr/bin/env python3
+            import sys
+
+            _, reference, region = sys.argv[1:]
+            emit = False
+            with open(reference, 'rt') as handle:
+                for line in handle:
+                    if line.startswith('>'):
+                        emit = line[1:].split()[0] == region
+                    if emit:
+                        sys.stdout.write(line)
+        ''')
+        return normal, tumor, reference, tabix, samtools, out_prefix
+
+    def _run(self, fixture, reference_profile='none'):
+        normal, tumor, reference, tabix, samtools, out_prefix = fixture
+        return c_seqz.run_mpile2seqz_binning(
+            normal=normal,
+            tumor=tumor,
+            tabix=tabix,
+            samtools=samtools,
+            out_prefix=out_prefix,
+            reference=reference,
+            reference_profile=reference_profile,
+            regions=['chr1'],
+            nproc=1,
+            window=1,
+            gc_window=1,
+        )
+
+    def test_pre002_normal_tumor_mismatch_precedes_partition_commit(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fixture = self._fixture(tmpdir, normal_ref='A', tumor_ref='C')
+            partition = fixture[-1] + '_chr1'
+            with open(partition, 'wt') as handle:
+                handle.write('sentinel\n')
+            with self.assertRaisesRegex(
+                    ReferenceConsistencyError,
+                    'normal/tumor reference-base mismatch at chr1:1'):
+                self._run(fixture)
+            with open(partition, 'rt') as handle:
+                self.assertEqual(handle.read(), 'sentinel\n')
+
+    def test_pre002_pileup_fasta_mismatch_precedes_partition_commit(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fixture = self._fixture(
+                tmpdir, normal_ref='A', tumor_ref='A', fasta='C')
+            partition = fixture[-1] + '_chr1'
+            with open(partition, 'wt') as handle:
+                handle.write('sentinel\n')
+            with self.assertRaisesRegex(
+                    ReferenceConsistencyError,
+                    'pileup/FASTA reference-base mismatch at chr1:1'):
+                self._run(fixture)
+            with open(partition, 'rt') as handle:
+                self.assertEqual(handle.read(), 'sentinel\n')
+
+    def test_pre002_grch38_profile_rejects_wrong_canonical_length(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fixture = self._fixture(tmpdir)
+            with self.assertRaisesRegex(
+                    ReferenceConsistencyError,
+                    'GRCh38 contig length mismatch for chr1'):
+                self._run(fixture, reference_profile='grch38')
+
+    def test_pre002_grch38_profile_accepts_canonical_primary_length(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fixture = self._fixture(tmpdir)
+            reference = fixture[2]
+            with open(reference + '.fai', 'wt') as handle:
+                handle.write('chr1\t248956422\t6\t1\t2\n')
+            self._run(fixture, reference_profile='grch38')
+            self.assertTrue(os.path.isfile(fixture[-1] + '_chr1'))
 
 
 class TestCommands(unittest.TestCase):

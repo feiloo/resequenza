@@ -41,6 +41,10 @@ class GCWindowError(InputDataError):
     """GC-window preparation or lookup failed."""
 
 
+class ReferenceConsistencyError(InputDataError):
+    """Normal, tumor, and FASTA reference identities are inconsistent."""
+
+
 class ExternalToolError(SequenzaError):
     """External command invocation failed."""
 
