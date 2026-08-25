@@ -84,7 +84,7 @@ struct RunMpile2SeqzConfig {
     std::string normal_path;
     std::string tumor_path;
     std::string tabix_bin;
-    std::string samtools_bin;
+    std::string samtools_bin;  // Deprecated compatibility field; ignored.
     std::string out_prefix;
     std::string reference_path;
     std::string reference_profile;

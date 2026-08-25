@@ -13,9 +13,9 @@ Sequenza-utils
 Analysis of cancer sequencing samples, utilities for the R package sequenza
 
 >The package uses external software that needs to be installed separately:
-> `samtools` >= 1.3.1 and `tabix`.
+> HTSlib (including development headers) and `tabix`.
 >
-> In order to run the testing suite `bwa` >= 0.7.12 is required
+> In order to run the testing suite `samtools` and `bwa` >= 0.7.12 are required
 
 
 Install

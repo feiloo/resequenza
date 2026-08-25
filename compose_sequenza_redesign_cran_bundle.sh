@@ -137,7 +137,7 @@ CXX_STD = CXX17
 SEQUENZA_CORE_DIR = sequenza_core
 
 PKG_CPPFLAGS = -I$(SEQUENZA_CORE_DIR)/include -I$(SEQUENZA_CORE_DIR)/src
-PKG_LIBS = -lz
+PKG_LIBS = -lhts -lz
 
 OBJECTS = core_bindings.o sequenza_core_core.o sequenza_core_parsers.o
 
@@ -246,7 +246,7 @@ write_staged_makevars "${stage_pkg_dir}/src/Makevars"
 cp "${stage_pkg_dir}/src/Makevars" "${stage_pkg_dir}/src/Makevars.win"
 
 sed -i \
-  's/^SystemRequirements:.*/SystemRequirements: C++17, zlib, samtools, tabix/' \
+  's/^SystemRequirements:.*/SystemRequirements: C++17, zlib, HTSlib, tabix/' \
   "${stage_pkg_dir}/DESCRIPTION"
 
 echo "[INFO] Building CRAN-style source tarball"

@@ -23,7 +23,7 @@ Authors@R: c(
   )
 Depends: R (>= 3.2.0)
 Suggests: testthat
-SystemRequirements: C++17, zlib, samtools, tabix, prebuilt sequenza_core static library
+SystemRequirements: C++17, zlib, HTSlib, tabix, prebuilt sequenza_core static library
 License: GPL-3
 URL: https://sequenzatools.bitbucket.io,
         https://groups.google.com/forum/#!forum/sequenza-user-group

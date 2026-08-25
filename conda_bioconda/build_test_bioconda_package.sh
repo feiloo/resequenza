@@ -217,9 +217,11 @@ requirements:
     - make
   host:
     - diffutils
+    - htslib
     - r-base
     - zlib
   run:
+    - htslib
     - r-base
     - zlib
 

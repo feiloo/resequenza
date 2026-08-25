@@ -1,6 +1,7 @@
 #include "sequenza_core/core.hpp"
 #include "parsers.h"
 
+#include <htslib/faidx.h>
 #include <zlib.h>
 
 #include <algorithm>
@@ -15,6 +16,7 @@
 #include <exception>
 #include <fcntl.h>
 #include <fstream>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <sstream>
@@ -50,6 +52,7 @@ constexpr std::array<unsigned long long, 24> GRCH38_CANONICAL_LENGTHS = {
     46709983ULL, 50818468ULL, 156040895ULL, 57227415ULL,
 };
 constexpr size_t CANONICAL_AUTOSOME_COUNT = 22;
+constexpr hts_pos_t FASTA_FETCH_CHUNK_SIZE = 1024 * 1024;
 
 struct SampleCounts {
     std::array<int, 4> counts = {0, 0, 0, 0};
@@ -237,15 +240,49 @@ struct TabixReader {
 };
 
 struct FastaReader {
-    pid_t pid = -1;
-    FILE* stream = nullptr;
-    int stderr_fd = -1;
+    faidx_t* index = nullptr;  // Borrowed; each validation worker owns one handle.
     std::string reference_path;
     std::string region;
-    int position = 0;
-    char current_base = 'N';
-    bool header_read = false;
+    hts_pos_t sequence_length = 0;
+    hts_pos_t chunk_start = -1;
+    std::string chunk;
+    int last_position = 0;
 };
+
+struct FaidxDeleter {
+    void operator()(faidx_t* index) const {
+        fai_destroy(index);
+    }
+};
+
+using FaidxPtr = std::unique_ptr<faidx_t, FaidxDeleter>;
+
+std::mutex subprocess_spawn_mutex;
+
+bool create_cloexec_pipe(int pipe_fds[2]) {
+    pipe_fds[0] = -1;
+    pipe_fds[1] = -1;
+#if defined(__linux__)
+    return pipe2(pipe_fds, O_CLOEXEC) == 0;
+#else
+    if (pipe(pipe_fds) != 0) {
+        return false;
+    }
+    for (int fd : {pipe_fds[0], pipe_fds[1]}) {
+        const int flags = fcntl(fd, F_GETFD);
+        if (flags < 0 || fcntl(fd, F_SETFD, flags | FD_CLOEXEC) != 0) {
+            const int saved_errno = errno;
+            close(pipe_fds[0]);
+            close(pipe_fds[1]);
+            pipe_fds[0] = -1;
+            pipe_fds[1] = -1;
+            errno = saved_errno;
+            return false;
+        }
+    }
+    return true;
+#endif
+}
 
 struct CommandResult {
     int exit_status = 0;
@@ -257,14 +294,15 @@ bool run_command_capture(const std::vector<std::string>& argv,
                          bool capture_stdout,
                          CommandResult* result,
                          NativeError* error) {
+    std::unique_lock<std::mutex> spawn_lock(subprocess_spawn_mutex);
     int stdout_pipe[2] = {-1, -1};
     int stderr_pipe[2] = {-1, -1};
-    if (capture_stdout && pipe(stdout_pipe) != 0) {
+    if (capture_stdout && !create_cloexec_pipe(stdout_pipe)) {
         error->type_name = "OSError";
         error->message = "failed to create stdout pipe: " + std::string(std::strerror(errno));
         return false;
     }
-    if (pipe(stderr_pipe) != 0) {
+    if (!create_cloexec_pipe(stderr_pipe)) {
         if (stdout_pipe[0] >= 0) {
             close(stdout_pipe[0]);
             close(stdout_pipe[1]);
@@ -319,6 +357,7 @@ bool run_command_capture(const std::vector<std::string>& argv,
         close(stdout_pipe[1]);
     }
     close(stderr_pipe[1]);
+    spawn_lock.unlock();
 
     result->stdout_text.clear();
     result->stderr_text.clear();
@@ -395,11 +434,21 @@ bool open_tabix_reader(const std::string& tabix_bin,
                        const std::string& region,
                        TabixReader* out,
                        NativeError* error) {
-    int stdout_pipe[2];
-    int stderr_pipe[2];
-    if (pipe(stdout_pipe) != 0 || pipe(stderr_pipe) != 0) {
+    std::unique_lock<std::mutex> spawn_lock(subprocess_spawn_mutex);
+    int stdout_pipe[2] = {-1, -1};
+    int stderr_pipe[2] = {-1, -1};
+    if (!create_cloexec_pipe(stdout_pipe)) {
         error->type_name = "OSError";
         error->message = "failed to create tabix pipes: " + std::string(std::strerror(errno));
+        return false;
+    }
+    if (!create_cloexec_pipe(stderr_pipe)) {
+        const int saved_errno = errno;
+        close(stdout_pipe[0]);
+        close(stdout_pipe[1]);
+        error->type_name = "OSError";
+        error->message = "failed to create tabix pipes: " +
+                         std::string(std::strerror(saved_errno));
         return false;
     }
 
@@ -433,6 +482,7 @@ bool open_tabix_reader(const std::string& tabix_bin,
 
     close(stdout_pipe[1]);
     close(stderr_pipe[1]);
+    spawn_lock.unlock();
     FILE* stream = fdopen(stdout_pipe[0], "r");
     if (stream == nullptr) {
         close(stdout_pipe[0]);
@@ -540,118 +590,40 @@ bool next_pileup_row(TabixReader* reader, PileupRow* out, bool* has_value, Nativ
     return true;
 }
 
-bool open_fasta_reader(const std::string& samtools_bin,
+bool open_fasta_reader(faidx_t* index,
                        const std::string& reference_path,
                        const std::string& region,
                        FastaReader* out,
                        NativeError* error) {
-    int stdout_pipe[2] = {-1, -1};
-    int stderr_pipe[2] = {-1, -1};
-    if (pipe(stdout_pipe) != 0) {
-        error->type_name = "OSError";
-        error->message = "failed to create samtools faidx stdout pipe: " +
-                         std::string(std::strerror(errno));
+    if (index == nullptr) {
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "HTSlib FASTA index handle is unavailable for " +
+                         reference_path;
         return false;
     }
-    if (pipe(stderr_pipe) != 0) {
-        close(stdout_pipe[0]);
-        close(stdout_pipe[1]);
-        error->type_name = "OSError";
-        error->message = "failed to create samtools faidx stderr pipe: " +
-                         std::string(std::strerror(errno));
+    if (faidx_has_seq(index, region.c_str()) == 0) {
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "selected pileup chromosome " + region +
+                         " is absent from HTSlib FASTA index " +
+                         reference_path + ".fai";
         return false;
     }
-
-    pid_t pid = fork();
-    if (pid < 0) {
-        close(stdout_pipe[0]);
-        close(stdout_pipe[1]);
-        close(stderr_pipe[0]);
-        close(stderr_pipe[1]);
-        error->type_name = "OSError";
-        error->message = "failed to fork samtools faidx: " +
-                         std::string(std::strerror(errno));
+    const hts_pos_t sequence_length =
+        faidx_seq_len64(index, region.c_str());
+    if (sequence_length < 1) {
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "invalid HTSlib FASTA sequence length for " + region +
+                         " in " + reference_path;
         return false;
     }
 
-    if (pid == 0) {
-        dup2(stdout_pipe[1], STDOUT_FILENO);
-        dup2(stderr_pipe[1], STDERR_FILENO);
-        close(stdout_pipe[0]);
-        close(stdout_pipe[1]);
-        close(stderr_pipe[0]);
-        close(stderr_pipe[1]);
-        execlp(samtools_bin.c_str(),
-               samtools_bin.c_str(),
-               "faidx",
-               reference_path.c_str(),
-               region.c_str(),
-               static_cast<char*>(nullptr));
-        dprintf(STDERR_FILENO, "failed to exec %s: %s\n",
-                samtools_bin.c_str(), std::strerror(errno));
-        _exit(127);
-    }
-
-    close(stdout_pipe[1]);
-    close(stderr_pipe[1]);
-    FILE* stream = fdopen(stdout_pipe[0], "r");
-    if (stream == nullptr) {
-        const int saved_errno = errno;
-        close(stdout_pipe[0]);
-        close(stderr_pipe[0]);
-        int status = 0;
-        waitpid(pid, &status, 0);
-        error->type_name = "OSError";
-        error->message = "failed to open samtools faidx stdout stream: " +
-                         std::string(std::strerror(saved_errno));
-        return false;
-    }
-
-    out->pid = pid;
-    out->stream = stream;
-    out->stderr_fd = stderr_pipe[0];
+    out->index = index;
     out->reference_path = reference_path;
     out->region = region;
-    out->position = 0;
-    out->current_base = 'N';
-    out->header_read = false;
-    return true;
-}
-
-bool read_fasta_header(FastaReader* reader, NativeError* error) {
-    if (reader->header_read) {
-        return true;
-    }
-    char* line_ptr = nullptr;
-    size_t line_cap = 0;
-    const ssize_t line_len = getline(&line_ptr, &line_cap, reader->stream);
-    if (line_len < 0) {
-        free(line_ptr);
-        error->type_name = "ReferenceConsistencyError";
-        error->message = "samtools faidx returned no FASTA record for " +
-                         reader->region + " from " + reader->reference_path;
-        return false;
-    }
-    std::string header(line_ptr, static_cast<size_t>(line_len));
-    free(line_ptr);
-    if (header.empty() || header[0] != '>') {
-        error->type_name = "ReferenceConsistencyError";
-        error->message = "invalid samtools faidx output for " + reader->region +
-                         " from " + reader->reference_path;
-        return false;
-    }
-    size_t token_end = header.find_first_of(" \t\r\n", 1);
-    const std::string observed = header.substr(
-        1,
-        token_end == std::string::npos ? std::string::npos : token_end - 1);
-    if (observed != reader->region) {
-        error->type_name = "ReferenceConsistencyError";
-        error->message = "samtools faidx returned FASTA record " + observed +
-                         " while validating " + reader->region + " from " +
-                         reader->reference_path;
-        return false;
-    }
-    reader->header_read = true;
+    out->sequence_length = sequence_length;
+    out->chunk_start = -1;
+    out->chunk.clear();
+    out->last_position = 0;
     return true;
 }
 
@@ -666,98 +638,73 @@ bool fasta_base_at(FastaReader* reader,
                          reader->region;
         return false;
     }
-    if (target_position < reader->position) {
+    if (target_position < reader->last_position) {
         error->type_name = "ReferenceConsistencyError";
         error->message = "pileup coordinates are not sorted for " +
                          reader->region + ": requested " +
                          std::to_string(target_position) + " after " +
-                         std::to_string(reader->position);
+                         std::to_string(reader->last_position);
         return false;
     }
-    if (!read_fasta_header(reader, error)) {
+    const hts_pos_t target_offset =
+        static_cast<hts_pos_t>(target_position) - 1;
+    if (target_offset >= reader->sequence_length) {
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "FASTA " + reader->reference_path + " ends before " +
+                         reader->region + ":" +
+                         std::to_string(target_position);
         return false;
     }
 
-    while (reader->position < target_position) {
-        const int value = fgetc(reader->stream);
-        if (value == EOF) {
+    const hts_pos_t chunk_end =
+        reader->chunk_start + static_cast<hts_pos_t>(reader->chunk.size());
+    if (reader->chunk_start < 0 || target_offset < reader->chunk_start ||
+        target_offset >= chunk_end) {
+        const hts_pos_t fetch_start =
+            (target_offset / FASTA_FETCH_CHUNK_SIZE) * FASTA_FETCH_CHUNK_SIZE;
+        const hts_pos_t fetch_end = std::min(
+            reader->sequence_length - 1,
+            fetch_start + FASTA_FETCH_CHUNK_SIZE - 1);
+        hts_pos_t fetched_length = 0;
+        char* fetched = faidx_fetch_seq64(
+            reader->index,
+            reader->region.c_str(),
+            fetch_start,
+            fetch_end,
+            &fetched_length);
+        if (fetched == nullptr || fetched_length <= 0) {
+            free(fetched);
             error->type_name = "ReferenceConsistencyError";
-            if (ferror(reader->stream)) {
-                error->message = "failed reading FASTA " +
-                                 reader->reference_path + " for " +
-                                 reader->region + ": " +
-                                 std::string(std::strerror(errno));
-            } else {
-                error->message = "FASTA " + reader->reference_path +
-                                 " ends before " + reader->region + ":" +
-                                 std::to_string(target_position);
-            }
+            error->message = "HTSlib failed to fetch FASTA base at " +
+                             reader->region + ":" +
+                             std::to_string(target_position) + " from " +
+                             reader->reference_path;
             return false;
         }
-        const unsigned char ch = static_cast<unsigned char>(value);
-        if (std::isspace(ch)) {
-            continue;
-        }
-        if (value == '>') {
-            error->type_name = "ReferenceConsistencyError";
-            error->message = "FASTA record " + reader->region + " in " +
-                             reader->reference_path + " ends before position " +
-                             std::to_string(target_position);
-            return false;
-        }
-        reader->current_base = static_cast<char>(std::toupper(ch));
-        ++reader->position;
+        reader->chunk.assign(fetched, static_cast<size_t>(fetched_length));
+        free(fetched);
+        reader->chunk_start = fetch_start;
     }
-    *base = reader->current_base;
+
+    const size_t chunk_offset =
+        static_cast<size_t>(target_offset - reader->chunk_start);
+    if (chunk_offset >= reader->chunk.size()) {
+        error->type_name = "ReferenceConsistencyError";
+        error->message = "HTSlib FASTA fetch ended before " + reader->region +
+                         ":" + std::to_string(target_position) + " in " +
+                         reader->reference_path;
+        return false;
+    }
+    *base = static_cast<char>(std::toupper(
+        static_cast<unsigned char>(reader->chunk[chunk_offset])));
+    reader->last_position = target_position;
     return true;
 }
 
-bool close_fasta_reader(FastaReader* reader, NativeError* error) {
-    if (reader->stream != nullptr) {
-        fclose(reader->stream);
-        reader->stream = nullptr;
-    }
-    std::string stderr_text;
-    if (reader->stderr_fd >= 0) {
-        stderr_text = read_fd_all(reader->stderr_fd);
-        close(reader->stderr_fd);
-        reader->stderr_fd = -1;
-    }
-    int status = 0;
-    if (reader->pid >= 0) {
-        if (waitpid(reader->pid, &status, 0) < 0) {
-            error->type_name = "ReferenceConsistencyError";
-            error->message = "failed waiting for samtools faidx on " +
-                             reader->reference_path + ": " +
-                             std::string(std::strerror(errno));
-            reader->pid = -1;
-            return false;
-        }
-        reader->pid = -1;
-    }
-    if (is_expected_broken_pipe_status(status, stderr_text)) {
-        return true;
-    }
-    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-        if (!stderr_text.empty() && stderr_text.back() == '\n') {
-            stderr_text.pop_back();
-        }
-        if (stderr_text.empty()) {
-            stderr_text = "unknown error";
-        }
-        if (is_missing_dependency_status(status, stderr_text)) {
-            error->type_name = "DependencyError";
-            error->message =
-                "Please install samtools or provide its path for FASTA validation";
-        } else {
-            error->type_name = "ReferenceConsistencyError";
-            error->message = "samtools faidx failed for " +
-                             reader->reference_path + " region " +
-                             reader->region + ": " + stderr_text;
-        }
-        return false;
-    }
-    return true;
+void close_fasta_reader(FastaReader* reader) {
+    reader->index = nullptr;
+    reader->chunk.clear();
+    reader->chunk_start = -1;
 }
 
 int interval_relation(int position, int start, int end) {
@@ -1018,11 +965,6 @@ bool validate_run_config(const RunMpile2SeqzConfig& config, NativeError* error) 
         error->message = "missing reference FASTA path";
         return false;
     }
-    if (config.samtools_bin.empty()) {
-        error->type_name = "OutputConfigurationError";
-        error->message = "missing samtools path for FASTA validation";
-        return false;
-    }
     if (config.out_prefix.empty()) {
         error->type_name = "OutputConfigurationError";
         error->message = "missing output prefix";
@@ -1183,6 +1125,7 @@ bool validate_reference_index_checked(
 bool validate_region_reference_consistency_checked(
         const RunMpile2SeqzConfig& config,
         const ParsedRegion& region,
+        faidx_t* fasta_index,
         NativeError* error) {
     TabixReader normal_reader;
     TabixReader tumor_reader;
@@ -1196,8 +1139,8 @@ bool validate_region_reference_consistency_checked(
         if (tumor_reader.stream != nullptr || tumor_reader.pid >= 0) {
             close_tabix_reader(&tumor_reader, config.tumor_path, &ignored);
         }
-        if (fasta_reader.stream != nullptr || fasta_reader.pid >= 0) {
-            close_fasta_reader(&fasta_reader, &ignored);
+        if (fasta_reader.index != nullptr) {
+            close_fasta_reader(&fasta_reader);
         }
     };
 
@@ -1208,7 +1151,7 @@ bool validate_region_reference_consistency_checked(
             config.tabix_bin, config.tumor_path, region.query,
             &tumor_reader, error) ||
         !open_fasta_reader(
-            config.samtools_bin, config.reference_path, region.query,
+            fasta_index, config.reference_path, region.query,
             &fasta_reader, error)) {
         close_after_error();
         return false;
@@ -1303,15 +1246,15 @@ bool validate_region_reference_consistency_checked(
     if (!close_tabix_reader(&normal_reader, config.normal_path, error)) {
         NativeError ignored;
         close_tabix_reader(&tumor_reader, config.tumor_path, &ignored);
-        close_fasta_reader(&fasta_reader, &ignored);
+        close_fasta_reader(&fasta_reader);
         return false;
     }
     if (!close_tabix_reader(&tumor_reader, config.tumor_path, error)) {
-        NativeError ignored;
-        close_fasta_reader(&fasta_reader, &ignored);
+        close_fasta_reader(&fasta_reader);
         return false;
     }
-    return close_fasta_reader(&fasta_reader, error);
+    close_fasta_reader(&fasta_reader);
+    return true;
 }
 
 bool validate_reference_consistency_checked(
@@ -1328,12 +1271,31 @@ bool validate_reference_consistency_checked(
     const int worker_count = std::max(
         1,
         std::min(config.nproc, static_cast<int>(regions.size())));
+    const std::string fai_path = config.reference_path + ".fai";
+    std::vector<FaidxPtr> fasta_indexes;
+    fasta_indexes.reserve(static_cast<size_t>(worker_count));
+    for (int i = 0; i < worker_count; ++i) {
+        faidx_t* index = fai_load3_format(
+            config.reference_path.c_str(),
+            fai_path.c_str(),
+            nullptr,
+            0,
+            FAI_FASTA);
+        if (index == nullptr) {
+            error->type_name = "ReferenceConsistencyError";
+            error->message = "HTSlib failed to load FASTA index " + fai_path +
+                             " for " + config.reference_path;
+            return false;
+        }
+        fasta_indexes.emplace_back(index);
+    }
+
     std::atomic<size_t> next_index(0);
     std::atomic<bool> failed(false);
     std::mutex error_mutex;
     NativeError first_error;
 
-    auto worker = [&]() {
+    auto worker = [&](int worker_index) {
         while (!failed.load()) {
             const size_t region_index = next_index.fetch_add(1);
             if (region_index >= regions.size()) {
@@ -1341,7 +1303,10 @@ bool validate_reference_consistency_checked(
             }
             NativeError task_error;
             if (!validate_region_reference_consistency_checked(
-                    config, regions[region_index], &task_error)) {
+                    config,
+                    regions[region_index],
+                    fasta_indexes[static_cast<size_t>(worker_index)].get(),
+                    &task_error)) {
                 std::lock_guard<std::mutex> lock(error_mutex);
                 if (!failed.exchange(true)) {
                     first_error = task_error;
@@ -1354,7 +1319,7 @@ bool validate_reference_consistency_checked(
     std::vector<std::thread> threads;
     threads.reserve(static_cast<size_t>(worker_count));
     for (int i = 0; i < worker_count; ++i) {
-        threads.emplace_back(worker);
+        threads.emplace_back(worker, i);
     }
     for (std::thread& thread : threads) {
         thread.join();

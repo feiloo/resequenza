@@ -78,7 +78,7 @@ setup(
                   include_dirs=['sequenza_core/include',
                                 'sequenza_core/src',
                                 'bindings/python'],
-                  libraries=['z']),
+                  libraries=['hts', 'z']),
     ],
     test_suite='test',
     entry_points={

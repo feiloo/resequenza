@@ -773,6 +773,33 @@ struct TabixReader {
     int stderr_fd = -1;
 };
 
+std::mutex subprocess_spawn_mutex;
+
+bool create_cloexec_pipe(int pipe_fds[2]) {
+    pipe_fds[0] = -1;
+    pipe_fds[1] = -1;
+#if defined(__linux__)
+    return pipe2(pipe_fds, O_CLOEXEC) == 0;
+#else
+    if (pipe(pipe_fds) != 0) {
+        return false;
+    }
+    for (int fd : {pipe_fds[0], pipe_fds[1]}) {
+        const int flags = fcntl(fd, F_GETFD);
+        if (flags < 0 || fcntl(fd, F_SETFD, flags | FD_CLOEXEC) != 0) {
+            const int saved_errno = errno;
+            close(pipe_fds[0]);
+            close(pipe_fds[1]);
+            pipe_fds[0] = -1;
+            pipe_fds[1] = -1;
+            errno = saved_errno;
+            return false;
+        }
+    }
+    return true;
+#endif
+}
+
 struct CommandResult {
     int exit_status = 0;
     std::string stdout_text;
@@ -783,14 +810,15 @@ bool run_command_capture(const std::vector<std::string>& argv,
                          bool capture_stdout,
                          CommandResult* result,
                          NativeError* error) {
+    std::unique_lock<std::mutex> spawn_lock(subprocess_spawn_mutex);
     int stdout_pipe[2] = {-1, -1};
     int stderr_pipe[2] = {-1, -1};
-    if (capture_stdout && pipe(stdout_pipe) != 0) {
+    if (capture_stdout && !create_cloexec_pipe(stdout_pipe)) {
         error->type_name = "OSError";
         error->message = "failed to create stdout pipe: " + std::string(std::strerror(errno));
         return false;
     }
-    if (pipe(stderr_pipe) != 0) {
+    if (!create_cloexec_pipe(stderr_pipe)) {
         if (stdout_pipe[0] >= 0) {
             close(stdout_pipe[0]);
             close(stdout_pipe[1]);
@@ -845,6 +873,7 @@ bool run_command_capture(const std::vector<std::string>& argv,
         close(stdout_pipe[1]);
     }
     close(stderr_pipe[1]);
+    spawn_lock.unlock();
 
     result->stdout_text.clear();
     result->stderr_text.clear();
@@ -921,11 +950,21 @@ bool open_tabix_reader(const std::string& tabix_bin,
                        const std::string& region,
                        TabixReader* out,
                        NativeError* error) {
-    int stdout_pipe[2];
-    int stderr_pipe[2];
-    if (pipe(stdout_pipe) != 0 || pipe(stderr_pipe) != 0) {
+    std::unique_lock<std::mutex> spawn_lock(subprocess_spawn_mutex);
+    int stdout_pipe[2] = {-1, -1};
+    int stderr_pipe[2] = {-1, -1};
+    if (!create_cloexec_pipe(stdout_pipe)) {
         error->type_name = "OSError";
         error->message = "failed to create tabix pipes: " + std::string(std::strerror(errno));
+        return false;
+    }
+    if (!create_cloexec_pipe(stderr_pipe)) {
+        const int saved_errno = errno;
+        close(stdout_pipe[0]);
+        close(stdout_pipe[1]);
+        error->type_name = "OSError";
+        error->message = "failed to create tabix pipes: " +
+                         std::string(std::strerror(saved_errno));
         return false;
     }
 
@@ -959,6 +998,7 @@ bool open_tabix_reader(const std::string& tabix_bin,
 
     close(stdout_pipe[1]);
     close(stderr_pipe[1]);
+    spawn_lock.unlock();
     FILE* stream = fdopen(stdout_pipe[0], "r");
     if (stream == nullptr) {
         close(stdout_pipe[0]);

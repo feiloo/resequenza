@@ -603,7 +603,6 @@ else
 fi
 
 check_cmd tabix
-check_cmd samtools
 
 # sequenza_core preprocessing (merged-only redesign workflow)
 raw_seqz_prefix="$outdir/seqz/${sample_id}.seqz"
@@ -648,7 +647,6 @@ result <- sequenza:::sequenza_core_run_mpile2seqz_binning(
   verbose = TRUE,
   ignore_nonchr_contigs = ignore_nonchr,
   chromosome_selection = chromosome_selection,
-  samtools = "samtools",
   reference_profile = if (identical(assembly, "hg38")) "grch38" else "none",
   nproc = nproc,
   window = window,

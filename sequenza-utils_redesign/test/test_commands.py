@@ -17,6 +17,10 @@ from sequenza.misc import ReferenceConsistencyError
 from test import ensure_test_data_cache, file_required_for_tests
 
 
+def _run_reference_preflight_child(kwargs):
+    c_seqz.run_mpile2seqz_binning(**kwargs)
+
+
 class TestCanonicalRegionSelection(unittest.TestCase):
 
     @staticmethod
@@ -95,18 +99,103 @@ class TestReferenceConsistencyPreflight(unittest.TestCase):
         ''')
         self._write_executable(samtools, r'''
             #!/usr/bin/env python3
+            import pathlib
             import sys
 
-            _, reference, region = sys.argv[1:]
-            emit = False
-            with open(reference, 'rt') as handle:
-                for line in handle:
-                    if line.startswith('>'):
-                        emit = line[1:].split()[0] == region
-                    if emit:
-                        sys.stdout.write(line)
+            pathlib.Path(sys.argv[0] + '.called').write_text('called\n')
+            sys.exit(97)
         ''')
         return normal, tumor, reference, tabix, samtools, out_prefix
+
+    def _parallel_fixture(self, tmpdir, chromosome_count=8):
+        normal = os.path.join(tmpdir, 'normal.pileup')
+        tumor = os.path.join(tmpdir, 'tumor.pileup')
+        reference = os.path.join(tmpdir, 'reference.fa')
+        tabix = os.path.join(tmpdir, 'tabix')
+        samtools = os.path.join(tmpdir, 'samtools-must-not-run')
+        out_prefix = os.path.join(tmpdir, 'parallel.seqz')
+        regions = ['chr%s' % index
+                   for index in range(1, chromosome_count + 1)]
+        sequence_length = (1024 * 1024) + 1
+        sequence = 'A' * sequence_length
+        line_bases = 80
+        fai_lines = []
+        byte_offset = 0
+
+        with open(reference, 'wt') as fasta_handle:
+            for region in regions:
+                header = '>%s\n' % region
+                fasta_handle.write(header)
+                byte_offset += len(header)
+                sequence_offset = byte_offset
+                for start in range(0, sequence_length, line_bases):
+                    line = sequence[start:start + line_bases] + '\n'
+                    fasta_handle.write(line)
+                    byte_offset += len(line)
+                fai_lines.append('%s\t%s\t%s\t%s\t%s\n' % (
+                    region,
+                    sequence_length,
+                    sequence_offset,
+                    line_bases,
+                    line_bases + 1,
+                ))
+        with open(reference + '.fai', 'wt') as fai_handle:
+            fai_handle.writelines(fai_lines)
+
+        pileup_lines = []
+        for region in regions:
+            pileup_lines.extend([
+                '%s\t1\tA\t1\t.\tI\n' % region,
+                '%s\t%s\tA\t1\t.\tI\n' % (region, sequence_length),
+            ])
+        for path in (normal, tumor):
+            with open(path, 'wt') as pileup_handle:
+                pileup_handle.writelines(pileup_lines)
+
+        self._write_executable(tabix, r'''
+            #!/usr/bin/env python3
+            import pathlib
+            import sys
+
+            args = sys.argv[1:]
+            if args[0] == '-f':
+                pathlib.Path(args[-1] + '.tbi').write_text('index\n')
+            elif args[0] == '-l':
+                seen = set()
+                with open(args[-1], 'rt') as handle:
+                    for line in handle:
+                        region = line.split('\t', 1)[0]
+                        if region not in seen:
+                            print(region)
+                            seen.add(region)
+            else:
+                path, region = args
+                with open(path, 'rt') as handle:
+                    for line in handle:
+                        if line.startswith(region + '\t'):
+                            sys.stdout.write(line)
+        ''')
+        self._write_executable(samtools, r'''
+            #!/usr/bin/env python3
+            import pathlib
+            import sys
+
+            pathlib.Path(sys.argv[0] + '.called').write_text('called\n')
+            sys.exit(97)
+        ''')
+        return {
+            'normal': normal,
+            'tumor': tumor,
+            'tabix': tabix,
+            'samtools': samtools,
+            'out_prefix': out_prefix,
+            'reference': reference,
+            'reference_profile': 'none',
+            'regions': regions,
+            'nproc': chromosome_count,
+            'window': 1,
+            'gc_window': 1024 * 1024,
+        }, samtools, out_prefix, regions
 
     def _run(self, fixture, reference_profile='none'):
         normal, tumor, reference, tabix, samtools, out_prefix = fixture
@@ -137,6 +226,31 @@ class TestReferenceConsistencyPreflight(unittest.TestCase):
             with open(partition, 'rt') as handle:
                 self.assertEqual(handle.read(), 'sentinel\n')
 
+    def test_pre002_uses_htslib_without_invoking_samtools(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fixture = self._fixture(tmpdir)
+            self._run(fixture)
+            self.assertFalse(os.path.exists(fixture[4] + '.called'))
+
+    def test_parallel_preflight_uses_isolated_htslib_handles(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            kwargs, samtools, out_prefix, regions = self._parallel_fixture(tmpdir)
+            context = mp.get_context('spawn')
+            process = context.Process(
+                target=_run_reference_preflight_child,
+                args=(kwargs,),
+            )
+            process.start()
+            process.join(30)
+            if process.is_alive():
+                process.terminate()
+                process.join(5)
+                self.fail('parallel reference preflight exceeded 30 seconds')
+            self.assertEqual(process.exitcode, 0)
+            self.assertFalse(os.path.exists(samtools + '.called'))
+            for region in regions:
+                self.assertTrue(os.path.isfile(out_prefix + '_' + region))
+
     def test_pre002_pileup_fasta_mismatch_precedes_partition_commit(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             fixture = self._fixture(
@@ -165,6 +279,12 @@ class TestReferenceConsistencyPreflight(unittest.TestCase):
             reference = fixture[2]
             with open(reference + '.fai', 'wt') as handle:
                 handle.write('chr1\t248956422\t6\t1\t2\n')
+            # This test exercises only profile-length acceptance. Keep the
+            # synthetic one-base FASTA out of the base-fetch path rather than
+            # claiming that it contains a full GRCh38 chr1 sequence.
+            for pileup in fixture[:2]:
+                with open(pileup, 'wt'):
+                    pass
             self._run(fixture, reference_profile='grch38')
             self.assertTrue(os.path.isfile(fixture[-1] + '_chr1'))
 

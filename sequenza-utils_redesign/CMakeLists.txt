@@ -3,7 +3,9 @@ cmake_minimum_required(VERSION 3.20)
 project(sequenza_core LANGUAGES CXX)
 
 include(CTest)
+find_package(PkgConfig REQUIRED)
 find_package(ZLIB REQUIRED)
+pkg_check_modules(HTSLIB REQUIRED IMPORTED_TARGET htslib)
 
 add_library(sequenza_core STATIC
     sequenza_core/src/core.cpp
@@ -25,6 +27,7 @@ target_include_directories(sequenza_core
 
 target_link_libraries(sequenza_core
     PUBLIC
+        PkgConfig::HTSLIB
         ZLIB::ZLIB
 )
 

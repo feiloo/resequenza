@@ -116,8 +116,8 @@ def add_mpile2seqz_binning_args(parser):
         help='Path of the tabix binary. Default "tabix"')
     parser_subset.add_argument(
         '--samtools', dest='samtools', type=str, default='samtools',
-        help=('Path of the samtools binary used for FASTA validation. '
-              'Default "samtools"'))
+        help=('Deprecated compatibility option; FASTA validation now uses '
+              'HTSlib directly.'))
     parser_subset.add_argument(
         '--reference-profile', dest='reference_profile', type=str,
         choices=['none', 'grch38'], default='none',

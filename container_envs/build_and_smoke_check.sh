@@ -96,6 +96,7 @@ Rscript --version
 samtools --version | head -n 1
 tabix --version | head -n 1
 bgzip --version | head -n 1
+pkg-config --modversion htslib
 CMD
 )
 

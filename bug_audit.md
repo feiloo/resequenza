@@ -168,7 +168,7 @@ the R `testthat` suite was skipped entirely.
 - **Origin:** Inherited from the original R implementation
 - **Affected stage:** Segment-level allele-specific CN assignment
 
-#### Remediation status (2026-08-24)
+#### Remediation status (2026-08-25)
 
 **Status: fixed in the rewrite.** All BAF-based fitting and final segment
 assignment now pass through one `normalize.baf.evidence()` policy. For each
@@ -624,9 +624,10 @@ artifacts. Interrupted runs cannot leave final-looking output.
 Fixed in the native preprocessing boundary. Before any final partition is
 cleaned or committed, a parallel streaming preflight requires equal coordinates
 and reference bases for matched normal/tumor rows and compares those bases to
-the selected FASTA through `samtools faidx`. The FAI must contain every selected
-contig; production `hg38` runs require the canonical `chr1`-`chr22`, `chrX`, and
-`chrY` lengths shared by supported GRCh38 patch releases. Reference, FAI,
+the selected FASTA through thread-isolated HTSlib faidx handles. The FAI must
+contain every selected contig; production `hg38` runs require the canonical
+`chr1`-`chr22`, `chrX`, and `chrY` lengths shared by supported GRCh38 patch
+releases. Reference, FAI,
 assembly/profile, pileup, index, and seqz-cache identities are recorded in
 cache and run provenance. Focused tests cover both mismatch classes, rejected
 and accepted GRCh38 lengths, and prove validation precedes partition commit.

@@ -48,6 +48,11 @@ check_cmd() {
 }
 
 check_cmd python3
+check_cmd pkg-config
+if ! pkg-config --exists htslib; then
+  echo "Error: HTSlib development files not found (pkg-config htslib failed)" >&2
+  exit 1
+fi
 
 if [[ ! -d "$sequtils_dir" ]]; then
   echo "Error: sequenza-utils_redesign directory not found: $sequtils_dir" >&2

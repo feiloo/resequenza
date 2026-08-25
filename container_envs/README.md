@@ -12,6 +12,7 @@ Available targets:
 Installed system-level tools/deps include:
 - `bwa`
 - `samtools`
+- HTSlib runtime and development headers
 - `tabix` / `bgzip`
 - `python3`
 - `Rscript`
