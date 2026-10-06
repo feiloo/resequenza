@@ -1,118 +1,54 @@
-# Reference Genome Issue
+# Reference Genome Status
 
-## Problem
+Last reviewed: 2026-10-06. The previously documented hg19/hg38 production-default
+mismatch is resolved.
 
-`sequenza_redesign` is not fully consistent when run against GRCh38/hg38 inputs.
+## Current supported contract
 
-Today the pipeline has two separate genome-build inputs:
+- `run_sequenza_redesign.sh` defaults to hg38, accepts `--assembly`, and rejects
+  other assemblies for the validated production workflow.
+- `sequenza.extract()` defaults to hg38; the runner passes assembly explicitly
+  through extraction and segmentation.
+- The package ships minimized hg38 cytobands in
+  `R/hg38-cytobands-minimal.R`. Both package-building paths verify the pinned
+  UCSC source checksum and deterministically reproduce that artifact.
+- Native preprocessing uses the caller's external reference FASTA and existing
+  FAI. Before partition commit, it checks matched normal/tumor reference bases
+  against one another and against FASTA.
+- Production runs select `reference_profile="grch38"`; selected canonical
+  contig lengths must agree with the supported GRCh38 profile.
+- Reference/FAI identities, assembly/profile, and pileup/index identities are
+  recorded in cache/run provenance.
+- FASTA reads use thread-isolated HTSlib faidx handles, not parallel
+  `samtools faidx` subprocesses. Creating the initial reference index is an
+  upstream prerequisite, not the replaced per-worker sequence-read operation.
 
-1. The preprocessing reference FASTA passed to `sequenza_core`
-2. The `assembly` argument used by the R segmentation layer
+## What these checks do and do not prove
 
-Those two inputs control different things:
+Matching contig lengths and covered reference bases reject common wrong-build
+and cross-input mistakes. They do not establish whole-FASTA byte identity,
+validate every uncovered base, or prove that the samples are correctly paired.
+Pinned input SHA-256 checks and sample provenance remain necessary.
 
-- The FASTA controls sequence-derived preprocessing, mainly GC-window content.
-- The R `assembly` controls cytoband metadata used by `copynumber` to assign
-  chromosome arms (`p` vs `q`) during winsorization and segmentation.
+GRCh38 patch releases sharing the canonical primary lengths can be accepted;
+unsupported builds are not implicitly supported by the low-level
+`reference_profile="none"` setting used in tiny synthetic tests.
 
-That means passing an hg38 FASTA does **not** automatically make the full
-pipeline an hg38 run.
+## Current evidence and remaining validation
 
-## Current State
+- Completed 2026-10-06: verified the pinned WES BAM/index and FASTA/FAI hashes
+  plus cached pileup/index hashes, then exercised the current reference checks
+  in a fresh canonical WES preprocessing run. An independent FASTA/pileup
+  oracle reconstructed 238 sampled bins. See the
+  [WES evidence](verification/wes-correctness-2026-10-06/README.md).
+- Still needed: separate clean upstream BAM-to-pileup validation; hashing BAMs
+  and reusing verified historical pileups does not establish that stage.
+- Retain negative tests for missing contigs, incompatible GRCh38 lengths, and
+  pileup/FASTA mismatches before output commit.
+- Keep reference provenance inspectable in reviewed WES evidence.
+- Supporting another assembly would require its own reference/cytoband policy
+  and tests. The older suggestion to validate hg19 as an already-supported
+  production mode is no longer applicable.
 
-### What already supports hg38
-
-- `sequenza_core` preprocessing can use an hg38 FASTA directly.
-- `sequenza_redesign` vendors the segmentation/cytoband subset directly and
-  ships `hg38` cytoband data in `sequenza_redesign/R/sysdata.rda`.
-- The vendored segmentation entry points accept `assembly = "hg38"`:
-  - `sequenza_redesign/R/winsorize.r`
-  - `sequenza_redesign/R/pcf.r`
-  - `sequenza_redesign/R/aspcf.r`
-
-### What is still wrong
-
-`sequenza_redesign` still defaults to `hg19`, and the CLI layer does not yet
-expose assembly selection cleanly.
-
-Default still set to hg19:
-
-- `sequenza_redesign/R/extract.R`
-- `sequenza_redesign/man/workflow.Rd`
-
-What was previously wrong in segmentation has already been fixed:
-
-- `sequenza_redesign/R/segments.R` now passes `assembly` explicitly to:
-  - `winsorize(..., assembly = assembly)`
-  - `aspcf(..., assembly = assembly)`
-  - `pcf(..., assembly = assembly)`
-
-So the remaining inconsistency is primarily:
-
-- preprocessing FASTA can be hg38
-- segmentation supports hg38
-- but the runner/default path still leans on `hg19` unless the user changes the
-  package-level `assembly` setting manually
-
-## Why This Matters
-
-The segmentation code operates per chromosome arm. The assembly affects the
-cytoband table and therefore the inferred `p`/`q` arm boundaries.
-
-Most loci away from centromeres may behave similarly between hg19 and hg38, but
-the run is still inconsistent, and arm-boundary-sensitive behavior can differ.
-
-## Solution Approach
-
-### 1. Make assembly explicit end-to-end
-
-Keep `assembly` explicit end-to-end. The segmentation layer already propagates
-it correctly; the remaining work is to expose and set it consistently from the
-top-level workflow.
-
-### 2. Expose assembly in the runner
-
-`run_sequenza_redesign.sh` currently invokes:
-
-- `sequenza.extract(seqz_file, verbose = TRUE)`
-
-It should accept an `--assembly` option and pass:
-
-- `sequenza.extract(seqz_file, verbose = TRUE, assembly = "<build>")`
-
-### 3. Decide on the default
-
-Two reasonable options:
-
-- Keep the default as `hg19`, but require users to set `assembly = "hg38"` when
-  running GRCh38/hg38 data
-- Change the default to `hg38` everywhere if that is now the intended primary
-  build
-
-If the default changes, update:
-
-- `sequenza_redesign/R/extract.R`
-- `sequenza_redesign/man/workflow.Rd`
-- optionally also the defaults in the vendored segmentation helpers:
-  - `sequenza_redesign/R/winsorize.r`
-  - `sequenza_redesign/R/pcf.r`
-  - `sequenza_redesign/R/aspcf.r`
-
-### 4. Validate
-
-Validation should compare:
-
-- hg19 run with hg19 FASTA and `assembly = "hg19"`
-- hg38 run with hg38 FASTA and `assembly = "hg38"`
-
-At minimum verify:
-
-- segmentation completes
-- chromosome-arm assignment is stable
-- `test_redesign_equal.sh` still passes for the intended default build
-
-## Recommended Fix Order
-
-1. Add `--assembly` to `run_sequenza_redesign.sh`
-2. Decide whether to change the default from `hg19` to `hg38`
-3. Add a regression test that proves the selected assembly reaches the full workflow
+See [bug_audit.md](bug_audit.md#pre-002-cross-input-and-fasta-reference-consistency-is-not-enforced)
+and [design.md](design.md) for the contract and provenance policy.

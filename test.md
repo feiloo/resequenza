@@ -1,5 +1,21 @@
 # Clean Fedora 42 Container Workflow
 
+## Status note (2026-10-06)
+
+This page documents a legacy **compatibility** workflow, not a completed
+current-code correctness gate. Container/distro testing is paused. Historical
+PRoot/chroot or host runs are not Podman/Docker validation, and image/tool smoke
+success is not WES correctness evidence. See `production_readyness.md` and
+`container_envs/README.md` for current scope and limitations.
+
+The separate [2026-10-06 local WES validation](verification/wes-correctness-2026-10-06/README.md)
+passed scoped correctness checks from verified cached pileups, with recorded
+weighted-density warnings. It was not a container run or BAM-to-results rerun.
+
+The CNV/preprocessing fixes deliberately change some original outputs.
+An equality failure must be investigated and classified; do not weaken the
+checks or rebaseline automatically to hide it.
+
 This is the current clean workflow for running the redesign equality test in a
 Fedora 42 container with `podman`.
 
@@ -44,7 +60,7 @@ Reason:
 Run:
 
 ```bash
-bash container_envs/run_test_redesign_equal_fedora_42.sh --rebuild-image --runtime podman -- --wipe-cache
+bash container_envs/run_test_redesign_equal_fedora_42.sh --rebuild-image --runtime podman -- --sex female --wipe-cache
 ```
 
 `podman` is the default runtime. `--rebuild-image` is recommended when the
@@ -143,6 +159,7 @@ bash verification/legacy-wes-parity-2026-07-03/verify-external-archive.sh \
 ```
 
 This is historical compatibility evidence for the inferred July 3 source
-revision. It is not evidence that the later July 15 fixes passed full WES
-equality; `verification/legacy-wes-parity-2026-07-03/current-head-status.md`
-records the remaining current-head gate.
+revision. The separate `verification/cnv005-fix-2026-07-15/` set records a later
+CNV-005-era WES gate. Neither validates all subsequent scientific fixes or the
+current source. Files named `current-head-status.md` inside historical evidence
+sets describe the head at collection time, not today's head.

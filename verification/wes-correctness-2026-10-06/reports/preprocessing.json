@@ -1,0 +1,183 @@
+{
+  "scope": "All seqz rows; deterministic sampled-bin independent oracle",
+  "chromosomes": [
+    {
+      "chromosome": "chr1",
+      "rows": 465407,
+      "bins": 256520,
+      "variants": 208887,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr2",
+      "rows": 326274,
+      "bins": 185545,
+      "variants": 140729,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr3",
+      "rows": 280676,
+      "bins": 154620,
+      "variants": 126056,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr4",
+      "rows": 174041,
+      "bins": 102778,
+      "variants": 71263,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr5",
+      "rows": 215837,
+      "bins": 120185,
+      "variants": 95652,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr6",
+      "rows": 242063,
+      "bins": 126644,
+      "variants": 115419,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr7",
+      "rows": 292015,
+      "bins": 135545,
+      "variants": 156470,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr8",
+      "rows": 183848,
+      "bins": 94782,
+      "variants": 89066,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr9",
+      "rows": 193919,
+      "bins": 104987,
+      "variants": 88932,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr10",
+      "rows": 175552,
+      "bins": 103483,
+      "variants": 72069,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr11",
+      "rows": 260285,
+      "bins": 145605,
+      "variants": 114680,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr12",
+      "rows": 238301,
+      "bins": 140680,
+      "variants": 97621,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr13",
+      "rows": 78456,
+      "bins": 45977,
+      "variants": 32479,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr14",
+      "rows": 177614,
+      "bins": 88378,
+      "variants": 89236,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr15",
+      "rows": 169900,
+      "bins": 93831,
+      "variants": 76069,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr16",
+      "rows": 221688,
+      "bins": 105350,
+      "variants": 116338,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr17",
+      "rows": 263572,
+      "bins": 143251,
+      "variants": 120321,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr18",
+      "rows": 83152,
+      "bins": 44703,
+      "variants": 38449,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr19",
+      "rows": 291287,
+      "bins": 150244,
+      "variants": 141043,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr20",
+      "rows": 128832,
+      "bins": 66735,
+      "variants": 62097,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr21",
+      "rows": 42384,
+      "bins": 26084,
+      "variants": 16300,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chr22",
+      "rows": 131549,
+      "bins": 62102,
+      "variants": 69447,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chrX",
+      "rows": 130398,
+      "bins": 83901,
+      "variants": 46497,
+      "sampled_bins": 10
+    },
+    {
+      "chromosome": "chrY",
+      "rows": 154,
+      "bins": 64,
+      "variants": 90,
+      "sampled_bins": 8
+    }
+  ],
+  "legacy_rows": 4767204,
+  "legacy_gc_changes": 40307,
+  "legacy_gc_changes_explained_by_PRE001": 40307,
+  "legacy_boundary_row_reorders": 42819,
+  "status": "PASS",
+  "sampled_bins": 238,
+  "sampled_seqz_rows": 635,
+  "sampled_matched_pileup_positions": 12115,
+  "total_seqz_rows": 4767204,
+  "total_variants": 2185210
+}

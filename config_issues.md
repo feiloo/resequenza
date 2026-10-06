@@ -1,69 +1,47 @@
-# Config Issues
+# Preprocessing Configuration Status
 
-## Preprocessing Default Mismatch: Kernel vs CLI
+Last reviewed: 2026-10-06.
 
-There are two conflicting layers of defaults in the `sequenza-utils` preprocessing path:
+## Resolved production default mismatch
 
-1. Kernel/API defaults
-2. CLI defaults
+The old issue was that switching from the Python CLI to an R/native call could
+silently select different genotype thresholds. The current production R wrapper
+and Python CLI agree:
 
-These are not the same.
+| Parameter | Production R wrapper / effective CLI | Low-level Python `do_seqz` default |
+|---|---|---|
+| Minimum summed depth | 20 | 20 |
+| Quality threshold (ASCII) | 53 | 53 |
+| Homozygous threshold | 0.9 | 0.85 |
+| Heterozygous threshold | 0.25 | 0.35 |
+| Forward-strand threshold | -0.2 | -0.1 |
 
-### Kernel/API defaults
+The CLI's Phred threshold 20 in Sanger format becomes ASCII 53.
+`sequenza_redesign/R/sequenza_core_bindings.R` supplies the production values;
+`run_sequenza_redesign.sh` records them in its seqz cache key.
+The native `RunMpile2SeqzConfig` receives explicit values, rather than providing
+the conflicting R defaults described in the older version of this document.
 
-The low-level `do_seqz(...)` / `sequenza_core` API defaults are:
+The lower-level Python convenience functions retain historical kernel defaults.
+Direct API callers must specify thresholds explicitly when comparing against
+the production workflow. Those different API defaults are not proof of a
+remaining production-path mismatch.
 
-- `depth_sum = 20`
-- `qlimit = 53`
-- `hom_t = 0.85`
-- `het_t = 0.35`
-- `het_f = -0.1`
+## Other current contracts
 
-Relevant locations:
+- `--sex female|male` is mandatory and recorded; no silent sex inference.
+- The supported production assembly/profile is hg38/GRCh38.
+- `intersection` supports canonical subsets. `canonical24` requires chr1-22
+  and includes X/Y from the input intersection; it does not require Y in females.
+- Chromosome CLI arguments select whole chromosomes, not coordinate ranges.
+- `--samtools` in the redesign preprocessing API/CLI is a deprecated
+  compatibility option; FASTA consistency reads use HTSlib.
 
-- `sequenza-utils/sequenza/seqz.py:102`
-- `sequenza-utils_redesign/sequenza/seqz.py:84`
-- `sequenza-utils_redesign/sequenza_core/include/sequenza_core/core.hpp:76`
-- `sequenza_redesign/R/sequenza_core_bindings.R:12`
+## Remaining tasks
 
-### CLI defaults
-
-The historical CLI defaults are:
-
-- `depth_sum = 20`
-- `qlimit = 20` with `qformat = "sanger"`, which becomes effective `53`
-- `hom = 0.9`
-- `het = 0.25`
-- `het_f = -0.2`
-
-Relevant locations:
-
-- `sequenza-utils/sequenza/programs/bam2seqz.py:100`
-- `sequenza-utils/sequenza/programs/bam2seqz.py:103`
-- `sequenza-utils/sequenza/programs/bam2seqz.py:106`
-- `sequenza-utils_redesign/sequenza/main.py:118`
-- `sequenza-utils_redesign/sequenza/main.py:128`
-- `sequenza-utils_redesign/sequenza/main.py:131`
-- `sequenza-utils_redesign/sequenza/main.py:134`
-- `sequenza-utils_redesign/sequenza/mpile2seqz_binning.py:379`
-
-### Why this matters
-
-The original `sequenza-utils` command-line workflow already had this mismatch internally, but the CLI layer hid it by explicitly passing its own values into preprocessing.
-
-After the redesign runner switched from the Python CLI entrypoint to the direct R/C++ binding:
-
-- `run_sequenza_redesign.sh` now calls `sequenza:::sequenza_core_run_mpile2seqz_binning(...)`
-- if it does not pass `hom_t`, `het_t`, and `het_f` explicitly, the kernel/API defaults are used
-
-This changes behavior relative to the historical CLI path even when the underlying preprocessing implementation is otherwise identical.
-
-### Practical implication
-
-If parity with the old CLI workflow is required, direct callers of `sequenza_core` should pass the old CLI-equivalent values explicitly:
-
-- `depth_sum = 20`
-- `qlimit = 53`
-- `hom_t = 0.9`
-- `het_t = 0.25`
-- `het_f = -0.2`
+Keep these defaults synchronized in help, wrappers, manifests, and tests.
+If the public low-level API defaults are unified later, treat that as an
+explicit compatibility change, not an incidental refactor.
+The [2026-10-06 WES evidence](verification/wes-correctness-2026-10-06/README.md)
+records the production thresholds above, bin width 50, female sex, and hg38.
+Do not change these to restore equality with known-buggy legacy results.

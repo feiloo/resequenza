@@ -1,0 +1,3 @@
+R-core-devel-4.5.3-1.fc42.aarch64
+zlib-ng-compat-devel-2.2.5-2.fc42.aarch64
+fedora-release-common-42-30.noarch

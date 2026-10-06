@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "/root/sequenza1/verification/wes-correctness-2026-10-06/check-preprocessing.py", line 296, in <module>
+    main()
+    ~~~~^^
+  File "/root/sequenza1/verification/wes-correctness-2026-10-06/check-preprocessing.py", line 292, in main
+    audit(args)
+    ~~~~~^^^^^^
+  File "/root/sequenza1/verification/wes-correctness-2026-10-06/check-preprocessing.py", line 216, in audit
+    equal_rows(row, old_without_gc, f"Legacy comparison {chrom}:{row[1]}")
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/sequenza1/verification/wes-correctness-2026-10-06/check-preprocessing.py", line 28, in equal_rows
+    require(same, f"{context}: {HEADER[i]} actual={a}, expected={e}")
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/sequenza1/verification/wes-correctness-2026-10-06/check-preprocessing.py", line 21, in require
+    raise RuntimeError(message)
+RuntimeError: Legacy comparison chr1:187497: base.ref actual=N, expected=G

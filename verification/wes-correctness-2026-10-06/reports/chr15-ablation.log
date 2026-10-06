@@ -1,0 +1,6 @@
+[WARN] Falling back to ulimit -v 67108864 KB; this is per process, not a process-tree memory cap.
+corrected_corrected segments: 7 matches current: TRUE matches legacy: FALSE 
+corrected_legacy segments: 7 matches current: FALSE matches legacy: TRUE 
+legacy_corrected segments: 7 matches current: FALSE matches legacy: TRUE 
+legacy_legacy segments: 7 matches current: FALSE matches legacy: TRUE 
+PASS: with current segmentation code held fixed, legacy GC inputs reproduce legacy chr15 boundaries and corrected GC inputs reproduce current boundaries.

@@ -1,4 +1,17 @@
-# Run Sequenza CNV (BAM Mode)
+# Sequenza and Resequenza
+
+## Current state (2026-10-06)
+
+The resequenza production entry point is `run_sequenza_redesign.sh`, using
+matched indexed pileups, a reference FASTA/FAI, and an explicit `--sex`.
+All primary audit fixes are implemented. The local baseline and scoped WES
+correctness checks passed; this is not yet a production-release claim.
+See [production readiness and remaining tasks](production_readyness.md), the
+[bug register](bug_audit.md), and [current WES evidence](verification/wes-correctness-2026-10-06/README.md).
+WES extraction bandwidth warnings remain under review. Container/distro work
+is paused; the documented WES run was local, from verified pileups.
+
+## Legacy Sequenza BAM-mode workflow
 
 this project, improvements and ports are based on sequenza-utils tag 3.0.0 commit: 628964e0041567352edb42288ed8ae81f263cd42
 and sequenza 3.0.0 commit: 4ba0b8fe4b5ee5e8c53b389c6c89af4659e345cc

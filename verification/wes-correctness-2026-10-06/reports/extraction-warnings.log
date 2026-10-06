@@ -1,0 +1,4 @@
+[WARN] Falling back to ulimit -v 67108864 KB; this is per process, not a process-tree memory cap.
+                                   messages Freq
+1 Selecting bandwidth *not* using 'weights' 5105
+PASS: repeated extraction reproduces segment statistics. All 5105 warnings captured; weighted-KDE bandwidth review remains.

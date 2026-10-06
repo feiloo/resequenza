@@ -1,5 +1,23 @@
 # Container Environments
 
+## Recorded status (2026-10-06)
+
+Container/distro work is paused while local correctness validation proceeds.
+The last actual Podman smoke run built Fedora 42 and Fedora 43 and passed their
+tool/dependency smoke checks. openSUSE Leap 15.6 then failed during repository
+metadata setup (repository type could not be determined; build exit 4).
+Leap 16.0 and Ubuntu 24.04 were not reached in that run.
+
+The retained log is
+`ephemeral_build_testdata/container-smoke.I1OKsA/smoke.log` (scratch storage).
+These are image/tool results, not completed resequenza WES correctness tests.
+Earlier PRoot/chroot/host execution must not be called container-runtime
+validation. No current full non-WGS distro matrix pass is claimed.
+
+Remaining work: fix and verify the Leap repository setup, complete runtime
+smokes, and then run reviewed correctness gates in each real OCI environment.
+Do not resume those tasks as part of local WES validation.
+
 This directory contains distro-specific containerfiles for building a system environment suitable for the `sequenza1` workspace.
 
 Available targets:

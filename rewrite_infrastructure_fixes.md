@@ -3,6 +3,7 @@
 ## Status
 
 - Implementation date: 2026-07-15
+- Status reconciled with current source: 2026-10-06
 - Scope: `sequenza_core`, `sequenza_redesign`, package composition, and the
   original-versus-redesign equality harness
 - Related defect register: `bug_audit.md`
@@ -246,10 +247,11 @@ was absent. The nominally strict composition path also set
 - Strict checks run with `_R_CHECK_FORCE_SUGGESTS_=true`.
 - `testthat` remains a `Suggests` dependency, not a runtime dependency.
 
-This made the package gate honestly red. Subsequent partition-contract and
-typed-reader fixes reduced the focused installed-package suite to one remaining
-cytoband arm-lookup failure and its coercion warning. That failure is no longer
-hidden by a successful skip.
+This initially made the package gate honestly red. The exposed reader and
+cytoband failures have since been fixed. The fresh 2026-10-06 local package
+suite executed 51 blocks and 356 expectations with no failures, errors,
+warnings, or skips. This was a direct installed-package test run, not a new
+strict `R CMD check --as-cran` result.
 
 ## Safe R/C++ Error Boundary
 
@@ -336,16 +338,28 @@ to expensive integration gates.
 
 ## Remaining Work
 
-These changes harden the rewrite infrastructure but do not make the CNV caller
-production-ready. Remaining known work includes:
+All primary audit fixes and the formerly outstanding pileup-cache provenance
+work are implemented. `compute_pileup.sh` now has atomic output/index commit,
+an input/tool/options-bound key, and a SHA-256 manifest; corrupt or stale
+artifacts are rejected without automatic replacement.
 
-- fix the four failing R assertions and one R test error now exposed by the
-  corrected gate;
-- resolve the primary scientific correctness findings in `bug_audit.md`;
-- add equivalent provenance validation to the `compute_pileup.sh` cache, which
-  still relies on output existence/index checks;
-- address the separate CRAN compiled-code warning caused by native `_exit` and
-  `stderr` references in the fork/tabix implementation;
-- rerun the gated WES equality workflow after the package tests are green;
-- run WGS only after all smaller gates pass within the configured memory and
-  disk limits.
+The parallel FASTA-read deadlock was separately fixed in `196bd9e` using
+thread-isolated HTSlib handles. The local baseline passed the regression and
+a real bgzip/tabix serial-versus-eight-worker smoke. Tabix still uses native
+subprocess code; the change did not remove all external processes.
+
+The [2026-10-06 WES correctness run](verification/wes-correctness-2026-10-06/README.md)
+subsequently passed scoped checks from hash-verified historical pileups, with
+fresh preprocessing and results. It did not recompute pileups from BAMs.
+The independent checks covered all segment scores and the full fitting grid;
+5,105 extraction bandwidth warnings were captured and remain a statistical
+policy review item.
+
+Remaining work is that warning-policy review, a fresh strict package check and
+review of its actual findings, full-run repeatability and upstream validation,
+broader fault-injection and truth-set validation, and later WGS/platform gates.
+Historical `_exit`/`stderr`
+package-check findings must be reported with their original run/revision, not
+assumed to be the result of an unrun current check. Container work is paused.
+See [production_readyness.md](production_readyness.md) for the current priority
+order. Legacy byte equality is not the acceptance oracle for intentional fixes.

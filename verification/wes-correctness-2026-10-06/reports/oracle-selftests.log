@@ -1,0 +1,12 @@
+test_heterozygous_expected_values (__main__.OracleTests.test_heterozygous_expected_values) ... ok
+test_indel_and_read_markers_do_not_consume_quality (__main__.OracleTests.test_indel_and_read_markers_do_not_consume_quality) ... ok
+test_low_depth_is_excluded (__main__.OracleTests.test_low_depth_is_excluded) ... ok
+test_malformed_pileup_fails (__main__.OracleTests.test_malformed_pileup_fails) ... ok
+test_reference_mismatch_fails (__main__.OracleTests.test_reference_mismatch_fails) ... ok
+test_reference_skips_consume_quality (__main__.OracleTests.test_reference_skips_consume_quality) ... ok
+test_wrong_gc_does_not_pass_comparison (__main__.OracleTests.test_wrong_gc_does_not_pass_comparison) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.000s
+
+OK

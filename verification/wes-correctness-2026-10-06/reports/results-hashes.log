@@ -1,0 +1,12 @@
+tumor_vs_normal_alternative_solutions.txt: OK
+tumor_vs_normal_baf_windows.tsv: OK
+tumor_vs_normal_confints_CP.txt: OK
+tumor_vs_normal_cp_lpp_grid.tsv: OK
+tumor_vs_normal_depth_windows.tsv: OK
+tumor_vs_normal_gc_depth.tsv: OK
+tumor_vs_normal_metadata.tsv: OK
+tumor_vs_normal_mutations.txt: OK
+tumor_vs_normal_ratio_windows.tsv: OK
+tumor_vs_normal_run_manifest.tsv: OK
+tumor_vs_normal_segments.txt: OK
+tumor_vs_normal_sequenza_log.txt: OK

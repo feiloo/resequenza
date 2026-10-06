@@ -1,0 +1,45 @@
+Small local baseline: PASS
+Source: /root/sequenza1
+Commit: 1cb87d8a40a80fbdccd53fb654f04643bc86b90e
+Environment: local Fedora 42 aarch64 workspace userspace (not a container-runtime/distro validation run)
+Toolchain: CMake 3.31.11, R 4.5.3, HTSlib 1.23.1, samtools 1.23.1
+Scope: fresh C++ core, R package and Python bindings; focused local regressions; synthetic parallel preprocessing.
+Not run: WES, WGS, container/distro matrix, strict R CMD check --as-cran, complete Python integration suite.
+
+Results:
+- Fresh native core build succeeded. CTest: 1/1 passed (ctest.log).
+- Fresh R package build and install succeeded (r-build.log).
+- All R testthat regressions: 51 blocks, 356 expectations; no failures, errors, skips or warnings (r-tests.log, r-test-results.tsv).
+- Fresh Python extensions built and confirmed loaded from this scratch directory.
+- Focused Python regressions: 32/32 passed; no failures, errors or skips (python-tests-with-fixtures.log).
+  Includes 8-worker isolated-HTSlib reference-preflight regression with its 30-second timeout.
+- CLI sex contract and manifest-backed pileup cache contract both passed (cli-contract.log, cache-contract.log).
+- Real-tool R/C++ preprocessing smoke passed under a 30-second outer timeout (real-tool-smoke-verified.log).
+  Real bgzip/tabix, 8 synthetic contigs, each 1,048,600 bases.
+  Serial: 1.125 seconds. Parallel with 8 workers: 1.097 seconds.
+  Eight nonempty partitions; serial and parallel partition bytes identical.
+  All 32 output rows checked against explicit expected positions, depths, ratio, BAF, GC, alleles and read counts.
+  A failing samtools sentinel was never invoked.
+  Note: the separate bundled Python test-fixture bootstrap used samtools for BAM/pileup preparation, including its test-only FASTA indexing.
+
+Setup and first attempts:
+- Local build/test dependencies were missing; installed Fedora packages, optional weak dependencies disabled.
+- Initial Python selection encountered one skipped test because bundled-read pileups were absent.
+  The strict wrapper returned failure, not success. Installed bwa, generated small fixtures from committed seeds,
+  and reran the same 32-test selection successfully; initial log retained as python-tests.log.
+- Initial custom smoke oracle placed the variant at 51 and incorrectly expected a new bin.
+  Source contract starts a new bin when the offset is greater than the window (not greater or equal).
+  Corrected only the scratch fixture to position 52; no product code changes.
+  Initial failed run retained as real-tool-smoke.log and real-tool-smoke/.
+- Nonfatal build warnings: two unused C++ helper functions, Python setup metadata/deprecation warnings,
+  and an R documentation CSS copy warning. These are not test failures and remain unresolved.
+
+Storage and repository:
+- Scratch artifacts: approximately 53 MiB.
+- Free disk after run: approximately 312 GiB; no rapid growth.
+- Repository worktree remained clean. No tracked source changes; no primary_testdata changes.
+
+Saved runners:
+- run-r-tests.R
+- run-python-tests.py
+- run-real-tool-smoke.R (creates a fresh fixture directory on each invocation)

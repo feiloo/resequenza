@@ -1,0 +1,61 @@
+SCANNED chr1: 465407 rows, 208887 variants, 10 oracle bins
+SCANNED chr2: 326274 rows, 140729 variants, 10 oracle bins
+SCANNED chr3: 280676 rows, 126056 variants, 10 oracle bins
+SCANNED chr4: 174041 rows, 71263 variants, 10 oracle bins
+SCANNED chr5: 215837 rows, 95652 variants, 10 oracle bins
+SCANNED chr6: 242063 rows, 115419 variants, 10 oracle bins
+SCANNED chr7: 292015 rows, 156470 variants, 10 oracle bins
+SCANNED chr8: 183848 rows, 89066 variants, 10 oracle bins
+SCANNED chr9: 193919 rows, 88932 variants, 10 oracle bins
+SCANNED chr10: 175552 rows, 72069 variants, 10 oracle bins
+SCANNED chr11: 260285 rows, 114680 variants, 10 oracle bins
+SCANNED chr12: 238301 rows, 97621 variants, 10 oracle bins
+SCANNED chr13: 78456 rows, 32479 variants, 10 oracle bins
+SCANNED chr14: 177614 rows, 89236 variants, 10 oracle bins
+SCANNED chr15: 169900 rows, 76069 variants, 10 oracle bins
+SCANNED chr16: 221688 rows, 116338 variants, 10 oracle bins
+SCANNED chr17: 263572 rows, 120321 variants, 10 oracle bins
+SCANNED chr18: 83152 rows, 38449 variants, 10 oracle bins
+SCANNED chr19: 291287 rows, 141043 variants, 10 oracle bins
+SCANNED chr20: 128832 rows, 62097 variants, 10 oracle bins
+SCANNED chr21: 42384 rows, 16300 variants, 10 oracle bins
+SCANNED chr22: 131549 rows, 69447 variants, 10 oracle bins
+SCANNED chrX: 130398 rows, 46497 variants, 10 oracle bins
+SCANNED chrY: 154 rows, 90 variants, 8 oracle bins
+ORACLE chr1: 10 bins passed
+ORACLE chr2: 10 bins passed
+ORACLE chr3: 10 bins passed
+ORACLE chr4: 10 bins passed
+ORACLE chr5: 10 bins passed
+ORACLE chr6: 10 bins passed
+ORACLE chr7: 10 bins passed
+ORACLE chr8: 10 bins passed
+ORACLE chr9: 10 bins passed
+ORACLE chr10: 10 bins passed
+ORACLE chr11: 10 bins passed
+ORACLE chr12: 10 bins passed
+ORACLE chr13: 10 bins passed
+ORACLE chr14: 10 bins passed
+ORACLE chr15: 10 bins passed
+ORACLE chr16: 10 bins passed
+ORACLE chr17: 10 bins passed
+ORACLE chr18: 10 bins passed
+ORACLE chr19: 10 bins passed
+ORACLE chr20: 10 bins passed
+ORACLE chr21: 10 bins passed
+ORACLE chr22: 10 bins passed
+ORACLE chrX: 10 bins passed
+ORACLE chrY: 8 bins passed
+{
+  "scope": "All seqz rows; deterministic sampled-bin independent oracle",
+  "legacy_rows": 4767204,
+  "legacy_gc_changes": 40307,
+  "legacy_gc_changes_explained_by_PRE001": 40307,
+  "legacy_boundary_row_reorders": 42819,
+  "status": "PASS",
+  "sampled_bins": 238,
+  "sampled_seqz_rows": 635,
+  "sampled_matched_pileup_positions": 12115,
+  "total_seqz_rows": 4767204,
+  "total_variants": 2185210
+}

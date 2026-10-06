@@ -1,42 +1,37 @@
-# Redesign Simplification Suggestions
+# Redesign Simplification Status and Backlog
 
-## 1) Remove Unused Functions
-- Remove `iter_fasta_windows` from `sequenza-utils_redesign/sequenza/mpile2seqz_binning.py` (currently unused).
+Last reviewed: 2026-10-06. These are maintenance items, not open findings in the
+primary correctness audit. Several original suggestions were already
+implemented or superseded by the native C++ production backend.
 
-## 2) Remove Dead Branches
-- Simplify `open_pileup(...)` in `sequenza-utils_redesign/sequenza/mpile2seqz_binning.py` by dropping the empty-region fallback path.
-- Upstream logic already resolves non-empty regions or raises.
+## Original suggestions reconciled with current source
 
-## 3) Unify Serial and Parallel Paths
-- Merge `write_parallel_binned_seqz(...)` and `write_serial_binned_seqz(...)` into one execution path that only switches executor mode.
-- This reduces duplicate control flow and lowers maintenance burden.
+| Suggestion | Current state |
+|---|---|
+| Remove unused production `iter_fasta_windows` | Done; it is absent from the production module. A separate test-fixture helper remains intentionally. |
+| Drop empty-region fallback in `open_pileup` | Done; empty region lists fail explicitly. |
+| Unify separate serial/parallel writers | Done/superseded; native production dispatch shares one path. The Python reference writer also shares task creation. |
+| Replace positional Python worker tuples | Partly superseded: native production uses typed `RegionTask`, but the Python reference worker still uses positional tuples. |
+| Remove old command-token and `gc_wiggle` shims | Done; one default preprocessing command remains. The newer deprecated `--samtools` option is a separate compatibility decision. |
+| Document whole-chromosome CLI scope | Done; help explicitly rejects coordinate ranges. |
+| Deduplicate tabix error handling | Native indexing/listing use shared helpers; Python wrappers delegate to them. Tabix remains an external subprocess dependency. |
+| Simplify `misc.py` compatibility plumbing | Done; context-managed `indexed_pileup` replaces the old class, and the legacy `kill_subproc`/future-import patterns are absent there. |
 
-## 4) Replace Tuple Task Payloads
-- Replace positional tuple task payloads in worker dispatch with a typed `dataclass`.
-- Removes brittle unpacking and improves readability and safety.
+## Remaining maintenance tasks
 
-## 5) Remove CLI Compatibility Shims
-- In `sequenza-utils_redesign/sequenza/main.py`, drop backward-compat behavior:
-  - no-op stripping of `mpile2seqz_binning` token
-  - custom `gc_wiggle` compatibility error path
-- Keep a single clean default CLI.
+1. Convert Python reference-worker tuple payloads to named fields if that
+   reference path is retained; keep it clearly separate from production.
+2. Review removal of the deprecated no-op `--samtools` preprocessing option
+   as an explicit compatibility change.
+3. Resolve or explicitly track build/package warnings: unused C++ helpers,
+   legacy Python setup metadata, and environment-dependent R documentation.
+4. Keep one accurate status index and distinguish historical verification
+   snapshots from current acceptance evidence.
+5. Expand focused native/error/resource-failure coverage where needed.
+6. Reconcile the older pileup-only plan with test fixtures: some tests still
+   bootstrap tiny BAM/pileup inputs using bwa/samtools. Deterministic committed
+   pileup fixtures could simplify this without changing the production design.
 
-## 6) Align CLI Contract with Actual Behavior
-- Parser currently documents chromosome regions like `chr:start-end`, but code rejects coordinate regions.
-- Restrict CLI help/validation to whole chromosomes only, and enforce canonical naming in one place.
-
-## 7) Deduplicate Tabix Subprocess Error Handling
-- Consolidate common subprocess error wrapping used by:
-  - `tabix_index_pileup(...)`
-  - `tabix_list_chromosomes(...)`
-- Use one helper for consistent, shorter code.
-
-## 8) Simplify `misc.py` Runtime Compatibility Code
-- Remove legacy compatibility patterns that are no longer needed:
-  - `from __future__ import division`
-  - fallback logic in `kill_subproc(...)`
-- Replace `indexed_pileup` class with a contextmanager-style generator to reduce boilerplate.
-
-## Recommended First Cleanup Pass
-- Start with items: **1, 2, 3, 6**.
-- These are high-impact, low-risk simplifications.
+Correctness validation takes priority over cosmetic cleanup. See
+[production_readyness.md](production_readyness.md) for the active release
+backlog; do not reintroduce legacy defects to make equality tests green.

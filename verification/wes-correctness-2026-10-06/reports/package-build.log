@@ -1,0 +1,21 @@
+[WARN] Falling back to ulimit -v 67108864 KB; this is per process, not a process-tree memory cap.
+[INFO] Verifying committed hg38 cytoband source checksum
+cytoBand.txt.gz: OK
+[INFO] Regenerating minimized hg38 cytobands
+[OK] Prepared minimized cytobands source: /root/sequenza1/ephemeral_build_testdata/wes-correctness.aPU8SC/package/prepared-cytobands/hg38-cytobands-minimal.R.tmp.xgcL08 (862 rows)
+[OK] Reproduced minimized cytobands: /root/sequenza1/ephemeral_build_testdata/wes-correctness.aPU8SC/package/prepared-cytobands/hg38-cytobands-minimal.R
+[INFO] Staging package copy: /root/sequenza1/ephemeral_build_testdata/wes-correctness.aPU8SC/package/sequenza_redesign
+[INFO] Composing sequenza_core source from: /root/sequenza1/sequenza-utils_redesign/sequenza_core
+[INFO] Building CRAN-style source tarball
+* checking for file ‘/root/sequenza1/ephemeral_build_testdata/wes-correctness.aPU8SC/package/sequenza_redesign/DESCRIPTION’ ... OK
+* preparing ‘sequenza’:
+* checking DESCRIPTION meta-information ... OK
+* cleaning src
+* checking for LF line-endings in source and make files and shell scripts
+* checking for empty or unneeded directories
+Removed empty directory ‘sequenza/tests/testthat/_snaps’
+* looking to see if a ‘data/datalist’ file should be added
+* building ‘sequenza_3.0.0.tar.gz’
+
+[OK] Built tarball: /root/sequenza1/ephemeral_build_testdata/wes-correctness.aPU8SC/package/dist/sequenza_3.0.0.tar.gz
+[OK] Staged package dir: /root/sequenza1/ephemeral_build_testdata/wes-correctness.aPU8SC/package/sequenza_redesign

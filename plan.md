@@ -1,5 +1,22 @@
 # Sequenza Modernization Plan
 
+## Current status (2026-10-06)
+
+This is the original roadmap, not a list of wholly unimplemented features.
+The shared C++ backend, direct R binding, pileup-first production workflow,
+vendored segmentation, composed source package, reference/sex validation, and
+manifest-backed caches are implemented. All primary correctness-audit findings
+are fixed. The fresh local baseline and scoped, cached-input WES correctness
+checks passed. The WES weighted-density warnings, fresh strict package check,
+repeatability, upstream validation, and broader release gates remain. See
+`production_readyness.md` for priorities and
+[current WES evidence](verification/wes-correctness-2026-10-06/README.md).
+
+Some original cleanup aspirations remain partial: Python unit fixtures still
+use tiny bwa/samtools-generated BAMs, and the Python reference worker retains
+tuple payloads. Do not confuse these with BAM support in the production
+pileup-first API. Container/distro work is paused; no WGS is currently requested.
+
 ## Objective
 Get Sequenza running reliably on a demo/test case, then progressively simplify and harden the stack, improve packaging, optimize performance, and finally evaluate a partial/full port to Python or C++.
 

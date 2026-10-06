@@ -1,0 +1,47 @@
+[WARN] Falling back to ulimit -v 67108864 KB; this is per process, not a process-tree memory cap.
+segments = 380 
+mutations = 4700 
+female_Y_segments = 0 
+nonfinite_segment_scores = 0 
+normalized_gc_histogram_entries_verified = 86619 
+raw_gc_histogram_entries_verified = 92531 
+Independent interval/statistics checks passed: chr1 
+Independent interval/statistics checks passed: chr2 
+Independent interval/statistics checks passed: chr3 
+Independent interval/statistics checks passed: chr4 
+Independent interval/statistics checks passed: chr5 
+Independent interval/statistics checks passed: chr6 
+Independent interval/statistics checks passed: chr7 
+Independent interval/statistics checks passed: chr8 
+Independent interval/statistics checks passed: chr9 
+Independent interval/statistics checks passed: chr10 
+Independent interval/statistics checks passed: chr11 
+Independent interval/statistics checks passed: chr12 
+Independent interval/statistics checks passed: chr13 
+Independent interval/statistics checks passed: chr14 
+Independent interval/statistics checks passed: chr15 
+Independent interval/statistics checks passed: chr16 
+Independent interval/statistics checks passed: chr17 
+Independent interval/statistics checks passed: chr18 
+Independent interval/statistics checks passed: chr19 
+Independent interval/statistics checks passed: chr20 
+Independent interval/statistics checks passed: chr21 
+Independent interval/statistics checks passed: chr22 
+Independent interval/statistics checks passed: chrX 
+segment_statistics_verified = 380 
+ratio_observations_at_segment_starts = 389 
+weighted_density_bandwidth_warnings = 380 
+segment_CN_states_and_scores_verified = 380 
+purity_ploidy_grid_points_verified = 5551 
+fit_segments = 186 
+cellularity = 1 
+ploidy = 3.2 
+legacy_segments = 380 
+legacy_nonfinite_segment_scores = 9 
+legacy_only_Y_segments = 0 
+shared_legacy_intervals = 378 
+GC_ablation_explained_new_intervals = 2 
+GC_ablation_explained_replaced_legacy_intervals = 2 
+changed_total_CN_on_shared_intervals = 24 
+changed_allele_CN_on_shared_intervals = 28 
+status = PASS_WITH_RECORDED_DENSITY_WARNINGS 

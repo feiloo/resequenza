@@ -3,15 +3,38 @@
 ## Document Status
 
 - Audit date: 2026-07-15
-- Last remediation update: 2026-08-24
+- Last status review: 2026-10-06
+- Remediation history: 2026-07 through 2026-08; all primary fixes implemented
 - Repository branch at audit time: `production_readyness`
-- Status: all primary findings fixed in the rewrite; release-scale WES/WGS
-  revalidation remains
+- Status: all primary findings fixed in the rewrite; current cached-input WES
+  correctness checks passed; broader release/WGS validation remains
 - Scope: functional and scientific correctness of the original Sequenza path and
   the rewrite/port currently represented by `sequenza_redesign` and
   `sequenza_core`
 - Primary concern: correctness of CNV preprocessing, segmentation, purity/ploidy
   fitting, allele-specific copy-number assignment, and result reuse
+
+Current local evidence (2026-10-06, application source `1cb87d8`): fresh native,
+R, and Python builds; 1 CTest, 51 R blocks / 356 expectations, 32 focused Python
+tests, and both CLI/cache contracts passed. A real bgzip/tabix synthetic run
+matched explicit expected rows and serial/eight-worker outputs without FASTA
+subprocess calls. No tests skipped on the final runs. That small baseline was
+not a new strict package check, WES/WGS validation, or container-runtime result. See
+`production_readyness.md` for current gates; older failure examples and dated
+verification below remain historical evidence, not open-bug status.
+
+Subsequent WES validation (2026-10-06): a fresh eight-worker pileup-to-results
+run passed using hash-verified historical pileups and reference. Independent
+checks covered 238 reconstructed bins, all 380 segment statistics/CN scores,
+and all 5,551 fitting-grid points. All 4,767,204 seqz rows were inspected;
+40,307 GC changes and two shifted chr15 intervals were explained by PRE-001,
+and boundary-count changes on shared intervals by CNV-004. All current segment
+scores are finite, versus nine nonfinite legacy scores. See the
+[WES evidence and limitations](verification/wes-correctness-2026-10-06/README.md).
+This does not establish BAM-to-pileup correctness, independent biological
+accuracy, full-run repeatability, or container/WGS behavior. Extraction emitted
+5,105 identical weighted-density bandwidth warnings under R 4.5.3; reviewing
+that statistical policy remains open. No legacy baseline was overwritten.
 
 This document is the defect register and remediation plan produced by a focused
 source and behavior audit. It is not a claim that every possible statistical or
@@ -71,7 +94,7 @@ from the supported interface, and the package tests are proven to execute.
 | PRE-001 | High | Inherited | Boundary variants receive the preceding bin's GC value | Fixed in rewrite |
 | OPS-001 | High | Rewrite | Partial or stale outputs can be treated as valid cache entries | Fixed |
 | PRE-002 | High | Inherited and rewrite-exposed | Tumor, normal, and FASTA reference consistency is not enforced | Fixed in rewrite |
-| QA-001 | High | Rewrite test gate | The strict package path can silently skip all `testthat` tests | Fixed; strict suite green |
+| QA-001 | High | Rewrite test gate | The strict package path can silently skip all `testthat` tests | Fixed; historical strict pass recorded |
 | CNV-003 | Medium | Inherited | Missing ratios remain in the weighted denominator | Fixed in rewrite |
 | CNV-004 | Medium | Inherited | Segment-start observations can be dropped | Fixed in rewrite |
 | CNV-005 | Medium | Inherited/vendored | Fast segmentation fails on canonical `chr...` names | Fixed |
@@ -98,14 +121,16 @@ The audit followed data through these layers:
 
 ### Not Included
 
-This audit did not establish clinical validity or compare calls against an
-independent truth set. It also did not perform a new full WES or full WGS run.
-Those are later acceptance gates after the deterministic defects below are
-fixed.
+The original July audit did not establish clinical validity, compare calls
+against an independent truth set, or perform a new full WES/WGS run. The later
+October cached-input WES validation is recorded separately above. Independent
+truth-set, upstream BAM-to-pileup, and WGS acceptance work remains.
 
 The following areas need separate statistical or domain review:
 
 - calibration of purity/ploidy likelihood thresholds
+- weighted-density bandwidth selection (5,105 extraction warnings in the
+  2026-10-06 WES run; repeat statistics agree, but that is not policy validation)
 - expected CN accuracy against truth-labelled tumors
 - sensitivity to tumor purity, subclonality, coverage, and mapping artifacts
 - expected behavior in highly rearranged or aneuploid genomes
@@ -1485,7 +1510,10 @@ The rewrite is ready for a production-release decision only when:
 
 ## Immediate Next Action
 
-Classify and review the expected PRE-001-driven WES differences against
-independent intermediate values, then rebaseline the corrected fixture. After
-that, run the guarded clean WES, chromosome-scoped WGS, and full WGS smoke
-sequence without weakening cache validation or storage safeguards.
+Review the October WES evidence and the weighted-density bandwidth policy,
+then run a fresh strict package check. The cached-input WES correctness gate
+has passed with the recorded warnings; promotion of a versioned corrected
+fixture and durable archival of the large outputs remain explicit review steps.
+Full-run repeatability, upstream BAM-to-pileup validation, independent truth
+sets, and later WGS/platform gates remain. Do not weaken cache validation or
+storage safeguards, and do not resume paused container work implicitly.

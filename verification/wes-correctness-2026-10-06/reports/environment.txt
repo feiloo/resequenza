@@ -1,0 +1,14 @@
+package fedora-release is not installed
+R-core-4.5.3-1.fc42.aarch64
+package R-devel is not installed
+R-testthat-3.2.3-1.fc42.aarch64
+gcc-15.2.1-7.fc42.aarch64
+gcc-c++-15.2.1-7.fc42.aarch64
+cmake-3.31.11-1.fc42.aarch64
+htslib-1.23.1-1.fc42.aarch64
+htslib-devel-1.23.1-1.fc42.aarch64
+htslib-tools-1.23.1-1.fc42.aarch64
+samtools-1.23.1-1.fc42.aarch64
+python3-3.13.13-1.fc42.aarch64
+package zlib-devel is not installed
+procps-ng-4.0.4-6.fc42.1.aarch64
