@@ -1,0 +1,31 @@
+Internal ctest changing into directory: /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/core
+UpdateCTestConfiguration  from :/root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/core/DartConfiguration.tcl
+Parse Config file:/root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/core/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/core/DartConfiguration.tcl
+Parse Config file:/root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/core/DartConfiguration.tcl
+Test project /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/core
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: sequenza_core_region_selection
+
+1: Test command: /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/core/sequenza_core_region_selection_test
+1: Working Directory: /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/core
+1: Test timeout computed to be: 1500
+1/2 Test #1: sequenza_core_region_selection ....   Passed    0.00 sec
+test 2
+    Start 2: sequenza_core_pileup_validation
+
+2: Test command: /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/core/sequenza_core_pileup_validation_test
+2: Working Directory: /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/core
+2: Test timeout computed to be: 1500
+2: 39 grammar cases and both native entry points passed
+2/2 Test #2: sequenza_core_pileup_validation ...   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.01 sec

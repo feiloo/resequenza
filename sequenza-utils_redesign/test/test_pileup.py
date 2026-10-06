@@ -43,6 +43,35 @@ class TestPileup(unittest.TestCase):
 
 class TestPileupGrammar(unittest.TestCase):
 
+    def test_malformed_qualities_and_markers_are_rejected(self):
+        for bases, qualities in (
+                ('.' * 20, 'I'), ('.', 'II'), ('<A', 'I'), ('#A', 'I'),
+                ('^', 'I'), ('^I', 'I'), ('$A', 'I'), ('.$$', 'I'),
+                ('.+', 'I'), ('.+0', 'I'), ('.+2A', 'I'),
+                ('.+99999999999999999999A', 'I'), ('.-1*', 'I'),
+                ('.', ' '), ('?', 'I')):
+            with self.subTest(bases=bases, qualities=qualities):
+                with self.assertRaises(ValueError):
+                    c_pileup.acgt(pileup=bases, quality=qualities, depth=20,
+                                  reference='C')
+
+    def test_indels_and_read_markers_do_not_consume_qualities(self):
+        result = c_pileup.acgt(pileup='^].+3A*#-2nn$A', quality='I!',
+                              depth=2, reference='C')
+        self.assertEqual([result[base] for base in 'ACGT'], [0, 1, 0, 0])
+
+    def test_reverse_deletion_consumes_quality_without_counting(self):
+        result = c_pileup.acgt(pileup='#A', quality='I!', depth=2, reference='C')
+        self.assertEqual([result[base] for base in 'ACGT'], [0, 0, 0, 0])
+
+    def test_zero_depth_and_text_line_endings(self):
+        for bases, qualities, depth in (('*', '*', 0), ('', '', 0),
+                                        ('.', '!\n', 1), ('.', '!\r\n', 1)):
+            with self.subTest(bases=bases, qualities=qualities):
+                result = c_pileup.acgt(pileup=bases, quality=qualities,
+                                      depth=depth, reference='C')
+                self.assertEqual([result[base] for base in 'ACGT'], [0, 0, 0, 0])
+
     def test_reference_skips_consume_quality_without_counting(self):
         for skip in ('<', '>'):
             with self.subTest(skip=skip):

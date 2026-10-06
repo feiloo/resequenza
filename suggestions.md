@@ -31,8 +31,8 @@ implemented or superseded by the native C++ production backend.
 4. Keep one accurate status index and distinguish historical verification
    snapshots from current acceptance evidence.
 5. Expand focused native/error/resource-failure coverage where needed. The new
-   small failure suite passes 9/11; PRE-004 and OPS-002 are open correctness/
-   lifecycle findings in `bug_audit.md`, not cosmetic maintenance.
+   small failure suite now passes 21/21 in five runs; PRE-004 and OPS-002 are
+   fixed. Preserve those regressions when refactoring parser/worker code.
 6. Reconcile the older pileup-only plan with test fixtures: some tests still
    bootstrap tiny BAM/pileup inputs using bwa/samtools. Deterministic committed
    pileup fixtures could simplify this without changing the production design.

@@ -6,8 +6,8 @@
 - Last status review: 2026-10-06
 - Remediation history: 2026-07 through 2026-08; all original primary fixes implemented
 - Repository branch at audit time: `production_readyness`
-- Status: all original primary findings fixed in the rewrite; two new medium
-  findings PRE-004 and OPS-002 remain open; broader release/WGS validation remains
+- Status: all original primary findings and follow-up findings PRE-004/OPS-002
+  fixed in the rewrite; broader release/WGS validation remains
 - Scope: functional and scientific correctness of the original Sequenza path and
   the rewrite/port currently represented by `sequenza_redesign` and
   `sequenza_core`
@@ -47,6 +47,15 @@ reports were retained; no large artifacts were archived. New real-tool/failure
 tests passed 9/11 and exposed PRE-004 and OPS-002 below. Application code and the
 bandwidth policy were unchanged. These new findings are not covered by the
 historical statement that the original audit fixes are complete.
+
+Subsequent requested fixes (2026-10-06, on base `646820f`) close both follow-up
+findings. The expanded failure suite passes 21/21 in five consecutive runs;
+2 CTests, 37 focused Python tests, and all 356 R expectations pass. The fresh
+full strict check still reports 1 warning and 3 notes, with both manuals OK.
+The new parser also matches independent base/strand counts on all 177,004
+rows of the pinned WES subsets. See the
+[fix evidence](verification/pre004-ops002-2026-10-06/README.md). The earlier
+full-WES evidence has not been relabelled as a run of these latest changes.
 
 This document is the defect register and remediation plan produced by a focused
 source and behavior audit. It is not a claim that every possible statistical or
@@ -93,7 +102,7 @@ The original audit identified (all implemented in the rewrite):
 - 6 medium-severity functional defects
 - 3 lower-priority hardening issues
 
-The October follow-up adds two open medium findings, listed separately below.
+The October follow-up added two medium findings, now fixed and listed below.
 
 The rewrite must not be called production-ready until all critical and high
 findings are fixed, the affected medium findings are either fixed or removed
@@ -120,24 +129,33 @@ from the supported interface, and the package tests are proven to execute.
 
 | ID | Severity | Scope | Summary | Status |
 |---|---|---|---|---|
-| PRE-004 | Medium | Native pileup parsing | Truncated quality strings are accepted and a partition manifest is published | Open; regression fails |
-| OPS-002 | Medium | Upstream pileup orchestration | Parent-only SIGTERM leaves chromosome workers running | Open; regression fails |
+| PRE-004 | Medium | Native pileup parsing | Truncated quality strings are accepted and a partition manifest is published | Fixed; expanded regressions pass |
+| OPS-002 | Medium | Upstream pileup orchestration | Parent-only SIGTERM leaves chromosome workers running | Fixed; cancellation/failure regressions pass |
 
 ### PRE-004: Truncated base qualities are accepted
 
-The real R/native preprocessing entry point accepts a six-column row with
-depth 20, twenty reference-match bases, and only one quality character. It
-returns success and publishes a partition manifest instead of rejecting the
+**Fixed 2026-10-06.** A shared validator checks supported mpileup grammar and
+exact base-quality consumption before coverage filtering or partition commit.
+The preflight also validates unmatched tails after the other sample's EOF.
+Native direct/streaming paths and the Python count binding reject truncation,
+excess qualities, bad markers, and malformed/overflowing indels. Valid read
+markers, indels, skips, ambiguous bases, deletion placeholders (including `#`),
+and zero-depth placeholders remain supported. No bandwidth/model change.
+
+Original reproduction: the real R/native preprocessing entry point accepted
+a six-column row with depth 20, twenty reference-match bases, and only one
+quality character. It
+returned success and published a partition manifest instead of rejecting the
 malformed input. The corresponding valid-input control passes.
 
-`parse_pileup_row_text_native()` in
-`sequenza-utils_redesign/sequenza_core/src/core.cpp` checks columns and parses
-scalar fields but does not validate base/quality consumption. The parser in
-`src/parsers.cpp` assigns quality -1 after the quality string ends and silently
-excludes subsequent bases. This can discard observations without reporting
+Before the fix, `parse_pileup_row_text_native()` in
+`sequenza-utils_redesign/sequenza_core/src/core.cpp` checked columns and parsed
+scalar fields but did not validate base/quality consumption. The parser in
+`src/parsers.cpp` assigned quality -1 after the quality string ended and silently
+excluded subsequent bases. This could discard observations without reporting
 input corruption. The pinned valid WES run has not been shown to be affected.
 
-Required fix: validate pileup grammar and quality consumption, including
+Implemented fix: validate pileup grammar and quality consumption, including
 indels, start/end markers, deletion placeholders, and reference skips; reject
 inconsistent input before output commit. Comparing raw string lengths is not
 sufficient. Regression:
@@ -145,25 +163,30 @@ sufficient. Regression:
 
 ### OPS-002: Parent-only interruption leaves workers alive
 
-With two chromosome workers active, SIGTERM sent only to `compute_pileup.sh`
-makes the runner exit 143 without a committed cache, but both workers remain
-alive after the test's two-second shutdown deadline. The same test targeting
-the whole isolated process group passes. The harness then kills its entire
-owned group even after failure, so no test workers are intentionally left
-running.
+**Fixed 2026-10-06.** Bash job control isolates each chromosome job; tools and
+descendants stay in that job's group. EXIT cleanup snapshots the owned job
+table, sends TERM, escalates to KILL after a bounded grace period, waits for
+children, then removes temporary parts. INT/TERM and worker-failure exits share
+that cleanup. Merge/index operations use interruptible waits as well. No new
+runtime dependency was added and no caller-wide process group is signalled.
 
-The shell traps call `cleanup()` to remove the temporary directory, but do
-not terminate and reap the background worker pipelines. Surviving workers
-can continue consuming CPU/I/O and writing already-open files after apparent
-cancellation. This is an upstream lifecycle defect, not a recurrence of the
+Original reproduction: with two chromosome workers active, SIGTERM sent only
+to `compute_pileup.sh` made the runner exit 143 without a committed cache, but
+both workers remained alive after the test's two-second shutdown deadline.
+The same test targeting the whole isolated process group passed. The original
+harness killed its entire owned group even after failure, leaving no active
+test workers behind.
+
+Before the fix, the shell traps called `cleanup()` to remove the temporary
+directory, but did not terminate and reap the background worker pipelines.
+Surviving workers could continue consuming CPU/I/O and writing already-open
+files after apparent cancellation. This was an upstream lifecycle defect, not a recurrence of the
 fixed in-process HTSlib FASTA deadlock.
 
-Required fix: track and terminate owned worker processes, then wait for them
-before cleanup, including signal/error paths. Until fixed, run this upstream
-step in an owned process group and cancel the whole group. Regressions:
-`test_parent_interrupt_cleans_up_workers` (fails) and
-`test_process_group_interrupt_cleans_up_workers` (passes) in
-`tests/test-pipeline-failures.py`.
+Regressions now pass for parent-only TERM/INT, whole-group cancellation,
+TERM-ignoring workers and grandchildren, sibling failure, indexer interruption,
+and ordered output with fast parallel workers. The original parent-only and
+whole-group tests both pass in `tests/test-pipeline-failures.py`.
 
 Both findings are based on deterministic tiny fixtures, not WGS or large
 fault-injection artifacts. Missing columns, nonnumeric depth, worker failure,
@@ -1627,13 +1650,15 @@ The rewrite is ready for a production-release decision only when:
 
 ## Immediate Next Action
 
-Fix PRE-004 and OPS-002 against the recorded failing tests. The fresh strict
-package check and its review are complete, with one warning and three notes
-still recorded; release identity/version and portability decisions remain.
+PRE-004 and OPS-002 are fixed and their expanded regressions pass. The fresh
+strict package check and its review are complete, with one warning and three
+notes still recorded; release identity/version and portability decisions remain.
 The original BAF bandwidth policy is retained, not awaiting implementation.
 
-WES differences are reviewed as a scoped regression reference; exact
+WES differences are reviewed as a scoped regression reference; the earlier
 pileup-to-results repeatability and bounded upstream BAM comparisons passed.
+Refresh the full WES gate on the new fixes before release; current fix evidence
+includes only tiny end-to-end runs and read-only WES parser-subset checks.
 No legacy fixture was replaced and no large artifacts were archived, per user
 direction. Broader synthetic/truth-set validation, WGS, containers, and
 maintenance remain separate steps. Do not weaken cache validation or storage

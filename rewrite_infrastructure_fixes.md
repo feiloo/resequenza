@@ -13,11 +13,31 @@ incorrectness, partial-output reuse, stale native installations, false equality
 cache hits, skipped R tests, unsafe cleanup, unsafe R/C++ error propagation, and
 non-reproducible cytoband packaging.
 
-The original fixes are implemented, but the October follow-up exposed two
-additional open findings: malformed base-quality acceptance (PRE-004) and
-parent-only upstream cancellation leaving workers alive (OPS-002). See
+The original fixes are implemented. The October follow-up exposed two
+additional findings, now also fixed: malformed base-quality acceptance
+(PRE-004) and parent-only upstream cancellation leaving workers alive (OPS-002). See
 [bug_audit.md](bug_audit.md#follow-up-findings-2026-10-06); the historical
 implementation descriptions below do not imply all failure modes are covered.
+
+## Follow-up Parser and Cancellation Fixes
+
+PRE-004 adds one shared mpileup grammar/quality validator to native row parsing,
+direct native seqz calls, and the Python count binding. It runs before coverage
+filtering; preflight also validates unmatched tails. Read/indel markers do not
+consume qualities, while skips, deletion placeholders, and ambiguous bases do.
+Malformed lengths, markers, payloads, and short/extra qualities fail explicitly.
+
+OPS-002 gives asynchronous upstream jobs separate process groups using Bash
+job control. Cleanup uses the live job table, sends TERM then bounded KILL,
+waits for children, and only then removes temporary files. Worker failure
+stops siblings; parent-only INT/TERM also interrupt merge/index waits. It does
+not signal the caller's process group or add a runtime dependency.
+
+See [fix evidence](verification/pre004-ops002-2026-10-06/README.md): 21 failure
+tests passed in five runs, 2 CTests and 37 Python tests passed, all 356 R
+expectations passed, and 177,004 pinned WES-subset rows matched independent
+counts. The full strict check retains its 1 warning / 3 notes. No full WES,
+WGS, or container rerun is claimed for these fixes.
 
 ## Mpileup Reference-Skip Parsing
 
@@ -371,8 +391,9 @@ explicitly retained, with no warning suppression, as a
 
 The follow-up completed the full strict check and review, exact WES repeatability,
 independent result recheck, and 192 original-BAM window comparisons. It retained
-only small evidence, not large artifacts. The new failure suite passed 9/11:
-PRE-004 and OPS-002 require fixes. Strict package findings now include a CRAN
+only small evidence, not large artifacts. That failure suite initially passed
+9/11; PRE-004 and OPS-002 have since been fixed with the evidence above.
+Strict package findings still include a CRAN
 incoming warning and notes for clock verification, compiler flags, and `stderr`;
 the historical `_exit` finding was not present in this fresh result.
 Broader synthetic/truth-set validation and WGS/platform gates remain separate

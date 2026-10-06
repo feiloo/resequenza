@@ -1,0 +1,26 @@
+test_compressor_enospc_does_not_commit_pileup (__main__.PipelineFailures.test_compressor_enospc_does_not_commit_pileup) ... ok
+test_disk_reserve_fails_before_output (__main__.PipelineFailures.test_disk_reserve_fails_before_output) ... ok
+test_fast_parallel_workers_keep_output_order (__main__.PipelineFailures.test_fast_parallel_workers_keep_output_order) ... ok
+test_native_accepts_markers_indels_skips_and_zero_depth (__main__.PipelineFailures.test_native_accepts_markers_indels_skips_and_zero_depth) ... ok
+test_native_file_size_limit_does_not_publish_manifest (__main__.PipelineFailures.test_native_file_size_limit_does_not_publish_manifest) ... ok
+test_native_rejects_excess_qualities (__main__.PipelineFailures.test_native_rejects_excess_qualities) ... ok
+test_native_rejects_malformed_tumor_qualities (__main__.PipelineFailures.test_native_rejects_malformed_tumor_qualities) ... ok
+test_native_rejects_malformed_unmatched_tail (__main__.PipelineFailures.test_native_rejects_malformed_unmatched_tail) ... ok
+test_native_rejects_missing_pileup_column (__main__.PipelineFailures.test_native_rejects_missing_pileup_column) ... ok
+test_native_rejects_nonnumeric_depth (__main__.PipelineFailures.test_native_rejects_nonnumeric_depth) ... ok
+test_native_rejects_truncated_indel (__main__.PipelineFailures.test_native_rejects_truncated_indel) ... ok
+test_native_rejects_truncated_qualities (__main__.PipelineFailures.test_native_rejects_truncated_qualities) ... ok
+test_native_valid_input_publishes_manifest (__main__.PipelineFailures.test_native_valid_input_publishes_manifest) ... ok
+test_parent_interrupt_cleans_up_workers (__main__.PipelineFailures.test_parent_interrupt_cleans_up_workers) ... ok
+test_parent_interrupt_kills_workers_ignoring_sigterm (__main__.PipelineFailures.test_parent_interrupt_kills_workers_ignoring_sigterm) ... ok
+test_parent_interrupt_stops_indexer (__main__.PipelineFailures.test_parent_interrupt_stops_indexer) ... ok
+test_parent_sigint_cleans_up_workers (__main__.PipelineFailures.test_parent_sigint_cleans_up_workers) ... ok
+test_process_group_interrupt_cleans_up_workers (__main__.PipelineFailures.test_process_group_interrupt_cleans_up_workers) ... ok
+test_real_bam_to_pileup_matches_direct_samtools (__main__.PipelineFailures.test_real_bam_to_pileup_matches_direct_samtools) ... ok
+test_worker_exit_does_not_commit_pileup (__main__.PipelineFailures.test_worker_exit_does_not_commit_pileup) ... ok
+test_worker_failure_stops_sibling_jobs (__main__.PipelineFailures.test_worker_failure_stops_sibling_jobs) ... ok
+
+----------------------------------------------------------------------
+Ran 21 tests in 4.071s
+
+OK

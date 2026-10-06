@@ -8,18 +8,21 @@ The three secondary hardening findings have also been addressed; HARD-002
 covers the explicit R/C++ error boundary, not every possible R allocation
 failure. The original Sequenza implementation remains a historical baseline.
 
-The follow-up failure tests exposed two new **open medium-severity findings**:
-PRE-004 (truncated base qualities are accepted) and OPS-002 (terminating only
-the upstream pileup runner leaves workers alive). Neither was fixed during
-this validation-only step. The failure-test gate is red: 9/11 tests passed.
+The follow-up findings PRE-004 (truncated base qualities) and OPS-002
+(parent-only cancellation leaving workers alive) are now fixed. The expanded
+real-tool/failure suite passes 21/21, repeated five times; historical 9/11
+failure evidence remains unchanged. See the
+[fix evidence](verification/pre004-ops002-2026-10-06/README.md).
 
 This is not yet a production-release or biological-accuracy claim. The remaining
-work includes those two defects, packaging, broader validation, and
-independent truth-set assessment. Original/rewrite equality alone is not a
+work includes packaging, broader validation, and independent truth-set
+assessment. Original/rewrite equality alone is not a
 correctness criterion: intentional fixes must change some legacy results.
 
-Application source at this status update: `1cb87d8` (the last application fix
-is `196bd9e`, replacing parallel FASTA subprocess reads with HTSlib).
+Latest fixes: PRE-004/OPS-002 changes on base revision `646820f`.
+The earlier full WES evidence used application source `1cb87d8`, including
+the `196bd9e` HTSlib deadlock fix. That full WES pipeline has not been rerun
+after these latest changes; current validation is recorded separately below.
 
 ## Implemented fixes and improvements
 
@@ -32,10 +35,14 @@ is `196bd9e`, replacing parallel FASTA subprocess reads with HTSlib).
 - CNV-005: canonical chromosome labels work in fast segmentation.
 - PRE-001/002/003: correct boundary-bin GC, normal/tumor/FASTA consistency and
   GRCh38 profile checks, and correct pileup reference-skip quality consumption.
+- PRE-004: shared, format-aware base/quality validation before coverage
+  filtering or partition commit; malformed unmatched input tails also fail.
 - IO-001: manifest-driven chromosome subsets; `canonical24` requires all
   autosomes and includes X/Y only where present in both inputs.
 - OPS-001: transactional seqz/pileup outputs, hash/provenance-backed caches,
   complete native source/build identities, and hard failure on corrupt caches.
+- OPS-002: isolated upstream job groups, bounded TERM/KILL cleanup and worker
+  waits before temporary-file removal; worker failures stop sibling jobs.
 - QA-001: missing `testthat` or zero executed package tests is an error.
 - HARD-001/002/003: restricted cleanup, safer explicit R error handling, and
   one checksum-verified, reproducible cytoband preparation path.
@@ -48,16 +55,17 @@ is `196bd9e`, replacing parallel FASTA subprocess reads with HTSlib).
 | Gate | Latest evidence | Scope / limitation |
 |---|---|---|
 | Fresh local source builds | Passed 2026-10-06 | C++ core, R package, Python bindings; local workspace only |
-| C++ CTest | 1/1 passed | Small chromosome-selection regression |
+| C++ CTest | 2/2 passed after fixes | Chromosome selection plus 39 grammar cases and direct native-entry checks |
 | R regressions | 51 blocks, 356 expectations passed | No failures, errors, skips, or test warnings |
-| Focused Python regressions | 32/32 passed | Includes isolated-HTSlib parallel preflight; not the complete integration suite |
+| Focused Python regressions | 37/37 passed after fixes | Includes grammar/binding checks and isolated-HTSlib parallel preflight; not the complete integration suite |
 | CLI and pileup-cache contracts | Both passed again in follow-up | Includes corruption rejection and failed output commit |
 | Real-tool preprocessing smoke | Passed | Real bgzip/tabix, eight synthetic contigs; 1 vs 8 workers byte-identical; 32 rows checked against explicit expected values |
 | Fresh strict package check | Completed: 0 errors, 1 warning, 3 notes | Full `--as-cran`, PDF/HTML manuals OK; 356 expectations, no skips; not warning-free |
-| WES correctness after all fixes | Passed scoped checks, 2026-10-06 | Fresh pileup-to-results run from hash-verified historical pileups; independent preprocessing samples, all segment calculations and the full fitting grid; weighted-density warnings recorded |
-| WES repeatability and evidence review | Passed; reviewed as a scoped regression reference | All 24 seqz partitions plus partition metadata and nine scientific tables byte-identical; only timestamp/path provenance differs; no legacy fixture replaced |
-| Upstream BAM-to-pileup | Passed bounded real-WES checks | 96 selected windows per sample, 192 original-BAM comparisons; parallel/subset/direct results agree; not a full BAM recomputation |
-| New real-tool/failure regressions | **9 passed, 2 failed** | PRE-004 and OPS-002 remain open; worker/compressor failure, disk reserve, file-size limit, and whole-group termination checks passed |
+| Full WES correctness before PRE-004/OPS-002 | Passed scoped checks, 2026-10-06 | Historical pileup-to-results run, independent preprocessing samples, all segment calculations and full fitting grid; not rerun after these latest fixes |
+| WES repeatability and evidence review before PRE-004/OPS-002 | Passed; scoped regression reference | All 24 seqz partitions plus partition metadata and nine scientific tables byte-identical; no legacy fixture replaced |
+| Upstream WES BAM-to-pileup before OPS-002 | Passed bounded comparisons | 96 selected windows per sample, 192 original-BAM comparisons; not a full BAM recomputation |
+| WES parser check after PRE-004 | 177,004 rows passed | Read-only, hash-pinned subsets; all base/strand counts match the independent parser; not a full WES rerun |
+| Real-tool/failure regressions after fixes | **21/21 passed, five consecutive runs** | Malformed normal/tumor inputs and tails, TERM/INT, stubborn descendants, sibling failure, indexer cancellation, output order, and prior resource/cache controls |
 | WGS / independent biological truth | Not established | Separate acceptance work |
 
 The local baseline logs and runners are currently under
@@ -103,19 +111,25 @@ WES-derived upstream subsets/pileups; the existing approximately 65 GiB of
 historical pileups were read, not copied or regenerated. Details and initial
 failed check attempts are preserved in the follow-up evidence.
 
+The subsequent PRE-004/OPS-002 fix validation rebuilt C++, R, and Python,
+reran the full strict package/manual check with unchanged findings and all
+356 expectations active, and repeated the real-tool serial/eight-worker smoke
+(32 explicitly checked rows). It used about 43 MiB of new scratch and generated
+no new WES BAM/pileup artifacts. No bandwidth/model changes were made.
+
 ## Remaining tasks, in priority order
 
-1. Fix PRE-004 and OPS-002 against the new failing regressions, then rerun the
-   affected local gates. Until OPS-002 is fixed, cancellation must terminate
-   the entire owned process group, not just the runner PID.
-2. Resolve the reviewed packaging/release decisions: submission identity and
+1. Resolve the reviewed packaging/release decisions: submission identity and
    version, URL checks, and native `stderr` portability. The full manual check
    and active-test check are complete, but the result is not warning-free.
    Unused C++ helpers, Python packaging deprecations, and the R.css copy warning
    remain maintenance items.
+2. Before release, refresh the full WES gate on the PRE-004/OPS-002 revision.
+   Current fix evidence covers tiny end-to-end runs and the pinned WES parser
+   subsets; do not relabel earlier full-WES evidence as a run of these changes.
 3. Extend independent synthetic parser-to-CNV and failure coverage beyond the
-   tested cases. Full WES pileup-to-results repeatability and bounded upstream
-   comparisons are complete; full original-BAM recomputation is not claimed.
+   tested cases. Earlier full WES repeatability and bounded upstream comparisons
+   passed; full original-BAM recomputation is not claimed.
    WES differences have been reviewed as a scoped regression reference, not
    biological truth. Large archival/fixture promotion requires a separate
    explicit decision and is not part of this requested step.

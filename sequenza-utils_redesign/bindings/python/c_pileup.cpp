@@ -1,5 +1,6 @@
 #include "common.h"
 #include "parsers.h"
+#include <string.h>
 
 static char module_doc[] = "This is a simple, module "
     "wrapping a C++ pileup parser";
@@ -28,6 +29,7 @@ static PyObject *main_parser(PyObject *module, PyObject *args,
 
     char* quality;
     char* pileup;
+    const char* validation_error;
 
 
     char reference;
@@ -60,6 +62,13 @@ static PyObject *main_parser(PyObject *module, PyObject *args,
         }
         reference = (char)reference_i;
     #endif
+
+    validation_error = pileup_validate(pileup, strlen(pileup),
+        quality, strlen(quality), depth);
+    if (validation_error != NULL) {
+        PyErr_SetString(PyExc_ValueError, validation_error);
+        goto except;
+    }
 
     ret = PyDict_New(); // new reference
     if (!ret || !PyDict_Check(ret)) {

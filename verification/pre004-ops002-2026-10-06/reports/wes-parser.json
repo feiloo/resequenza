@@ -1,0 +1,18 @@
+{
+  "scope": "Pinned WES subsets only; no new pileups or BAMs",
+  "samples": [
+    {
+      "sample": "normal",
+      "rows": 88206,
+      "sha256": "b2ce8c720ef81ca35b3826846eb65f3876a563f8dc46628d718d3409d1afbfd7",
+      "status": "PASS"
+    },
+    {
+      "sample": "tumor",
+      "rows": 88798,
+      "sha256": "4302026688dd857170272cbe997102d1fadcaf1d6b9670164186981a62c42a0f",
+      "status": "PASS"
+    }
+  ],
+  "status": "PASS_INDEPENDENT_COUNTS_AND_GRAMMAR"
+}

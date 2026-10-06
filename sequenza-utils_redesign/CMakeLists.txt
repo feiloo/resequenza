@@ -43,4 +43,17 @@ if(BUILD_TESTING)
         NAME sequenza_core_region_selection
         COMMAND sequenza_core_region_selection_test
     )
+    add_executable(sequenza_core_pileup_validation_test
+        tests/pileup_validation_test.cpp
+    )
+    target_include_directories(sequenza_core_pileup_validation_test PRIVATE
+        sequenza_core/src
+    )
+    target_link_libraries(sequenza_core_pileup_validation_test PRIVATE
+        sequenza::core
+    )
+    add_test(
+        NAME sequenza_core_pileup_validation
+        COMMAND sequenza_core_pileup_validation_test
+    )
 endif()

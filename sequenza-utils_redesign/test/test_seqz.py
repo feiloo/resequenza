@@ -127,6 +127,14 @@ class TestSeqz(unittest.TestCase):
                 'normal/tumor reference-base mismatch'):
             do_seqz_python(data)
 
+    def test_pre004_malformed_qualities_are_rejected_before_depth_filter(self):
+        valid = self.pileup_record('A', 20, '.' * 20, 'I' * 20)
+        bad = self.pileup_record('A', 20, '.' * 20, 'I')
+        for normal, tumor in ((bad, valid), (valid, bad)):
+            with self.subTest(normal=normal, tumor=tumor):
+                with self.assertRaisesRegex(ValueError, 'truncated qualities'):
+                    do_seqz((normal, tumor, 50), depth_sum=1000)
+
     def test_header(self):
         header = seqz_header()
         self.assertEqual(len(header), 14)

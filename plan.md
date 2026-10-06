@@ -6,16 +6,18 @@ This is the original roadmap, not a list of wholly unimplemented features.
 The shared C++ backend, direct R binding, pileup-first production workflow,
 vendored segmentation, composed source package, reference/sex validation, and
 manifest-backed caches are implemented. All original primary audit findings
-are fixed; follow-up tests exposed PRE-004 and OPS-002, both still open.
+are fixed; follow-up findings PRE-004 and OPS-002 are now fixed too, with
+21/21 failure tests passing in five runs.
 The fresh local baseline, scoped cached-input WES correctness, and exact WES
 repeatability checks passed. The original BAF bandwidth policy is retained as a
 [documented limitation](bug_audit.md#baf-bandwidth-policy-original-behavior-retained),
 with no estimator or warning-suppression change planned. The fresh full strict
 package check completed with 0 errors, 1 warning, 3 notes, and 356 expectations
 without skips. WES evidence review and bounded upstream validation are complete;
-no large artifacts were archived. Next are the two new defects and outstanding
-release decisions. See `production_readyness.md` for priorities and
-[follow-up evidence](verification/release-wes-2026-10-06/README.md).
+no large artifacts were archived. Current fixes pass local regressions and a
+read-only check of 177,004 WES parser rows. Release decisions and a full
+post-fix WES refresh remain. See `production_readyness.md` for priorities and
+[latest fix evidence](verification/pre004-ops002-2026-10-06/README.md).
 
 Some original cleanup aspirations remain partial: Python unit fixtures still
 use tiny bwa/samtools-generated BAMs, and the Python reference worker retains

@@ -1,0 +1,5 @@
+[WARN] Falling back to ulimit -v 67108864 KB; this is per process, not a process-tree memory cap.
+Smoke artifacts: /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/real-tool-smoke-5ccd273f98a7 
+serial: 1 workers, 1.121 seconds, 8 nonempty partitions
+parallel: 8 workers, 1.099 seconds, 8 nonempty partitions
+PASS: real bgzip/tabix + fresh R native backend; 1 vs 8 workers byte-identical; all 32 rows match explicit expected values; no samtools calls

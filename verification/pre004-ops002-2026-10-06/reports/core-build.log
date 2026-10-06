@@ -1,0 +1,10 @@
+[ 14%] Building CXX object CMakeFiles/sequenza_core.dir/sequenza_core/src/parsers.cpp.o
+[ 28%] Building CXX object CMakeFiles/sequenza_core.dir/sequenza_core/src/core.cpp.o
+[ 42%] Linking CXX static library libsequenza_core.a
+[ 42%] Built target sequenza_core
+[ 57%] Building CXX object CMakeFiles/sequenza_core_region_selection_test.dir/tests/region_selection_test.cpp.o
+[ 71%] Building CXX object CMakeFiles/sequenza_core_pileup_validation_test.dir/tests/pileup_validation_test.cpp.o
+[ 85%] Linking CXX executable sequenza_core_region_selection_test
+[ 85%] Built target sequenza_core_region_selection_test
+[100%] Linking CXX executable sequenza_core_pileup_validation_test
+[100%] Built target sequenza_core_pileup_validation_test

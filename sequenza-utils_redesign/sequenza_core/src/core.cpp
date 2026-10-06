@@ -202,6 +202,20 @@ bool parse_binned_row_text_native(const std::string& raw_line,
     return true;
 }
 
+bool validate_pileup_record(const PileupRow& row, NativeError* error) {
+    const char* diagnostic = pileup_validate(
+        row.pileup.data(), row.pileup.size(),
+        row.quality.data(), row.quality.size(), row.depth);
+    if (diagnostic == nullptr) {
+        return true;
+    }
+    error->type_name = "ValueError";
+    error->message = "invalid pileup at " +
+        (row.chromosome.empty() ? std::string("record") : row.chromosome) +
+        ":" + std::to_string(row.position) + ": " + diagnostic;
+    return false;
+}
+
 bool parse_pileup_row_text_native(const std::string& raw_line,
                                   PileupRow* out,
                                   NativeError* error) {
@@ -230,7 +244,7 @@ bool parse_pileup_row_text_native(const std::string& raw_line,
         error->message = "failed to parse pileup row fields";
         return false;
     }
-    return true;
+    return validate_pileup_record(*out, error);
 }
 
 struct TabixReader {
@@ -1238,6 +1252,21 @@ bool validate_region_reference_consistency_checked(
                 &normal_reader, &normal_row, &has_normal, error) ||
             !next_pileup_row(
                 &tumor_reader, &tumor_row, &has_tumor, error)) {
+            close_after_error();
+            return false;
+        }
+    }
+
+    // Even a non-overlapping tail must be syntactically valid. Otherwise a bad
+    // row after the other sample's EOF could escape the pre-commit preflight.
+    while (has_normal) {
+        if (!next_pileup_row(&normal_reader, &normal_row, &has_normal, error)) {
+            close_after_error();
+            return false;
+        }
+    }
+    while (has_tumor) {
+        if (!next_pileup_row(&tumor_reader, &tumor_row, &has_tumor, error)) {
             close_after_error();
             return false;
         }
@@ -2794,6 +2823,11 @@ bool do_seqz(const PileupRecord& normal,
              NativeError* error) {
     fields->clear();
     *has_output = false;
+
+    if (!validate_pileup_record(normal, error) ||
+        !validate_pileup_record(tumor, error)) {
+        return false;
+    }
 
     RegionTask task{};
     task.depth_sum = config.depth_sum;

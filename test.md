@@ -15,6 +15,9 @@ The [local follow-up](verification/release-wes-2026-10-06/README.md) completed a
 full strict package check, WES repeatability/review, and bounded upstream BAM
 comparisons. New failure tests exposed PRE-004 and OPS-002. None of these
 results changes the paused container-validation status.
+Those two defects are [now fixed](verification/pre004-ops002-2026-10-06/README.md)
+and pass local regressions; the latest fix checks are not a container or full
+WES rerun either.
 
 The CNV/preprocessing fixes deliberately change some original outputs.
 An equality failure must be investigated and classified; do not weaken the

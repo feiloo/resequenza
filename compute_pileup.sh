@@ -418,17 +418,44 @@ require_free_space_gb "$tmp_parent" "$min_free_gb" "pileup generation"
 
 tmp_dir="$(mktemp -d "${tmp_parent}/.$(basename "$output").parts.XXXXXX")"
 cleanup() {
+  local pid attempt alive
+  local -a owned_jobs=()
+  # Snapshot Bash's job table, not a historical PID list (completed PIDs may
+  # have been reused). Job control below gives each job its own process group.
+  # This also covers a signal arriving between a launch and saving $!.
+  trap '' INT TERM
+  mapfile -t owned_jobs < <(jobs -p)
+  for pid in "${owned_jobs[@]}"; do
+    kill -TERM -- "-$pid" 2>/dev/null || true
+  done
+  # Allow normal tools to shut down; bound cleanup if a worker ignores TERM.
+  for ((attempt = 0; attempt < 20; ++attempt)); do
+    alive=0
+    for pid in "${owned_jobs[@]}"; do
+      if kill -0 -- "-$pid" 2>/dev/null; then
+        alive=1
+      fi
+    done
+    [[ "$alive" -eq 1 ]] || break
+    sleep 0.05
+  done
+  for pid in "${owned_jobs[@]}"; do
+    kill -KILL -- "-$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
   if [[ -n "${tmp_dir:-}" && -d "$tmp_dir" ]]; then
-    rm -rf "$tmp_dir"
+    rm -rf -- "$tmp_dir"
   fi
 }
 trap cleanup EXIT
-trap 'cleanup; exit 130' INT
-trap 'cleanup; exit 143' TERM
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 declare -a part_files=()
 
 run_one_chromosome() {
+  # Keep samtools, bgzip, and any descendants in this job's process group.
+  set +m
   local chrom="$1"
   local part="$2"
   echo "[INFO] Pileup chunk start: ${chrom}"
@@ -444,8 +471,10 @@ run_one_chromosome() {
 }
 
 echo "[INFO] Building pileup by chromosome: $output (chromosomes=${#chromosomes[@]}, threads=${threads})"
+# Never signal our caller's process group. Bash job control isolates each
+# asynchronous job without requiring a new setsid/Python runtime dependency.
+set -m
 running_jobs=0
-wait_fail=0
 for i in "${!chromosomes[@]}"; do
   chrom="${chromosomes[$i]}"
   safe_name="$(sanitize_name "$chrom")"
@@ -455,7 +484,8 @@ for i in "${!chromosomes[@]}"; do
   running_jobs=$((running_jobs + 1))
   if [[ "$running_jobs" -ge "$threads" ]]; then
     if ! wait -n; then
-      wait_fail=1
+      echo "Error: one or more chromosome pileup jobs failed" >&2
+      exit 1  # EXIT cleanup stops sibling jobs before removing their files.
     fi
     require_free_space_gb "$tmp_parent" "$min_free_gb" "pileup generation"
     running_jobs=$((running_jobs - 1))
@@ -464,24 +494,24 @@ done
 
 while [[ "$running_jobs" -gt 0 ]]; do
   if ! wait -n; then
-    wait_fail=1
+    echo "Error: one or more chromosome pileup jobs failed" >&2
+    exit 1
   fi
   require_free_space_gb "$tmp_parent" "$min_free_gb" "pileup generation"
   running_jobs=$((running_jobs - 1))
 done
-
-if [[ "$wait_fail" -ne 0 ]]; then
-  echo "Error: one or more chromosome pileup jobs failed" >&2
-  exit 1
-fi
 
 tmp_output="${tmp_dir}/merged.pileup.gz"
 
 require_free_space_for_merge "$tmp_parent" "$tmp_dir" "$min_free_gb"
 
 echo "[INFO] Merging chromosome pileups -> $output"
-cat "${part_files[@]}" > "$tmp_output"
-"$tabix_bin" -f -s 1 -b 2 -e 2 "$tmp_output"
+# Use interruptible waits here too; a parent-only signal must not wait for a
+# large merge or index operation to finish before running the cleanup trap.
+cat "${part_files[@]}" > "$tmp_output" &
+wait "$!"
+"$tabix_bin" -f -s 1 -b 2 -e 2 "$tmp_output" &
+wait "$!"
 
 if [[ ! -s "$tmp_output" ]]; then
   echo "Error: merged pileup is empty: $tmp_output" >&2

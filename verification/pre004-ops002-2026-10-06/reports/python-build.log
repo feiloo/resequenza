@@ -1,0 +1,36 @@
+/root/.local/lib/python3.13/site-packages/setuptools/_distutils/dist.py:287: UserWarning: Unknown distribution option: 'test_suite'
+  warnings.warn(msg)
+/root/.local/lib/python3.13/site-packages/setuptools/dist.py:765: SetuptoolsDeprecationWarning: License classifiers are deprecated.
+!!
+
+        ********************************************************************************
+        Please consider removing the following classifiers in favor of a SPDX license expression:
+
+        License :: OSI Approved :: GNU General Public License v3 (GPLv3)
+
+        See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+        ********************************************************************************
+
+!!
+  self._finalize_license_expression()
+running build
+running build_py
+creating /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/lib.linux-aarch64-cpython-313/sequenza
+copying sequenza/mpile2seqz_binning.py -> /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/lib.linux-aarch64-cpython-313/sequenza
+copying sequenza/misc.py -> /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/lib.linux-aarch64-cpython-313/sequenza
+copying sequenza/__init__.py -> /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/lib.linux-aarch64-cpython-313/sequenza
+copying sequenza/main.py -> /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/lib.linux-aarch64-cpython-313/sequenza
+copying sequenza/seqz.py -> /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/lib.linux-aarch64-cpython-313/sequenza
+copying sequenza/__version__.py -> /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/lib.linux-aarch64-cpython-313/sequenza
+running build_ext
+building 'sequenza.c_pileup' extension
+creating /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/temp.linux-aarch64-cpython-313/bindings/python
+creating /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/temp.linux-aarch64-cpython-313/sequenza_core/src
+g++ -fno-strict-overflow -Wsign-compare -DDYNAMIC_ANNOTATIONS_ENABLED=1 -DNDEBUG -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -O3 -fPIC -Isequenza_core/include -Isequenza_core/src -Ibindings/python -I/usr/include/python3.13 -c bindings/python/c_pileup.cpp -o /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/temp.linux-aarch64-cpython-313/bindings/python/c_pileup.o -fPIC
+g++ -fno-strict-overflow -Wsign-compare -DDYNAMIC_ANNOTATIONS_ENABLED=1 -DNDEBUG -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -O3 -fPIC -Isequenza_core/include -Isequenza_core/src -Ibindings/python -I/usr/include/python3.13 -c sequenza_core/src/parsers.cpp -o /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/temp.linux-aarch64-cpython-313/sequenza_core/src/parsers.o -fPIC
+g++ -fno-strict-overflow -Wsign-compare -DDYNAMIC_ANNOTATIONS_ENABLED=1 -DNDEBUG -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -O3 -shared /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/temp.linux-aarch64-cpython-313/bindings/python/c_pileup.o /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/temp.linux-aarch64-cpython-313/sequenza_core/src/parsers.o -L/usr/lib64 -o /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/lib.linux-aarch64-cpython-313/sequenza/c_pileup.cpython-313-aarch64-linux-gnu.so
+building 'sequenza.c_seqz' extension
+g++ -fno-strict-overflow -Wsign-compare -DDYNAMIC_ANNOTATIONS_ENABLED=1 -DNDEBUG -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -O3 -fPIC -Isequenza_core/include -Isequenza_core/src -Ibindings/python -I/usr/include/python3.13 -c bindings/python/c_seqz.cpp -o /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/temp.linux-aarch64-cpython-313/bindings/python/c_seqz.o -fPIC
+g++ -fno-strict-overflow -Wsign-compare -DDYNAMIC_ANNOTATIONS_ENABLED=1 -DNDEBUG -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -O3 -fPIC -Isequenza_core/include -Isequenza_core/src -Ibindings/python -I/usr/include/python3.13 -c sequenza_core/src/core.cpp -o /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/temp.linux-aarch64-cpython-313/sequenza_core/src/core.o -fPIC
+g++ -fno-strict-overflow -Wsign-compare -DDYNAMIC_ANNOTATIONS_ENABLED=1 -DNDEBUG -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -O3 -fPIC -Isequenza_core/include -Isequenza_core/src -Ibindings/python -I/usr/include/python3.13 -c sequenza_core/src/parsers.cpp -o /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/temp.linux-aarch64-cpython-313/sequenza_core/src/parsers.o -fPIC
+g++ -fno-strict-overflow -Wsign-compare -DDYNAMIC_ANNOTATIONS_ENABLED=1 -DNDEBUG -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -fexceptions -mbranch-protection=standard -O3 -shared /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/temp.linux-aarch64-cpython-313/bindings/python/c_seqz.o /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/temp.linux-aarch64-cpython-313/sequenza_core/src/core.o /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/temp.linux-aarch64-cpython-313/sequenza_core/src/parsers.o -L/usr/lib64 -lhts -lz -o /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/lib.linux-aarch64-cpython-313/sequenza/c_seqz.cpython-313-aarch64-linux-gnu.so

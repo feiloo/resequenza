@@ -1,0 +1,45 @@
+Fresh extension: /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/lib.linux-aarch64-cpython-313/sequenza/c_pileup.cpython-313-aarch64-linux-gnu.so
+Fresh extension: /root/sequenza1/ephemeral_build_testdata/pre004-ops002.t5l4vI/python-build/lib.linux-aarch64-cpython-313/sequenza/c_seqz.cpython-313-aarch64-linux-gnu.so
+test_canonical24_accepts_22_23_and_24_chromosome_inputs (test.test_commands.TestCanonicalRegionSelection.test_canonical24_accepts_22_23_and_24_chromosome_inputs) ... ok
+test_canonical24_rejects_a_missing_autosome (test.test_commands.TestCanonicalRegionSelection.test_canonical24_rejects_a_missing_autosome) ... ok
+test_parallel_preflight_uses_isolated_htslib_handles (test.test_commands.TestReferenceConsistencyPreflight.test_parallel_preflight_uses_isolated_htslib_handles) ... ok
+test_pre002_grch38_profile_accepts_canonical_primary_length (test.test_commands.TestReferenceConsistencyPreflight.test_pre002_grch38_profile_accepts_canonical_primary_length) ... ok
+test_pre002_grch38_profile_rejects_wrong_canonical_length (test.test_commands.TestReferenceConsistencyPreflight.test_pre002_grch38_profile_rejects_wrong_canonical_length) ... ok
+test_pre002_normal_tumor_mismatch_precedes_partition_commit (test.test_commands.TestReferenceConsistencyPreflight.test_pre002_normal_tumor_mismatch_precedes_partition_commit) ... ok
+test_pre002_pileup_fasta_mismatch_precedes_partition_commit (test.test_commands.TestReferenceConsistencyPreflight.test_pre002_pileup_fasta_mismatch_precedes_partition_commit) ... ok
+test_pre002_uses_htslib_without_invoking_samtools (test.test_commands.TestReferenceConsistencyPreflight.test_pre002_uses_htslib_without_invoking_samtools) ... ok
+test_cleanup_partition_outputs_matches_only_owned_files (test.test_commands.TestPartitionCleanup.test_cleanup_partition_outputs_matches_only_owned_files) ... ok
+test_failed_partition_write_does_not_commit_partial_output (test.test_commands.TestPartitionCleanup.test_failed_partition_write_does_not_commit_partial_output) ... ok
+test_indels_and_read_markers_do_not_consume_qualities (test.test_pileup.TestPileupGrammar.test_indels_and_read_markers_do_not_consume_qualities) ... ok
+test_malformed_qualities_and_markers_are_rejected (test.test_pileup.TestPileupGrammar.test_malformed_qualities_and_markers_are_rejected) ... ok
+test_reference_skips_consume_quality_without_counting (test.test_pileup.TestPileupGrammar.test_reference_skips_consume_quality_without_counting) ... ok
+test_reverse_deletion_consumes_quality_without_counting (test.test_pileup.TestPileupGrammar.test_reverse_deletion_consumes_quality_without_counting) ... ok
+test_zero_depth_and_text_line_endings (test.test_pileup.TestPileupGrammar.test_zero_depth_and_text_line_endings) ... ok
+test_binned_seqz_cpp_matches_python_reference (test.test_seqz.TestSeqz.test_binned_seqz_cpp_matches_python_reference) ... ok
+test_binned_seqz_cpp_matches_python_reference_fuzz (test.test_seqz.TestSeqz.test_binned_seqz_cpp_matches_python_reference_fuzz) ... ok
+test_binned_seqz_header_only (test.test_seqz.TestSeqz.test_binned_seqz_header_only) ... ok
+test_do_seqz (test.test_seqz.TestSeqz.test_do_seqz) ... ok
+test_do_seqz_cpp_matches_python_reference_fuzz (test.test_seqz.TestSeqz.test_do_seqz_cpp_matches_python_reference_fuzz) ... ok
+test_header (test.test_seqz.TestSeqz.test_header) ... ok
+test_pre001_boundary_variant_uses_new_window_gc (test.test_seqz.TestSeqz.test_pre001_boundary_variant_uses_new_window_gc) ... ok
+test_pre001_chromosome_boundary_variant_uses_new_chromosome_gc (test.test_seqz.TestSeqz.test_pre001_chromosome_boundary_variant_uses_new_chromosome_gc) ... ok
+test_pre002_do_seqz_rejects_normal_tumor_reference_mismatch (test.test_seqz.TestSeqz.test_pre002_do_seqz_rejects_normal_tumor_reference_mismatch) ... ok
+test_pre004_malformed_qualities_are_rejected_before_depth_filter (test.test_seqz.TestSeqz.test_pre004_malformed_qualities_are_rejected_before_depth_filter) ... ok
+test_build_gc_windows_cpp_matches_python_reference (test.test_fasta.TestFasta.test_build_gc_windows_cpp_matches_python_reference) ... ok
+test_fasta_read (test.test_fasta.TestFasta.test_fasta_read) ... ok
+test_countN (test.test_misc.TestMiscs.test_countN) ... ok
+test_xopen (test.test_misc.TestMiscs.test_xopen) ... ok
+test_split_coordinates_parses_record (test.test_izip.TestIzip.test_split_coordinates_parses_record) ... ok
+test_three_way_zip_empty_inputs (test.test_izip.TestIzip.test_three_way_zip_empty_inputs) ... ok
+test_three_way_zip_boundary_end_is_exclusive (test.test_izip.TestIzip.test_three_way_zip_boundary_end_is_exclusive) ... ok
+test_three_way_zip_chromosome_transition_and_missing_positions (test.test_izip.TestIzip.test_three_way_zip_chromosome_transition_and_missing_positions) ... ok
+test_three_way_zip_tumor_exhaustion_stops_output (test.test_izip.TestIzip.test_three_way_zip_tumor_exhaustion_stops_output) ... ok
+test_three_way_zip_gc_window_alignment (test.test_izip.TestIzip.test_three_way_zip_gc_window_alignment) ... ok
+test_iter_raw_seqz_lines_cpp_matches_python_reference (test.test_izip.TestIzip.test_iter_raw_seqz_lines_cpp_matches_python_reference) ... ok
+test_iter_raw_seqz_lines_cpp_matches_python_rounding_tie (test.test_izip.TestIzip.test_iter_raw_seqz_lines_cpp_matches_python_rounding_tie) ... ok
+
+----------------------------------------------------------------------
+Ran 37 tests in 1.002s
+
+OK
+PASS: 37 tests; 0 failures/errors/skips

@@ -83,15 +83,18 @@ sequenza:::sequenza_core_run_mpile2seqz_binning(
         for suffix in ("", ".tbi", ".csi", ".cache-key", ".sha256"):
             self.assertFalse(Path(str(self.output) + suffix).exists(), suffix)
 
-    def native_inputs(self, malformed=None):
+    def native_inputs(self, malformed=None, sample="normal", tail=""):
+        inputs_dir = Path(tempfile.mkdtemp(prefix="native-inputs-", dir=self.work))
         row = "chr1\t101\tA\t20\t" + "." * 20 + "\t" + "I" * 20 + "\n"
         valid = "".join(row.replace("\t101\t", f"\t{position}\t").replace(
             "\tA\t20", f"\t{'ACGT'[(position - 1) % 4]}\t20")
             for position in range(101, 201))
         paths = []
         for label in ("normal", "tumor"):
-            path = self.work / f"{label}.pileup.gz"
-            data = malformed if label == "normal" and malformed is not None else valid
+            path = inputs_dir / f"{label}.pileup.gz"
+            data = malformed if label == sample and malformed is not None else valid
+            if label == sample:
+                data += tail
             path.write_bytes(self.command(["bgzip", "-c"], input=data.encode()).stdout)
             self.command(["tabix", "-s", "1", "-b", "2", "-e", "2", str(path)])
             paths.append(path)
@@ -115,6 +118,17 @@ sequenza:::sequenza_core_run_mpile2seqz_binning(
         at_150 = [row for row in rows if row[1] == b"150"]
         self.assertEqual(len(at_150), 2)
         self.assertTrue(all(row[2] == b"C" and row[3] == b"20" for row in at_150))
+
+    def test_fast_parallel_workers_keep_output_order(self):
+        worker = self.executable("samtools-fast", "import sys\nchrom = sys.argv[sys.argv.index('-r') + 1]\nprint(chrom + '\\t1\\tA\\t1\\t.\\tI')\n")
+        extra = ["--samtools", worker, "--threads", "4"]
+        for chromosome in range(3, 17):
+            extra.extend(["--chromosome", f"chr{chromosome}"])
+        self.command(self.compute_args(*extra))
+        rows = self.command(["bgzip", "-dc", str(self.output)]).stdout.splitlines()
+        self.assertEqual([row.split(b"\t")[0] for row in rows],
+                         [f"chr{chromosome}".encode() for chromosome in range(1, 17)])
+        self.command(["sha256sum", "-c", str(self.output) + ".sha256"], cwd=self.work)
 
     def test_worker_exit_does_not_commit_pileup(self):
         failing = self.executable("samtools-failure", "import sys\nprint('injected worker failure', file=sys.stderr)\nsys.exit(17)\n")
@@ -156,7 +170,50 @@ sequenza:::sequenza_core_run_mpile2seqz_binning(
         self.assertNotEqual(result.returncode, 0,
             "Malformed pileup with 20 quality-bearing bases but one quality was accepted; "
             f"published_manifest={Path(str(self.prefix) + '.partitions.tsv').is_file()}")
+        self.assertIn(b"truncated qualities", result.stderr)
         self.assertFalse(Path(str(self.prefix) + ".partitions.tsv").exists())
+        self.assertFalse(Path(str(self.prefix) + "_chr1").exists())
+
+    def test_native_rejects_malformed_tumor_qualities(self):
+        inputs = self.native_inputs("chr1\t101\tA\t20\t" + "." * 20 + "\tI\n", sample="tumor")
+        result = self.command(self.native_args(inputs), check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"truncated qualities", result.stderr)
+        self.assertFalse(Path(str(self.prefix) + ".partitions.tsv").exists())
+
+    def test_native_rejects_excess_qualities(self):
+        inputs = self.native_inputs("chr1\t101\tA\t1\t.\tII\n")
+        result = self.command(self.native_args(inputs), check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"excess qualities", result.stderr)
+        self.assertFalse(Path(str(self.prefix) + ".partitions.tsv").exists())
+
+    def test_native_rejects_truncated_indel(self):
+        inputs = self.native_inputs("chr1\t101\tA\t1\t.+2A\tI\n")
+        result = self.command(self.native_args(inputs), check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"indel", result.stderr)
+        self.assertFalse(Path(str(self.prefix) + ".partitions.tsv").exists())
+
+    def test_native_rejects_malformed_unmatched_tail(self):
+        # The first unmatched row is valid; the following bad row must be read
+        # even after the other sample reached EOF during reference preflight.
+        tail = "chr1\t205\tA\t1\t.\tI\nchr1\t209\tA\t2\t..\tI\n"
+        for sample in ("normal", "tumor"):
+            with self.subTest(sample=sample):
+                inputs = self.native_inputs(sample=sample, tail=tail)
+                result = self.command(self.native_args(inputs), check=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"chr1:209", result.stderr)
+                self.assertIn(b"truncated qualities", result.stderr)
+                self.assertFalse(Path(str(self.prefix) + ".partitions.tsv").exists())
+
+    def test_native_accepts_markers_indels_skips_and_zero_depth(self):
+        inputs = self.native_inputs(
+            "chr1\t101\tA\t6\t^].+3A*#-2nn$#<>Nn\tIIIIII\n"
+            "chr1\t201\tA\t0\t*\t*\n")
+        self.command(self.native_args(inputs))
+        self.assertTrue(Path(str(self.prefix) + ".partitions.tsv").is_file())
 
     def test_native_valid_input_publishes_manifest(self):
         inputs = self.native_inputs()
@@ -180,17 +237,25 @@ sequenza:::sequenza_core_run_mpile2seqz_binning(
         except FileNotFoundError:
             return False
 
-    def interrupt_pileup(self, whole_group):
+    def interrupt_pileup(self, whole_group, signum=signal.SIGTERM, stubborn=False):
         marker = self.work / "workers"
-        sleeper = self.executable("samtools-sleep", f"""import os, pathlib, time
+        child_code = f"""import os, pathlib, signal, time
+if {stubborn!r}:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
 with pathlib.Path({str(marker)!r}).open('a') as stream:
     stream.write(str(os.getpid()) + '\\n')
 time.sleep(120)
+"""
+        sleeper = self.executable("samtools-sleep", f"""import subprocess, sys
+subprocess.Popen([sys.executable, '-c', {child_code!r}])
+exec({child_code!r})
 """)
+        compressor = self.executable("bgzip-sleep", child_code)
         log = self.work / "interruption.log"
         with log.open("wb") as stream:
-            process = subprocess.Popen(self.compute_args("--samtools", sleeper),
+            process = subprocess.Popen(self.compute_args("--samtools", sleeper, "--bgzip", compressor),
                 stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+            workers = []
             try:
                 deadline = time.monotonic() + 10
                 while not marker.exists() and time.monotonic() < deadline:
@@ -198,17 +263,19 @@ time.sleep(120)
                         self.fail(log.read_text())
                     time.sleep(0.02)
                 self.assertTrue(marker.exists(), "worker did not start")
-                # Let both parallel workers record their identities.
-                while len(marker.read_text().splitlines()) < 2 and time.monotonic() < deadline:
+                # Both samtools stand-ins, their children, and both compressors.
+                while len(marker.read_text().splitlines()) < 6 and time.monotonic() < deadline:
                     time.sleep(0.02)
                 workers = [int(value) for value in marker.read_text().splitlines()]
+                self.assertEqual(len(workers), 6, "not all worker descendants started")
                 if whole_group:
-                    os.killpg(process.pid, signal.SIGTERM)
+                    os.killpg(process.pid, signum)
                 else:
-                    process.send_signal(signal.SIGTERM)
+                    process.send_signal(signum)
                 process.wait(timeout=5)
-                self.assertNotEqual(process.returncode, 0)
+                self.assertEqual(process.returncode, 128 + signum)
                 self.assert_uncommitted()
+                self.assertFalse(list(self.work.glob(".output.pileup.gz.parts.*")))
                 deadline = time.monotonic() + 2
                 while any(self.active(pid) for pid in workers) and time.monotonic() < deadline:
                     time.sleep(0.02)
@@ -216,6 +283,16 @@ time.sleep(120)
                     "worker processes survived termination of the pileup runner; "
                     f"active_workers={[pid for pid in workers if self.active(pid)]}")
             finally:
+                # New worker groups intentionally do not share the runner's
+                # group. Clean up recorded stand-ins too on any test failure.
+                if marker.exists():
+                    workers = [int(value) for value in marker.read_text().splitlines()]
+                for pid in workers:
+                    if self.active(pid):
+                        try:
+                            os.kill(pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
                 try:
                     os.killpg(process.pid, signal.SIGKILL)
                 except ProcessLookupError:
@@ -227,6 +304,83 @@ time.sleep(120)
 
     def test_parent_interrupt_cleans_up_workers(self):
         self.interrupt_pileup(whole_group=False)
+
+    def test_parent_sigint_cleans_up_workers(self):
+        self.interrupt_pileup(whole_group=False, signum=signal.SIGINT)
+
+    def test_parent_interrupt_kills_workers_ignoring_sigterm(self):
+        self.interrupt_pileup(whole_group=False, stubborn=True)
+
+    def test_worker_failure_stops_sibling_jobs(self):
+        marker = self.work / "sibling"
+        worker = self.executable("samtools-failing-peer", f"""import os, pathlib, sys, time
+marker = pathlib.Path({str(marker)!r})
+if sys.argv[sys.argv.index('-r') + 1] == 'chr1':
+    deadline = time.monotonic() + 10
+    while not marker.exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    print('injected peer failure', file=sys.stderr)
+    sys.exit(17)
+marker.write_text(str(os.getpid()))
+time.sleep(120)
+""")
+        log = self.work / "peer-failure.log"
+        with log.open("wb") as stream:
+            process = subprocess.Popen(self.compute_args("--samtools", worker),
+                stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                process.wait(timeout=15)
+                self.assertNotEqual(process.returncode, 0)
+                self.assertIn("injected peer failure", log.read_text())
+                self.assertTrue(marker.exists())
+                self.assertFalse(self.active(int(marker.read_text())), "sibling survived worker failure")
+                self.assert_uncommitted()
+                self.assertFalse(list(self.work.glob(".output.pileup.gz.parts.*")))
+            finally:
+                if marker.exists() and self.active(int(marker.read_text())):
+                    try:
+                        os.kill(int(marker.read_text()), signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait(timeout=5)
+
+    def test_parent_interrupt_stops_indexer(self):
+        marker = self.work / "indexer"
+        indexer = self.executable("tabix-sleep", f"""import os, pathlib, time
+pathlib.Path({str(marker)!r}).write_text(str(os.getpid()))
+time.sleep(120)
+""")
+        log = self.work / "indexer-interruption.log"
+        with log.open("wb") as stream:
+            process = subprocess.Popen(self.compute_args("--tabix", indexer),
+                stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                deadline = time.monotonic() + 10
+                while not marker.exists() and time.monotonic() < deadline:
+                    self.assertIsNone(process.poll(), log.read_text())
+                    time.sleep(0.02)
+                self.assertTrue(marker.exists(), "indexer did not start")
+                process.send_signal(signal.SIGTERM)
+                process.wait(timeout=5)
+                self.assertEqual(process.returncode, 143)
+                self.assertFalse(self.active(int(marker.read_text())))
+                self.assert_uncommitted()
+                self.assertFalse(list(self.work.glob(".output.pileup.gz.parts.*")))
+            finally:
+                if marker.exists() and self.active(int(marker.read_text())):
+                    try:
+                        os.kill(int(marker.read_text()), signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait(timeout=5)
 
 
 if __name__ == "__main__":

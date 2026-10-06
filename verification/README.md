@@ -13,11 +13,17 @@ That scoped review does not claim scratch outputs are durably archived.
 
 Current evidence sets:
 
+- [pre004-ops002-2026-10-06/](pre004-ops002-2026-10-06/README.md): parser and
+  worker-lifecycle fixes; 21 real-tool/failure tests passed in five runs,
+  2 CTests, 37 focused Python tests, 356 R expectations, and 177,004 read-only
+  WES-subset rows matched independent counts. Full strict check: 0 errors,
+  1 warning, 3 notes. No full post-fix WES/WGS/container run or large archive.
 - [release-wes-2026-10-06/](release-wes-2026-10-06/README.md): full strict package
   check (0 errors, 1 warning, 3 notes; 356 expectations, no skips), review of
   corrected WES differences, exact pileup-to-results repeatability, and bounded
-  real-WES upstream BAM comparisons. New real-tool/failure tests passed 9/11;
-  PRE-004 and OPS-002 remain open. Only small evidence retained; no large
+  real-WES upstream BAM comparisons. At that revision, failure tests passed
+  9/11 and exposed PRE-004/OPS-002; both are fixed in the newer evidence above.
+  Only small evidence retained; no large
   archival, WGS, containers, or biological truth-set claim.
 - [wes-correctness-2026-10-06/](wes-correctness-2026-10-06/README.md): fresh
   current-code WES pileup-to-results validation from verified historical
