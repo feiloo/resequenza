@@ -1,0 +1,31 @@
+* installing *source* package ‘sequenza’ ...
+** this is package ‘sequenza’ version ‘3.0.0’
+** using staged installation
+** libs
+using C++ compiler: ‘g++ (GCC) 15.2.1 20260123 (Red Hat 15.2.1-7)’
+using C++17
+g++ -std=gnu++17 -I"/usr/include/R" -DNDEBUG -Isequenza_core/include -Isequenza_core/src  -I/usr/local/include    -fPIC  -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer    -c core_bindings.cpp -o core_bindings.o
+g++ -std=gnu++17 -I"/usr/include/R" -DNDEBUG -Isequenza_core/include -Isequenza_core/src  -I/usr/local/include    -fPIC  -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer    -c sequenza_core/src/core.cpp -o sequenza_core_core.o
+g++ -std=gnu++17 -I"/usr/include/R" -DNDEBUG -Isequenza_core/include -Isequenza_core/src  -I/usr/local/include    -fPIC  -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer    -c sequenza_core/src/parsers.cpp -o sequenza_core_parsers.o
+sequenza_core/src/core.cpp:2047:6: warning: ‘bool sequenza_core::{anonymous}::round_decimal_text(const std::string&, int, std::string*)’ defined but not used [-Wunused-function]
+ 2047 | bool round_decimal_text(const std::string& decimal_text,
+      |      ^~~~~~~~~~~~~~~~~~
+sequenza_core/src/core.cpp:2025:13: warning: ‘std::string sequenza_core::{anonymous}::format_scaled_fixed(long long int, int)’ defined but not used [-Wunused-function]
+ 2025 | std::string format_scaled_fixed(long long scaled_value, int digits) {
+      |             ^~~~~~~~~~~~~~~~~~~
+g++ -std=gnu++17 -shared -L/usr/lib64/R/lib -Wl,-z,relro -Wl,--as-needed -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1 -Wl,--build-id=sha1 -o sequenza.so core_bindings.o sequenza_core_core.o sequenza_core_parsers.o -lhts -lz -L/usr/lib64/R/lib -lR
+installing to /root/sequenza1/ephemeral_build_testdata/release-wes.xwmd3E/sequenza.Rcheck/00LOCK-sequenza/00new/sequenza/libs
+** R
+** data
+** inst
+** byte-compile and prepare package for lazy loading
+** help
+*** installing help indices
+Warning in file.copy(file.path(R.home("doc"), "html", "R.css"), outman) :
+  problem copying /usr/share/doc/R/html/R.css to /root/sequenza1/ephemeral_build_testdata/release-wes.xwmd3E/sequenza.Rcheck/00LOCK-sequenza/00new/sequenza/html/R.css: No such file or directory
+** building package indices
+** testing if installed package can be loaded from temporary location
+** checking absolute paths in shared objects and dynamic libraries
+** testing if installed package can be loaded from final location
+** testing if installed package keeps a record of temporary installation path
+* DONE (sequenza)

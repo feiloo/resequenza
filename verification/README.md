@@ -1,15 +1,24 @@
 # Verification Evidence
 
-This directory contains small, Git-tracked evidence needed to interpret and
-verify externally archived test artifacts.
+This directory contains small, Git-tracked validation evidence and manifests
+needed to interpret test artifacts, including externally archived historical sets.
 
 Large inputs, generated results, installed dependency trees, and repository
 bundles belong under the Git-ignored `external_archive/` staging directory and
 must be copied to durable external storage. Do not treat
 `ephemeral_build_testdata/` as an archive.
+For the current release/WES follow-up the user explicitly excluded large
+artifacts: only small reports are retained, and no large archival was performed.
+That scoped review does not claim scratch outputs are durably archived.
 
 Current evidence sets:
 
+- [release-wes-2026-10-06/](release-wes-2026-10-06/README.md): full strict package
+  check (0 errors, 1 warning, 3 notes; 356 expectations, no skips), review of
+  corrected WES differences, exact pileup-to-results repeatability, and bounded
+  real-WES upstream BAM comparisons. New real-tool/failure tests passed 9/11;
+  PRE-004 and OPS-002 remain open. Only small evidence retained; no large
+  archival, WGS, containers, or biological truth-set claim.
 - [wes-correctness-2026-10-06/](wes-correctness-2026-10-06/README.md): fresh
   current-code WES pileup-to-results validation from verified historical
   inputs; independent preprocessing samples, all segment calculations, full

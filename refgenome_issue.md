@@ -41,8 +41,11 @@ unsupported builds are not implicitly supported by the low-level
   in a fresh canonical WES preprocessing run. An independent FASTA/pileup
   oracle reconstructed 238 sampled bins. See the
   [WES evidence](verification/wes-correctness-2026-10-06/README.md).
-- Still needed: separate clean upstream BAM-to-pileup validation; hashing BAMs
-  and reusing verified historical pileups does not establish that stage.
+- Follow-up upstream validation passed on real WES-derived subsets: 96 selected
+  windows per sample matched pileups read directly from the pinned original
+  BAMs; parallel and one-pass subset pileups also matched exactly. See the
+  [bounded upstream evidence](verification/release-wes-2026-10-06/README.md).
+  This is not a full original-BAM pileup recomputation.
 - Retain negative tests for missing contigs, incompatible GRCh38 lengths, and
   pileup/FASTA mismatches before output commit.
 - Keep reference provenance inspectable in reviewed WES evidence.

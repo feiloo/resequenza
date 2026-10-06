@@ -11,6 +11,10 @@ success is not WES correctness evidence. See `production_readyness.md` and
 The separate [2026-10-06 local WES validation](verification/wes-correctness-2026-10-06/README.md)
 passed scoped correctness checks from verified cached pileups, with recorded
 weighted-density warnings. It was not a container run or BAM-to-results rerun.
+The [local follow-up](verification/release-wes-2026-10-06/README.md) completed a
+full strict package check, WES repeatability/review, and bounded upstream BAM
+comparisons. New failure tests exposed PRE-004 and OPS-002. None of these
+results changes the paused container-validation status.
 
 The CNV/preprocessing fixes deliberately change some original outputs.
 An equality failure must be investigated and classified; do not weaken the

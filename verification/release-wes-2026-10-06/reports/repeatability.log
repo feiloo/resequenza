@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/root/sequenza1/verification/release-wes-2026-10-06/check-wes-repeat.py", line 96, in <module>
+    main()
+    ~~~~^^
+  File "/root/sequenza1/verification/release-wes-2026-10-06/check-wes-repeat.py", line 53, in main
+    need(actual == expected, f"Repeat hash mismatch: {fresh}; expected={expected}; actual={actual}")
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/sequenza1/verification/release-wes-2026-10-06/check-wes-repeat.py", line 12, in need
+    raise RuntimeError(message)
+RuntimeError: Repeat hash mismatch: /root/sequenza1/ephemeral_build_testdata/release-wes.xwmd3E/repeat/results/tumor_vs_normal_metadata.tsv; expected=6c2ff175cdc392a5ac9fd371aa3398855a75eadee4bff484974fb6e5e827bfa5; actual=7883ab4a9dea65f0d6e01b02085d12adc147a146f72aaf098607d036eb15ebfa

@@ -1,0 +1,1208 @@
+Updating and loading repositories:
+Repositories loaded.
+Package                              Arch    Version                         Repository      Size
+Installing:
+ diffutils                           aarch64 3.12-1.fc42                     updates      1.6 MiB
+ pandoc                              aarch64 3.1.11.1-34.1.fc42              updates    205.7 MiB
+ texinfo-tex                         aarch64 7.2-3.fc42                      fedora     507.7 KiB
+ texlive-collection-fontsrecommended noarch  11:svn54074-76.fc42             fedora       0.0   B
+ texlive-inconsolata                 noarch  11:svn54512-76.fc42             fedora     737.4 KiB
+ texlive-latex                       noarch  11:svn65161-94.fc42             updates     40.2 MiB
+ tidy                                aarch64 5.8.0-10.fc42                   fedora      80.2 KiB
+Installing dependencies:
+ biber                               noarch  2.20-1.fc42                     fedora       1.3 MiB
+ libXaw                              aarch64 1.0.16-3.fc42                   fedora     550.0 KiB
+ libXi                               aarch64 1.8.2-2.fc42                    fedora      72.5 KiB
+ libXpm                              aarch64 3.5.17-5.fc42                   fedora     200.4 KiB
+ libpaper                            aarch64 1:2.1.1-8.fc42                  fedora      96.8 KiB
+ libtidy                             aarch64 5.8.0-10.fc42                   fedora     864.4 KiB
+ libxslt                             aarch64 1.1.43-1.fc42                   fedora     548.2 KiB
+ pandoc-common                       noarch  3.1.11.1-34.fc42                updates      1.9 MiB
+ perl-Authen-SASL                    noarch  2.1900-1.fc42                   updates    128.2 KiB
+ perl-B-Hooks-EndOfScope             noarch  0.28-3.fc42                     fedora      69.3 KiB
+ perl-Business-ISBN                  noarch  3.014-1.fc42                    updates     56.1 KiB
+ perl-Business-ISBN-Data             noarch  20260109.001-1.fc42             updates    300.6 KiB
+ perl-Business-ISMN                  noarch  1.204-3.fc42                    fedora      35.9 KiB
+ perl-Business-ISSN                  noarch  1.008-1.fc42                    fedora      21.7 KiB
+ perl-Class-Accessor                 noarch  0.51-22.fc42                    fedora      40.8 KiB
+ perl-Class-Data-Inheritable         noarch  0.10-2.fc42                     fedora       6.3 KiB
+ perl-Class-Inspector                noarch  1.36-18.fc42                    fedora      57.5 KiB
+ perl-Class-Method-Modifiers         noarch  2.15-6.fc42                     fedora     102.5 KiB
+ perl-Class-Singleton                noarch  1.6-13.fc42                     fedora      39.7 KiB
+ perl-Clone                          aarch64 0.47-2.fc42                     fedora      80.4 KiB
+ perl-Compress-Raw-Bzip2             aarch64 2.213-2.fc42                    fedora      99.4 KiB
+ perl-Compress-Raw-Zlib              aarch64 2.222-1.fc42                    updates    168.4 KiB
+ perl-Convert-ASN1                   noarch  0.34-5.fc42                     fedora     170.0 KiB
+ perl-Crypt-URandom                  aarch64 0.55-1.fc42                     updates    117.3 KiB
+ perl-Data-Compare                   noarch  1.29-6.fc42                     fedora      55.5 KiB
+ perl-Data-Dump                      noarch  1.25-12.fc42                    fedora      50.2 KiB
+ perl-Data-OptList                   noarch  0.114-6.fc42                    fedora      50.1 KiB
+ perl-Data-Uniqid                    noarch  0.12-36.fc42                    fedora       4.2 KiB
+ perl-Date-ISO8601                   noarch  0.005-22.fc42                   fedora      24.5 KiB
+ perl-Date-Manip                     noarch  6.98-1.fc42                     updates     10.7 MiB
+ perl-DateTime                       aarch64 2:1.66-1.fc42                   fedora     427.1 KiB
+ perl-DateTime-Calendar-Julian       noarch  0.107-10.fc42                   fedora      32.8 KiB
+ perl-DateTime-Format-Builder        noarch  0.8300-15.fc42                  fedora     202.3 KiB
+ perl-DateTime-Format-Strptime       noarch  1:1.79-12.fc42                  fedora      96.3 KiB
+ perl-DateTime-Locale                noarch  1.45-1.fc42                     updates     22.8 MiB
+ perl-DateTime-TimeZone              noarch  2.68-1.fc42                     updates      6.2 MiB
+ perl-DateTime-TimeZone-SystemV      noarch  0.010-23.fc42                   fedora      28.4 KiB
+ perl-DateTime-TimeZone-Tzfile       noarch  0.011-23.fc42                   fedora      24.6 KiB
+ perl-Devel-CallChecker              aarch64 0.009-8.fc42                    fedora      89.2 KiB
+ perl-Devel-Caller                   aarch64 2.07-8.fc42                     fedora      79.3 KiB
+ perl-Devel-GlobalDestruction        noarch  0.14-26.fc42                    fedora      16.6 KiB
+ perl-Devel-LexAlias                 aarch64 0.05-39.fc42                    fedora      71.1 KiB
+ perl-Devel-StackTrace               noarch  1:2.05-5.fc42                   fedora      48.9 KiB
+ perl-Digest-HMAC                    noarch  1.05-2.fc42                     fedora      29.5 KiB
+ perl-Digest-SHA                     aarch64 1:6.04-513.fc42                 fedora     136.5 KiB
+ perl-Dist-CheckConflicts            noarch  0.11-32.fc42                    fedora      31.7 KiB
+ perl-DynaLoader-Functions           noarch  0.004-6.fc42                    fedora      19.7 KiB
+ perl-Email-Date-Format              noarch  1.008-6.fc42                    fedora      24.8 KiB
+ perl-Encode-Locale                  noarch  1.05-31.fc42                    fedora      19.0 KiB
+ perl-English                        noarch  1.11-520.fc42                   updates      6.2 KiB
+ perl-Eval-Closure                   noarch  0.14-25.fc42                    fedora      33.3 KiB
+ perl-Exception-Class                noarch  1.45-12.fc42                    fedora      92.4 KiB
+ perl-ExtUtils-MM-Utils              noarch  2:7.76-1.fc42                   updates      2.9 KiB
+ perl-File-Compare                   noarch  1.100.800-520.fc42              updates      5.6 KiB
+ perl-File-Copy                      noarch  2.41-520.fc42                   updates     19.6 KiB
+ perl-File-Find                      noarch  1.44-520.fc42                   updates     41.9 KiB
+ perl-File-Find-Rule                 noarch  0.35-1.fc42                     updates     42.4 KiB
+ perl-File-Listing                   noarch  6.16-5.fc42                     fedora      41.2 KiB
+ perl-File-ShareDir                  noarch  1.118-13.fc42                   fedora      56.2 KiB
+ perl-File-Slurper                   noarch  0.014-7.fc42                    fedora      28.7 KiB
+ perl-Filter                         aarch64 2:1.64-513.fc42                 fedora     364.8 KiB
+ perl-GSSAPI                         aarch64 0.28-48.fc42                    fedora     176.8 KiB
+ perl-HTML-Parser                    aarch64 3.83-2.fc42                     fedora     293.7 KiB
+ perl-HTML-Tagset                    noarch  3.24-3.fc42                     fedora      18.7 KiB
+ perl-HTTP-Cookies                   noarch  6.11-5.fc42                     fedora      73.4 KiB
+ perl-HTTP-Date                      noarch  6.06-6.fc42                     fedora      41.2 KiB
+ perl-HTTP-Message                   noarch  7.01-1.fc42                     updates    215.4 KiB
+ perl-HTTP-Negotiate                 noarch  6.01-40.fc42                    fedora      27.6 KiB
+ perl-Hash-Util-FieldHash            aarch64 1.27-520.fc42                   updates    106.6 KiB
+ perl-I18N-LangTags                  noarch  0.45-520.fc42                   updates     82.3 KiB
+ perl-I18N-Langinfo                  aarch64 0.24-520.fc42                   updates     86.7 KiB
+ perl-IO-Compress                    noarch  2.213-3.fc42                    fedora       1.0 MiB
+ perl-IO-HTML                        noarch  1.004-14.fc42                   fedora      45.2 KiB
+ perl-IO-String                      noarch  1.08-52.fc42                    fedora      16.8 KiB
+ perl-IPC-Cmd                        noarch  2:1.04-513.fc42                 fedora      84.9 KiB
+ perl-IPC-Run3                       noarch  0.049-3.fc42                    fedora      60.3 KiB
+ perl-IPC-SysV                       aarch64 2.09-513.fc42                   fedora     113.8 KiB
+ perl-IPC-System-Simple              noarch  1.30-15.fc42                    fedora      71.7 KiB
+ perl-JSON                           noarch  4.10-7.fc42                     fedora     270.5 KiB
+ perl-JSON-PP                        noarch  1:4.16-513.fc42                 fedora     141.8 KiB
+ perl-LDAP                           noarch  1:0.68-15.fc42                  fedora     938.1 KiB
+ perl-LWP-MediaTypes                 noarch  6.04-20.fc42                    fedora      79.0 KiB
+ perl-LWP-Protocol-https             noarch  6.14-3.fc42                     fedora      29.7 KiB
+ perl-Lingua-Translit                noarch  0.29-9.fc42                     fedora     177.5 KiB
+ perl-List-AllUtils                  noarch  0.19-14.fc42                    fedora     134.3 KiB
+ perl-List-SomeUtils                 noarch  0.59-7.fc42                     fedora     107.2 KiB
+ perl-List-UtilsBy                   noarch  0.12-11.fc42                    fedora      55.8 KiB
+ perl-Locale-Maketext                noarch  1.33-513.fc42                   fedora     171.3 KiB
+ perl-Locale-Maketext-Simple         noarch  1:0.21-520.fc42                 updates     12.8 KiB
+ perl-Log-Dispatch                   noarch  2.71-6.fc42                     fedora     142.9 KiB
+ perl-Log-Dispatch-FileRotate        noarch  1.38-11.fc42                    fedora      52.6 KiB
+ perl-Log-Log4perl                   noarch  1.57-7.fc42                     fedora     879.2 KiB
+ perl-MIME-Charset                   noarch  1.013.1-7.fc42                  fedora     104.4 KiB
+ perl-MIME-Lite                      noarch  3.033-14.fc42                   fedora     245.9 KiB
+ perl-MIME-Types                     noarch  2.27-1.fc42                     fedora     184.8 KiB
+ perl-MRO-Compat                     noarch  0.15-11.fc42                    fedora      43.0 KiB
+ perl-Mail-Sender                    noarch  1:0.903-26.fc42                 fedora     160.6 KiB
+ perl-Mail-Sendmail                  noarch  0.80-23.fc42                    fedora      65.0 KiB
+ perl-MailTools                      noarch  2.22-2.fc42                     fedora     203.5 KiB
+ perl-Math-BigInt                    noarch  1:2.0040.01-1.fc42              fedora     984.8 KiB
+ perl-Math-Complex                   noarch  1.62-520.fc42                   updates     85.0 KiB
+ perl-Module-CoreList                noarch  1:5.20260420-1.fc42             updates      1.3 MiB
+ perl-Module-Implementation          noarch  0.09-41.fc42                    fedora      24.7 KiB
+ perl-Module-Load                    noarch  1:0.36-512.fc42                 fedora      14.9 KiB
+ perl-Module-Load-Conditional        noarch  0.74-512.fc42                   fedora      28.7 KiB
+ perl-Module-Metadata                noarch  1.000038-512.fc42               fedora      67.5 KiB
+ perl-Module-Runtime                 noarch  0.016-24.fc42                   fedora      30.4 KiB
+ perl-Mozilla-CA                     noarch  20250202-1.fc42                 fedora      10.9 KiB
+ perl-NTLM                           noarch  1.09-40.fc42                    fedora      31.2 KiB
+ perl-Net-HTTP                       noarch  6.24-1.fc42                     updates     76.1 KiB
+ perl-Net-SMTP-SSL                   noarch  1.04-26.fc42                    fedora       4.2 KiB
+ perl-Number-Compare                 noarch  0.03-40.fc42                    fedora       4.5 KiB
+ perl-Opcode                         aarch64 1.65-520.fc42                   updates     92.5 KiB
+ perl-Package-Generator              noarch  1.106-33.fc42                   fedora      29.9 KiB
+ perl-Package-Stash                  noarch  0.40-9.fc42                     fedora      55.9 KiB
+ perl-Package-Stash-XS               aarch64 0.30-10.fc42                    fedora      96.2 KiB
+ perl-PadWalker                      aarch64 2.5-16.fc42                     fedora      85.0 KiB
+ perl-Params-Check                   noarch  1:0.38-512.fc42                 fedora      27.6 KiB
+ perl-Params-Classify                aarch64 0.015-25.fc42                   fedora      95.5 KiB
+ perl-Params-Util                    aarch64 1.102-17.fc42                   fedora     102.6 KiB
+ perl-Params-Validate                aarch64 1.31-10.fc42                    fedora     160.9 KiB
+ perl-Params-ValidationCompiler      noarch  0.31-7.fc42                     fedora      91.1 KiB
+ perl-Parse-RecDescent               noarch  1.967015-24.fc42                fedora     522.0 KiB
+ perl-Pod-Html                       noarch  1.35-520.fc42                   updates     42.2 KiB
+ perl-Ref-Util                       noarch  0.204-22.fc42                   fedora      31.5 KiB
+ perl-Ref-Util-XS                    aarch64 0.117-25.fc42                   fedora      78.2 KiB
+ perl-Regexp-Common                  noarch  2024080801-2.fc42               fedora     462.2 KiB
+ perl-Role-Tiny                      noarch  2.002004-13.fc42                fedora      61.7 KiB
+ perl-Safe                           noarch  2.46-520.fc42                   updates     30.6 KiB
+ perl-Sort-Key                       aarch64 1.33-33.fc42                    fedora     113.8 KiB
+ perl-Specio                         noarch  0.50-1.fc42                     fedora     329.3 KiB
+ perl-Sub-Exporter                   noarch  0.991-5.fc42                    fedora     194.9 KiB
+ perl-Sub-Exporter-Progressive       noarch  0.001013-26.fc42                fedora      27.3 KiB
+ perl-Sub-Install                    noarch  0.929-7.fc42                    fedora      35.9 KiB
+ perl-Sys-Hostname                   aarch64 1.25-520.fc42                   updates     71.8 KiB
+ perl-Sys-Syslog                     aarch64 0.36-513.fc42                   fedora     142.7 KiB
+ perl-Text-Balanced                  noarch  2.06-512.fc42                   fedora     111.4 KiB
+ perl-Text-BibTeX                    aarch64 0.91-1.fc42                     fedora     741.9 KiB
+ perl-Text-CSV                       noarch  2.05-1.fc42                     fedora     365.5 KiB
+ perl-Text-Glob                      noarch  0.11-25.fc42                    fedora       8.4 KiB
+ perl-Text-Roman                     noarch  3.5-30.fc42                     fedora      33.1 KiB
+ perl-Text-Soundex                   aarch64 3.05-33.fc42                    fedora     102.8 KiB
+ perl-Text-Unidecode                 noarch  1.30-26.fc42                    fedora     448.7 KiB
+ perl-Tie                            noarch  4.6-520.fc42                    updates     32.0 KiB
+ perl-Tie-Cycle                      noarch  1.229-2.fc42                    fedora      23.9 KiB
+ perl-Tie-RefHash                    noarch  1.41-2.fc42                     fedora      35.9 KiB
+ perl-Time-HiRes                     aarch64 4:1.9777-512.fc42               fedora     151.8 KiB
+ perl-TimeDate                       noarch  1:2.33-16.fc42                  fedora      95.2 KiB
+ perl-Try-Tiny                       noarch  0.32-2.fc42                     fedora      67.3 KiB
+ perl-Unicode-Collate                aarch64 1.31-512.fc42                   fedora       4.3 MiB
+ perl-Unicode-EastAsianWidth         noarch  12.0-16.fc42                    fedora      32.9 KiB
+ perl-Unicode-LineBreak              aarch64 2019.001-23.fc42                fedora     316.5 KiB
+ perl-Unicode-Normalize              aarch64 1.32-512.fc42                   fedora     503.5 KiB
+ perl-Unicode-UCD                    noarch  0.78-520.fc42                   updates    204.4 KiB
+ perl-Variable-Magic                 aarch64 0.64-4.fc42                     fedora     154.4 KiB
+ perl-WWW-RobotRules                 noarch  6.02-41.fc42                    fedora      24.3 KiB
+ perl-XML-LibXML                     aarch64 1:2.0210-4.fc42                 fedora     924.6 KiB
+ perl-XML-LibXML-Simple              noarch  1.01-17.fc42                    fedora      50.8 KiB
+ perl-XML-LibXSLT                    aarch64 2.003.000-3.fc42                fedora     149.2 KiB
+ perl-XML-NamespaceSupport           noarch  1.12-25.fc42                    fedora      44.7 KiB
+ perl-XML-Parser                     aarch64 2.47-6.fc42                     fedora     705.2 KiB
+ perl-XML-SAX                        noarch  1.02-18.fc42                    fedora     120.2 KiB
+ perl-XML-SAX-Base                   noarch  1.09-25.fc42                    fedora     172.7 KiB
+ perl-XML-Writer                     noarch  0.900-16.fc42                   fedora      65.8 KiB
+ perl-XML-XPath                      noarch  1.48-8.fc42                     fedora     202.3 KiB
+ perl-XString                        aarch64 0.005-15.fc42                   fedora      88.9 KiB
+ perl-autodie                        noarch  2.37-513.fc42                   fedora     214.9 KiB
+ perl-autovivification               aarch64 0.18-25.fc42                    fedora      94.0 KiB
+ perl-deprecate                      noarch  0.04-520.fc42                   updates      6.5 KiB
+ perl-encoding                       aarch64 4:3.00-512.fc42                 fedora     149.5 KiB
+ perl-libintl-perl                   aarch64 1.35-1.fc42                     fedora       4.1 MiB
+ perl-libwww-perl                    noarch  6.77-3.fc42                     fedora     521.0 KiB
+ perl-meta-notation                  noarch  5.40.4-520.fc42                 updates      2.0 KiB
+ perl-namespace-autoclean            noarch  0.31-2.fc42                     fedora      43.5 KiB
+ perl-namespace-clean                noarch  0.27-28.fc42                    fedora      38.7 KiB
+ perl-open                           noarch  1.13-520.fc42                   updates     11.3 KiB
+ perl-sigtrap                        noarch  1.10-520.fc42                   updates     11.0 KiB
+ perl-subs                           noarch  1.04-520.fc42                   updates      2.1 KiB
+ perl-version                        aarch64 9:0.99.33-2.fc42                fedora     160.8 KiB
+ perltidy                            noarch  20250311-1.fc42                 fedora       4.1 MiB
+ sombok                              aarch64 2.4.0-23.fc42                   fedora     143.1 KiB
+ teckit                              aarch64 2.5.13-2.fc42                   updates      2.5 MiB
+ texinfo                             aarch64 7.2-3.fc42                      fedora       7.3 MiB
+ texlive-algorithms                  noarch  11:svn42428-76.fc42             fedora      38.2 KiB
+ texlive-alphalph                    noarch  11:svn53087-76.fc42             fedora     375.9 KiB
+ texlive-amsfonts                    noarch  11:svn61937-76.fc42             fedora       5.9 MiB
+ texlive-amsmath                     noarch  11:svn63514-76.fc42             fedora     266.6 KiB
+ texlive-atbegshi                    noarch  11:svn53051-76.fc42             fedora     443.4 KiB
+ texlive-attachfile                  noarch  11:svn42099-76.fc42             fedora      32.0 KiB
+ texlive-atveryend                   noarch  11:svn53108-76.fc42             fedora     409.9 KiB
+ texlive-auto-pst-pdf                noarch  11:svn56596-76.fc42             fedora      14.8 KiB
+ texlive-auxhook                     noarch  11:svn53173-76.fc42             fedora     301.9 KiB
+ texlive-avantgar                    noarch  11:svn61983-76.fc42             fedora       1.2 MiB
+ texlive-babel                       noarch  11:svn65823-76.fc42             fedora       2.1 MiB
+ texlive-babelbib                    noarch  11:svn57349-76.fc42             fedora     779.1 KiB
+ texlive-base                        aarch64 11:20230311-94.fc42             updates     19.0 MiB
+ texlive-bera                        noarch  11:svn20031.0-76.fc42           fedora     772.9 KiB
+ texlive-biblatex                    noarch  11:svn70725-76.fc42             fedora       2.2 MiB
+ texlive-bibtex                      aarch64 11:svn66186-94.fc42             updates    802.7 KiB
+ texlive-bidi                        noarch  11:svn65572-76.fc42             fedora       1.2 MiB
+ texlive-bigintcalc                  noarch  11:svn53172-76.fc42             fedora     515.6 KiB
+ texlive-bitset                      noarch  11:svn53837-76.fc42             fedora     662.3 KiB
+ texlive-bookman                     noarch  11:svn61719-76.fc42             fedora       1.2 MiB
+ texlive-bookmark                    noarch  11:svn56885-76.fc42             fedora     569.3 KiB
+ texlive-booktabs                    noarch  11:svn53402-76.fc42             fedora      18.3 KiB
+ texlive-breakurl                    noarch  11:svn29901.1.40-76.fc42        fedora      17.1 KiB
+ texlive-caption                     noarch  11:svn66580-76.fc42             fedora     906.9 KiB
+ texlive-catchfile                   noarch  11:svn53084-76.fc42             fedora     318.8 KiB
+ texlive-changepage                  noarch  11:svn15878.1.0c-76.fc42        fedora      27.3 KiB
+ texlive-charter                     noarch  11:svn15878.0-76.fc42           fedora     404.0 KiB
+ texlive-cm                          noarch  11:svn57963-76.fc42             fedora     994.9 KiB
+ texlive-cm-super                    noarch  11:svn15878.0-76.fc42           fedora      65.0 MiB
+ texlive-cmextra                     noarch  11:svn57866-76.fc42             fedora     132.7 KiB
+ texlive-collection-basic            noarch  11:svn59159-76.fc42             fedora       0.0   B
+ texlive-colorprofiles               noarch  11:svn49086-76.fc42             fedora     272.2 KiB
+ texlive-colortbl                    noarch  11:svn64015-76.fc42             fedora      21.0 KiB
+ texlive-courier                     noarch  11:svn61719-76.fc42             fedora     915.1 KiB
+ texlive-csquotes                    noarch  11:svn64389-76.fc42             fedora     112.0 KiB
+ texlive-ctablestack                 noarch  11:svn38514-76.fc42             fedora      20.1 KiB
+ texlive-currfile                    noarch  11:svn64673-76.fc42             fedora      34.0 KiB
+ texlive-dehyph                      noarch  11:svn48599-76.fc42             fedora     239.9 KiB
+ texlive-dvipdfmx                    aarch64 11:svn66203-94.fc42             updates      3.8 MiB
+ texlive-dvips                       aarch64 11:svn66203-94.fc42             updates      1.6 MiB
+ texlive-ec                          noarch  11:svn25033.1.0-76.fc42         fedora       2.5 MiB
+ texlive-enctex                      noarch  11:svn34957.0-76.fc42           fedora     179.8 KiB
+ texlive-enumitem                    noarch  11:svn51423-76.fc42             fedora      59.4 KiB
+ texlive-epsf                        noarch  11:svn21461.2.7.4-76.fc42       fedora      53.6 KiB
+ texlive-epstopdf                    noarch  11:svn66461-94.fc42             updates     39.3 KiB
+ texlive-epstopdf-pkg                noarch  11:svn53546-76.fc42             fedora     386.5 KiB
+ texlive-eso-pic                     noarch  11:svn56658-76.fc42             fedora      27.7 KiB
+ texlive-etex                        noarch  11:svn66203-76.fc42             fedora      41.0 KiB
+ texlive-etex-pkg                    noarch  11:svn41784-76.fc42             fedora      18.6 KiB
+ texlive-etexcmds                    noarch  11:svn53171-76.fc42             fedora     321.0 KiB
+ texlive-etoolbox                    noarch  11:svn56554-76.fc42             fedora      66.7 KiB
+ texlive-euenc                       noarch  11:svn19795.0.1h-76.fc42        fedora      39.3 KiB
+ texlive-euro                        noarch  11:svn22191.1.1-76.fc42         fedora      15.2 KiB
+ texlive-euro-ce                     noarch  11:svn25714-76.fc42             fedora      41.5 KiB
+ texlive-eurosym                     noarch  11:svn17265.1.4_subrfix-76.fc42 fedora     219.0 KiB
+ texlive-everyshi                    noarch  11:svn57001-76.fc42             fedora     157.4 KiB
+ texlive-fancyhdr                    noarch  11:svn64977-76.fc42             fedora      31.6 KiB
+ texlive-fancyvrb                    noarch  11:svn65585-76.fc42             fedora      66.2 KiB
+ texlive-filecontents                noarch  11:svn52142-76.fc42             fedora      12.2 KiB
+ texlive-filehook                    noarch  11:svn64822-76.fc42             fedora      55.2 KiB
+ texlive-firstaid                    noarch  11:svn64892-76.fc42             fedora     296.9 KiB
+ texlive-float                       noarch  11:svn15878.1.3d-76.fc42        fedora      15.5 KiB
+ texlive-fontspec                    noarch  11:svn63386-76.fc42             fedora     329.1 KiB
+ texlive-footmisc                    noarch  11:svn62524-76.fc42             fedora      64.7 KiB
+ texlive-fp                          noarch  11:svn49719-76.fc42             fedora     124.9 KiB
+ texlive-fpl                         noarch  11:svn54512-76.fc42             fedora     647.6 KiB
+ texlive-geometry                    noarch  11:svn61719-76.fc42             fedora      49.5 KiB
+ texlive-gettitlestring              noarch  11:svn53170-76.fc42             fedora     338.8 KiB
+ texlive-glyphlist                   noarch  11:svn54074-94.fc42             updates     90.3 KiB
+ texlive-graphics                    noarch  11:svn66204-76.fc42             fedora     124.5 KiB
+ texlive-graphics-cfg                noarch  11:svn41448-76.fc42             fedora       3.0 KiB
+ texlive-graphics-def                noarch  11:svn64487-76.fc42             fedora      98.2 KiB
+ texlive-gsftopk                     aarch64 11:svn52851-94.fc42             updates     79.0 KiB
+ texlive-helvetic                    noarch  11:svn61719-76.fc42             fedora       1.8 MiB
+ texlive-hobsub                      noarch  11:svn52810-76.fc42             fedora      80.2 KiB
+ texlive-hologo                      noarch  11:svn61719-76.fc42             fedora     664.7 KiB
+ texlive-hycolor                     noarch  11:svn53584-76.fc42             fedora     411.7 KiB
+ texlive-hypdoc                      noarch  11:svn65678-76.fc42             fedora     358.3 KiB
+ texlive-hyperref                    noarch  11:svn65758-76.fc42             fedora     763.7 KiB
+ texlive-hyph-utf8                   noarch  11:svn61719-76.fc42             fedora      73.9 KiB
+ texlive-hyphen-base                 noarch  11:svn66413-76.fc42             fedora      63.7 KiB
+ texlive-hyphenex                    noarch  11:svn57387-76.fc42             fedora      25.7 KiB
+ texlive-ifmtarg                     noarch  11:svn47544-76.fc42             fedora       9.2 KiB
+ texlive-ifplatform                  noarch  11:svn45533-76.fc42             fedora      12.7 KiB
+ texlive-iftex                       noarch  11:svn61910-76.fc42             fedora      28.7 KiB
+ texlive-infwarerr                   noarch  11:svn53023-76.fc42             fedora     306.3 KiB
+ texlive-intcalc                     noarch  11:svn53168-76.fc42             fedora     471.6 KiB
+ texlive-kastrup                     noarch  11:svn15878.0-76.fc42           fedora       3.4 KiB
+ texlive-knuth-lib                   noarch  11:svn57963-76.fc42             fedora      99.9 KiB
+ texlive-knuth-local                 noarch  11:svn57963-76.fc42             fedora     106.3 KiB
+ texlive-koma-script                 noarch  11:svn64685-76.fc42             fedora       9.9 MiB
+ texlive-kpathsea                    aarch64 11:svn66209-94.fc42             updates      2.3 MiB
+ texlive-kvdefinekeys                noarch  11:svn53193-76.fc42             fedora     314.2 KiB
+ texlive-kvoptions                   noarch  11:svn63622-76.fc42             fedora     550.0 KiB
+ texlive-kvsetkeys                   noarch  11:svn64632-76.fc42             fedora     427.4 KiB
+ texlive-l3backend                   noarch  11:svn65573-76.fc42             fedora       1.1 MiB
+ texlive-l3kernel                    noarch  11:svn66094-76.fc42             fedora       1.4 MiB
+ texlive-l3packages                  noarch  11:svn65722-76.fc42             fedora     262.4 KiB
+ texlive-latex-fonts                 noarch  11:svn28888.0-76.fc42           fedora     114.2 KiB
+ texlive-latexconfig                 noarch  11:svn53525-76.fc42             fedora       8.3 KiB
+ texlive-letltxmacro                 noarch  11:svn53022-76.fc42             fedora     311.2 KiB
+ texlive-lib                         aarch64 11:20230311-94.fc42             updates      1.2 MiB
+ texlive-listings                    noarch  11:svn66222-76.fc42             fedora     580.0 KiB
+ texlive-lm                          noarch  11:svn65956-76.fc42             fedora      39.4 MiB
+ texlive-lm-math                     noarch  11:svn36915.1.959-76.fc42       fedora     735.8 KiB
+ texlive-logreq                      noarch  11:svn53003-76.fc42             fedora      26.3 KiB
+ texlive-ltxcmds                     noarch  11:svn56421-76.fc42             fedora     424.3 KiB
+ texlive-lua-alt-getopt              noarch  11:svn56414-76.fc42             fedora       3.9 KiB
+ texlive-lua-uni-algos               noarch  11:svn62204-76.fc42             fedora     129.1 KiB
+ texlive-luabidi                     noarch  11:svn54512-76.fc42             fedora      25.3 KiB
+ texlive-luahbtex                    aarch64 11:svn66186-94.fc42             updates      6.2 MiB
+ texlive-lualibs                     noarch  11:svn64615-76.fc42             fedora     764.4 KiB
+ texlive-luaotfload                  noarch  11:svn64616-94.fc42             updates      8.2 MiB
+ texlive-luatex                      aarch64 11:svn66967-94.fc42             updates      9.0 MiB
+ texlive-luatexbase                  noarch  11:svn52663-76.fc42             fedora      12.8 KiB
+ texlive-makecmds                    noarch  11:svn15878.0-76.fc42           fedora      11.1 KiB
+ texlive-makeindex                   aarch64 11:svn62517-94.fc42             updates    518.5 KiB
+ texlive-manfnt-font                 noarch  11:svn45777-76.fc42             fedora      41.7 KiB
+ texlive-marginnote                  noarch  11:svn48383-76.fc42             fedora      22.5 KiB
+ texlive-marvosym                    noarch  11:svn29349.2.2a-76.fc42        fedora     185.6 KiB
+ texlive-mathpazo                    noarch  11:svn52663-76.fc42             fedora     110.5 KiB
+ texlive-memoir                      noarch  11:svn65040-76.fc42             fedora     480.4 KiB
+ texlive-metafont                    aarch64 11:svn66186-94.fc42             updates    941.4 KiB
+ texlive-mflogo                      noarch  11:svn42428-76.fc42             fedora      12.0 KiB
+ texlive-mflogo-font                 noarch  11:svn54512-76.fc42             fedora      37.9 KiB
+ texlive-mfware                      aarch64 11:svn66186-94.fc42             updates    423.5 KiB
+ texlive-modes                       noarch  11:svn61719-76.fc42             fedora     389.9 KiB
+ texlive-mparhack                    noarch  11:svn59066-76.fc42             fedora      20.3 KiB
+ texlive-ms                          noarch  11:svn57473-76.fc42             fedora      18.4 KiB
+ texlive-multido                     noarch  11:svn18302.1.42-76.fc42        fedora      18.5 KiB
+ texlive-natbib                      noarch  11:svn20668.8.31b-76.fc42       fedora     132.7 KiB
+ texlive-ncntrsbk                    noarch  11:svn61719-76.fc42             fedora     931.8 KiB
+ texlive-palatino                    noarch  11:svn61719-76.fc42             fedora       1.1 MiB
+ texlive-paralist                    noarch  11:svn43021-76.fc42             fedora      23.4 KiB
+ texlive-pdfcolmk                    noarch  11:svn52912-76.fc42             fedora      19.6 KiB
+ texlive-pdfescape                   noarch  11:svn53082-76.fc42             fedora     375.9 KiB
+ texlive-pdftex                      aarch64 11:svn66243-94.fc42             updates      4.6 MiB
+ texlive-pdftexcmds                  noarch  11:svn55777-76.fc42             fedora     423.9 KiB
+ texlive-pgf                         noarch  11:svn65553-76.fc42             fedora       4.8 MiB
+ texlive-picture                     noarch  11:svn54867-76.fc42             fedora     323.3 KiB
+ texlive-placeins                    noarch  11:svn19848.2.2-76.fc42         fedora       4.6 KiB
+ texlive-plain                       noarch  11:svn57963-76.fc42             fedora     109.4 KiB
+ texlive-polyglossia                 noarch  11:svn65792-76.fc42             fedora     715.0 KiB
+ texlive-psnfss                      noarch  11:svn54694-76.fc42             fedora     101.0 KiB
+ texlive-pst-3d                      noarch  11:svn17257.1.10-76.fc42        fedora      19.5 KiB
+ texlive-pst-coil                    noarch  11:svn62977-76.fc42             fedora      20.4 KiB
+ texlive-pst-eps                     noarch  11:svn15878.1.0-76.fc42         fedora      15.5 KiB
+ texlive-pst-fill                    noarch  11:svn60671-76.fc42             fedora      22.8 KiB
+ texlive-pst-grad                    noarch  11:svn15878.1.06-76.fc42        fedora      21.1 KiB
+ texlive-pst-math                    noarch  11:svn64732-76.fc42             fedora      22.3 KiB
+ texlive-pst-node                    noarch  11:svn61838-76.fc42             fedora     114.0 KiB
+ texlive-pst-ovl                     noarch  11:svn54963-76.fc42             fedora      12.4 KiB
+ texlive-pst-plot                    noarch  11:svn65346-76.fc42             fedora     129.7 KiB
+ texlive-pst-text                    noarch  11:svn49542-76.fc42             fedora      19.7 KiB
+ texlive-pst-tools                   noarch  11:svn60621-76.fc42             fedora      26.8 KiB
+ texlive-pst-tree                    noarch  11:svn60421-76.fc42             fedora      42.6 KiB
+ texlive-pstricks                    noarch  11:svn65346-76.fc42             fedora     468.9 KiB
+ texlive-pstricks-add                noarch  11:svn65067-76.fc42             fedora     103.4 KiB
+ texlive-pxfonts                     noarch  11:svn15878.0-76.fc42           fedora     823.0 KiB
+ texlive-ragged2e                    noarch  11:svn66152-76.fc42             fedora     731.9 KiB
+ texlive-refcount                    noarch  11:svn53164-76.fc42             fedora     348.0 KiB
+ texlive-rerunfilecheck              noarch  11:svn63869-76.fc42             fedora     361.8 KiB
+ texlive-rsfs                        noarch  11:svn15878.0-76.fc42           fedora      97.8 KiB
+ texlive-sauerj                      noarch  11:svn15878.0-76.fc42           fedora      27.0 KiB
+ texlive-setspace                    noarch  11:svn65206-76.fc42             fedora      22.0 KiB
+ texlive-showexpl                    noarch  11:svn57414-76.fc42             fedora      21.8 KiB
+ texlive-stringenc                   noarch  11:svn52982-76.fc42             fedora       1.0 MiB
+ texlive-subfig                      noarch  11:svn15878.1.3-76.fc42         fedora      36.6 KiB
+ texlive-symbol                      noarch  11:svn61719-76.fc42             fedora      78.3 KiB
+ texlive-tex                         aarch64 11:svn66186-94.fc42             updates    397.2 KiB
+ texlive-tex-gyre                    noarch  11:svn65956-76.fc42             fedora      24.2 MiB
+ texlive-tex-gyre-math               noarch  11:svn41264-76.fc42             fedora       2.7 MiB
+ texlive-tex-ini-files               noarch  11:svn40533-76.fc42             fedora       8.1 KiB
+ texlive-texlive-common-doc          noarch  11:svn54176-76.fc42             fedora     265.5 KiB
+ texlive-texlive-en                  noarch  11:svn66572-94.fc42             updates      5.9 MiB
+ texlive-texlive-msg-translations    noarch  11:svn66593-76.fc42             fedora       1.4 MiB
+ texlive-texlive-scripts             noarch  11:svn66584-94.fc42             updates    337.2 KiB
+ texlive-texlive-scripts-extra       noarch  11:svn62517-94.fc42             updates    115.3 KiB
+ texlive-texlive.infra               noarch  11:svn66512-94.fc42             updates      1.0 MiB
+ texlive-times                       noarch  11:svn61719-76.fc42             fedora     992.2 KiB
+ texlive-tipa                        noarch  11:svn29349.1.3-76.fc42         fedora       3.7 MiB
+ texlive-titlesec                    noarch  11:svn59845-76.fc42             fedora      97.8 KiB
+ texlive-tools                       noarch  11:svn64892-76.fc42             fedora     403.2 KiB
+ texlive-txfonts                     noarch  11:svn15878.0-76.fc42           fedora       1.5 MiB
+ texlive-underscore                  noarch  11:svn18261.0-76.fc42           fedora      19.3 KiB
+ texlive-unicode-data                noarch  11:svn64423-76.fc42             fedora       3.1 MiB
+ texlive-uniquecounter               noarch  11:svn53162-76.fc42             fedora     312.0 KiB
+ texlive-url                         noarch  11:svn32528.3.4-76.fc42         fedora      21.4 KiB
+ texlive-utopia                      noarch  11:svn15878.0-76.fc42           fedora     540.6 KiB
+ texlive-varwidth                    noarch  11:svn24104.0.92-76.fc42        fedora      19.5 KiB
+ texlive-wasy                        noarch  11:svn53533-76.fc42             fedora     137.7 KiB
+ texlive-wasy-type1                  noarch  11:svn53534-76.fc42             fedora     332.4 KiB
+ texlive-wasysym                     noarch  11:svn54080-76.fc42             fedora      23.9 KiB
+ texlive-xcolor                      noarch  11:svn63563-76.fc42             fedora      79.3 KiB
+ texlive-xdvi                        aarch64 11:svn62387-94.fc42             updates    762.4 KiB
+ texlive-xetex                       aarch64 11:svn66203-94.fc42             updates      2.1 MiB
+ texlive-xetexconfig                 noarch  11:svn45845-76.fc42             fedora     305.0   B
+ texlive-xifthen                     noarch  11:svn38929-76.fc42             fedora      14.4 KiB
+ texlive-xkeyval                     noarch  11:svn63616-76.fc42             fedora      69.3 KiB
+ texlive-xpatch                      noarch  11:svn54563-76.fc42             fedora      26.8 KiB
+ texlive-xstring                     noarch  11:svn65551-76.fc42             fedora      56.1 KiB
+ texlive-xunicode                    noarch  11:svn30466.0.981-76.fc42       fedora     219.6 KiB
+ texlive-zapfchan                    noarch  11:svn61719-76.fc42             fedora     178.1 KiB
+ texlive-zapfding                    noarch  11:svn61719-76.fc42             fedora      79.5 KiB
+ texlive-zref                        noarch  11:svn62977-76.fc42             fedora     816.8 KiB
+ xpdf-libs                           aarch64 1:4.06-1.fc42                   updates      1.7 MiB
+ zziplib                             aarch64 0.13.78-1.fc42                  fedora     412.3 KiB
+
+Transaction Summary:
+ Installing:       397 packages
+
+Total size of inbound packages is 225 MiB. Need to download 225 MiB.
+After this operation, 623 MiB extra will be used (install 623 MiB, remove 0 B).
+[  1/397] texinfo-tex-0:7.2-3.fc42.aarc 100% | 303.4 KiB/s | 141.1 KiB |  00m00s
+[  2/397] texlive-collection-fontsrecom 100% |  16.6 KiB/s |   8.8 KiB |  00m01s
+[  3/397] texlive-inconsolata-11:svn545 100% | 554.9 KiB/s | 362.3 KiB |  00m01s
+[  4/397] tidy-0:5.8.0-10.fc42.aarch64  100% | 181.1 KiB/s |  36.0 KiB |  00m00s
+[  5/397] texinfo-0:7.2-3.fc42.aarch64  100% |   3.3 MiB/s |   1.6 MiB |  00m00s
+[  6/397] texlive-collection-basic-11:s 100% |  23.3 KiB/s |   8.9 KiB |  00m00s
+[  7/397] texlive-epsf-11:svn21461.2.7. 100% |  43.9 KiB/s |  16.3 KiB |  00m00s
+[  8/397] texlive-avantgar-11:svn61983- 100% |   3.5 MiB/s | 318.5 KiB |  00m00s
+[  9/397] texlive-bookman-11:svn61719-7 100% |   2.5 MiB/s | 364.4 KiB |  00m00s
+[ 10/397] texlive-charter-11:svn15878.0 100% |   1.4 MiB/s | 203.2 KiB |  00m00s
+[ 11/397] texlive-cmextra-11:svn57866-7 100% | 417.7 KiB/s |  46.4 KiB |  00m00s
+[ 12/397] texlive-courier-11:svn61719-7 100% | 914.9 KiB/s | 522.4 KiB |  00m01s
+[ 13/397] texlive-euro-ce-11:svn25714-7 100% |  61.7 KiB/s |  28.6 KiB |  00m00s
+[ 14/397] texlive-euro-11:svn22191.1.1- 100% |  19.6 KiB/s |  14.1 KiB |  00m01s
+[ 15/397] texlive-eurosym-11:svn17265.1 100% | 120.7 KiB/s | 153.6 KiB |  00m01s
+[ 16/397] texlive-fpl-11:svn54512-76.fc 100% | 166.5 KiB/s | 300.2 KiB |  00m02s
+[ 17/397] texlive-cm-super-11:svn15878. 100% |  16.0 MiB/s |  61.7 MiB |  00m04s
+[ 18/397] texlive-helvetic-11:svn61719- 100% | 332.9 KiB/s | 651.5 KiB |  00m02s
+[ 19/397] texlive-lm-math-11:svn36915.1 100% | 610.8 KiB/s | 445.2 KiB |  00m01s
+[ 20/397] texlive-lm-11:svn65956-76.fc4 100% |  14.1 MiB/s |  12.0 MiB |  00m01s
+[ 21/397] texlive-manfnt-font-11:svn457 100% |  41.8 KiB/s |  34.3 KiB |  00m01s
+[ 22/397] texlive-marvosym-11:svn29349. 100% | 180.3 KiB/s | 143.9 KiB |  00m01s
+[ 23/397] texlive-mflogo-font-11:svn545 100% | 229.2 KiB/s |  29.1 KiB |  00m00s
+[ 24/397] texlive-mathpazo-11:svn52663- 100% | 674.0 KiB/s |  86.9 KiB |  00m00s
+[ 25/397] texlive-ncntrsbk-11:svn61719- 100% |   1.4 MiB/s | 359.3 KiB |  00m00s
+[ 26/397] texlive-palatino-11:svn61719- 100% |   2.5 MiB/s | 418.7 KiB |  00m00s
+[ 27/397] texlive-pxfonts-11:svn15878.0 100% |   1.6 MiB/s | 520.0 KiB |  00m00s
+[ 28/397] texlive-symbol-11:svn61719-76 100% | 260.6 KiB/s |  51.9 KiB |  00m00s
+[ 29/397] texlive-rsfs-11:svn15878.0-76 100% | 245.3 KiB/s |  66.7 KiB |  00m00s
+[ 30/397] texlive-tex-gyre-math-11:svn4 100% |   3.0 MiB/s |   1.4 MiB |  00m00s
+[ 31/397] texlive-tex-gyre-11:svn65956- 100% |   5.1 MiB/s |   8.0 MiB |  00m02s
+[ 32/397] texlive-times-11:svn61719-76. 100% | 234.4 KiB/s | 364.5 KiB |  00m02s
+[ 33/397] texlive-tipa-11:svn29349.1.3- 100% |   2.2 MiB/s |   2.8 MiB |  00m01s
+[ 34/397] texlive-txfonts-11:svn15878.0 100% |   3.2 MiB/s | 813.3 KiB |  00m00s
+[ 35/397] texlive-utopia-11:svn15878.0- 100% | 655.7 KiB/s | 236.1 KiB |  00m00s
+[ 36/397] texlive-wasy-11:svn53533-76.f 100% |  97.0 KiB/s |  36.9 KiB |  00m00s
+[ 37/397] texlive-wasysym-11:svn54080-7 100% |  88.8 KiB/s |  15.4 KiB |  00m00s
+[ 38/397] texlive-wasy-type1-11:svn5353 100% | 678.3 KiB/s | 265.2 KiB |  00m00s
+[ 39/397] texlive-zapfding-11:svn61719- 100% | 192.5 KiB/s |  61.6 KiB |  00m00s
+[ 40/397] texlive-zapfchan-11:svn61719- 100% | 278.2 KiB/s | 106.3 KiB |  00m00s
+[ 41/397] libtidy-0:5.8.0-10.fc42.aarch 100% | 560.0 KiB/s | 218.9 KiB |  00m00s
+[ 42/397] perl-Unicode-Normalize-0:1.32 100% |   1.2 MiB/s |  72.6 KiB |  00m00s
+[ 43/397] perl-Text-Unidecode-0:1.30-26 100% | 495.7 KiB/s | 181.4 KiB |  00m00s
+[ 44/397] perl-Unicode-EastAsianWidth-0 100% |  41.5 KiB/s |  18.8 KiB |  00m00s
+[ 45/397] perl-libintl-perl-0:1.35-1.fc 100% |   1.6 MiB/s | 811.6 KiB |  00m00s
+[ 46/397] texlive-amsfonts-11:svn61937- 100% |   6.0 MiB/s |   3.7 MiB |  00m01s
+[ 47/397] texlive-cm-11:svn57963-76.fc4 100% | 631.8 KiB/s | 319.1 KiB |  00m01s
+[ 48/397] texlive-colorprofiles-11:svn4 100% | 334.2 KiB/s | 143.4 KiB |  00m00s
+[ 49/397] texlive-ec-11:svn25033.1.0-76 100% |   2.3 MiB/s | 679.3 KiB |  00m00s
+[ 50/397] texlive-enctex-11:svn34957.0- 100% | 176.2 KiB/s |  50.7 KiB |  00m00s
+[ 51/397] texlive-etex-pkg-11:svn41784- 100% |  97.3 KiB/s |  14.1 KiB |  00m00s
+[ 52/397] texlive-etex-11:svn66203-76.f 100% | 600.2 KiB/s |  25.8 KiB |  00m00s
+[ 53/397] texlive-graphics-def-11:svn64 100% | 299.9 KiB/s |  25.8 KiB |  00m00s
+[ 54/397] texlive-hyph-utf8-11:svn61719 100% | 270.6 KiB/s |  26.8 KiB |  00m00s
+[ 55/397] texlive-hyphen-base-11:svn664 100% | 346.1 KiB/s |  31.2 KiB |  00m00s
+[ 56/397] texlive-ifplatform-11:svn4553 100% |  38.3 KiB/s |  13.6 KiB |  00m00s
+[ 57/397] texlive-hyphenex-11:svn57387- 100% |  45.4 KiB/s |  16.7 KiB |  00m00s
+[ 58/397] texlive-iftex-11:svn61910-76. 100% |  38.5 KiB/s |  18.3 KiB |  00m00s
+[ 59/397] texlive-knuth-local-11:svn579 100% | 149.1 KiB/s |  42.2 KiB |  00m00s
+[ 60/397] texlive-knuth-lib-11:svn57963 100% | 147.6 KiB/s |  49.1 KiB |  00m00s
+[ 61/397] texlive-lua-alt-getopt-11:svn 100% |  52.7 KiB/s |  10.1 KiB |  00m00s
+[ 62/397] texlive-mflogo-11:svn42428-76 100% | 121.7 KiB/s |  13.8 KiB |  00m00s
+[ 63/397] texlive-plain-11:svn57963-76. 100% | 167.2 KiB/s |  41.0 KiB |  00m00s
+[ 64/397] texlive-modes-11:svn61719-76. 100% |   1.0 MiB/s | 303.1 KiB |  00m00s
+[ 65/397] texlive-tex-ini-files-11:svn4 100% |  44.2 KiB/s |  12.8 KiB |  00m00s
+[ 66/397] texlive-texlive-common-doc-11 100% | 335.5 KiB/s | 154.7 KiB |  00m00s
+[ 67/397] texlive-texlive-msg-translati 100% | 367.5 KiB/s | 157.6 KiB |  00m00s
+[ 68/397] texlive-unicode-data-11:svn64 100% | 625.5 KiB/s | 362.2 KiB |  00m01s
+[ 69/397] texlive-fp-11:svn49719-76.fc4 100% | 143.1 KiB/s |  33.4 KiB |  00m00s
+[ 70/397] texlive-kvoptions-11:svn63622 100% |   1.9 MiB/s | 491.0 KiB |  00m00s
+[ 71/397] texlive-epstopdf-pkg-11:svn53 100% |   1.7 MiB/s | 361.5 KiB |  00m00s
+[ 72/397] texlive-catchfile-11:svn53084 100% |   1.3 MiB/s | 304.6 KiB |  00m00s
+[ 73/397] texlive-pdftexcmds-11:svn5577 100% |   1.8 MiB/s | 388.2 KiB |  00m00s
+[ 74/397] texlive-etexcmds-11:svn53171- 100% |   2.9 MiB/s | 307.5 KiB |  00m00s
+[ 75/397] texlive-infwarerr-11:svn53023 100% |   2.9 MiB/s | 292.5 KiB |  00m00s
+[ 76/397] texlive-ltxcmds-11:svn56421-7 100% |   3.8 MiB/s | 397.4 KiB |  00m00s
+[ 77/397] texlive-hypdoc-11:svn65678-76 100% |   7.2 MiB/s | 332.5 KiB |  00m00s
+[ 78/397] texlive-hyperref-11:svn65758- 100% |   3.2 MiB/s | 116.2 KiB |  00m00s
+[ 79/397] texlive-l3kernel-11:svn66094- 100% | 167.9 KiB/s | 199.1 KiB |  00m01s
+[ 80/397] texlive-latex-fonts-11:svn288 100% |  27.0 KiB/s |  46.5 KiB |  00m02s
+[ 81/397] texlive-latexconfig-11:svn535 100% |  12.9 KiB/s |  12.8 KiB |  00m01s
+[ 82/397] texlive-psnfss-11:svn54694-76 100% |  62.9 KiB/s |  56.7 KiB |  00m01s
+[ 83/397] texlive-latex-11:svn65161-94. 100% |   9.3 MiB/s |  29.9 MiB |  00m03s
+[ 84/397] texlive-url-11:svn32528.3.4-7 100% |  33.2 KiB/s |  17.1 KiB |  00m01s
+[ 85/397] texlive-tools-11:svn64892-76. 100% |  73.2 KiB/s |  71.9 KiB |  00m01s
+[ 86/397] texlive-atbegshi-11:svn53051- 100% |   1.7 MiB/s | 406.1 KiB |  00m00s
+[ 87/397] texlive-auxhook-11:svn53173-7 100% |   1.0 MiB/s | 292.2 KiB |  00m00s
+[ 88/397] texlive-bitset-11:svn53837-76 100% |   1.1 MiB/s | 617.6 KiB |  00m01s
+[ 89/397] texlive-gettitlestring-11:svn 100% | 811.4 KiB/s | 324.6 KiB |  00m00s
+[ 90/397] texlive-hobsub-11:svn52810-76 100% | 203.8 KiB/s |  75.0 KiB |  00m00s
+[ 91/397] texlive-hycolor-11:svn53584-7 100% |   2.7 MiB/s | 381.3 KiB |  00m00s
+[ 92/397] texlive-intcalc-11:svn53168-7 100% |   2.6 MiB/s | 429.5 KiB |  00m00s
+[ 93/397] texlive-kvdefinekeys-11:svn53 100% |   1.5 MiB/s | 303.4 KiB |  00m00s
+[ 94/397] texlive-kvsetkeys-11:svn64632 100% |   2.2 MiB/s | 395.8 KiB |  00m00s
+[ 95/397] texlive-letltxmacro-11:svn530 100% |   2.2 MiB/s | 297.3 KiB |  00m00s
+[ 96/397] texlive-memoir-11:svn65040-76 100% | 880.3 KiB/s |  91.5 KiB |  00m00s
+[ 97/397] texlive-pdfescape-11:svn53082 100% |   2.4 MiB/s | 350.3 KiB |  00m00s
+[ 98/397] texlive-refcount-11:svn53164- 100% |   2.4 MiB/s | 332.3 KiB |  00m00s
+[ 99/397] texlive-rerunfilecheck-11:svn 100% |   1.8 MiB/s | 338.1 KiB |  00m00s
+[100/397] texlive-stringenc-11:svn52982 100% |   3.8 MiB/s | 699.3 KiB |  00m00s
+[101/397] texlive-alphalph-11:svn53087- 100% |   2.1 MiB/s | 358.2 KiB |  00m00s
+[102/397] texlive-amsmath-11:svn63514-7 100% | 372.6 KiB/s |  44.0 KiB |  00m00s
+[103/397] texlive-booktabs-11:svn53402- 100% | 409.9 KiB/s |  15.2 KiB |  00m00s
+[104/397] texlive-colortbl-11:svn64015- 100% |  72.0 KiB/s |  15.0 KiB |  00m00s
+[105/397] texlive-csquotes-11:svn64389- 100% | 113.2 KiB/s |  33.1 KiB |  00m00s
+[106/397] texlive-enumitem-11:svn51423- 100% |  85.9 KiB/s |  25.0 KiB |  00m00s
+[107/397] texlive-fancyvrb-11:svn65585- 100% | 207.7 KiB/s |  23.9 KiB |  00m00s
+[108/397] texlive-hologo-11:svn61719-76 100% |   6.6 MiB/s | 583.9 KiB |  00m00s
+[109/397] texlive-l3backend-11:svn65573 100% |   5.1 MiB/s | 894.5 KiB |  00m00s
+[110/397] texlive-underscore-11:svn1826 100% | 112.6 KiB/s |  16.1 KiB |  00m00s
+[111/397] texlive-graphics-11:svn66204- 100% | 420.2 KiB/s |  37.0 KiB |  00m00s
+[112/397] texlive-bigintcalc-11:svn5317 100% |   1.5 MiB/s | 463.3 KiB |  00m00s
+[113/397] texlive-atveryend-11:svn53108 100% |   1.1 MiB/s | 382.6 KiB |  00m00s
+[114/397] texlive-uniquecounter-11:svn5 100% | 838.7 KiB/s | 297.8 KiB |  00m00s
+[115/397] texlive-etoolbox-11:svn56554- 100% | 452.7 KiB/s |  23.1 KiB |  00m00s
+[116/397] texlive-graphics-cfg-11:svn41 100% | 213.3 KiB/s |  10.0 KiB |  00m00s
+[117/397] texlive-pstricks-11:svn65346- 100% |   1.6 MiB/s | 114.0 KiB |  00m00s
+[118/397] texlive-auto-pst-pdf-11:svn56 100% | 295.6 KiB/s |  14.2 KiB |  00m00s
+[119/397] texlive-babel-11:svn65823-76. 100% |   2.6 MiB/s | 476.4 KiB |  00m00s
+[120/397] texlive-bera-11:svn20031.0-76 100% |   1.6 MiB/s | 352.8 KiB |  00m00s
+[121/397] texlive-biblatex-11:svn70725- 100% |   1.2 MiB/s | 303.7 KiB |  00m00s
+[122/397] texlive-breakurl-11:svn29901. 100% | 242.0 KiB/s |  14.5 KiB |  00m00s
+[123/397] texlive-eso-pic-11:svn56658-7 100% |   1.4 MiB/s |  16.6 KiB |  00m00s
+[124/397] texlive-caption-11:svn66580-7 100% |   2.5 MiB/s |  84.1 KiB |  00m00s
+[125/397] texlive-filecontents-11:svn52 100% | 117.4 KiB/s |  13.9 KiB |  00m00s
+[126/397] texlive-footmisc-11:svn62524- 100% | 206.9 KiB/s |  22.1 KiB |  00m00s
+[127/397] texlive-koma-script-11:svn646 100% |  10.3 MiB/s |   6.4 MiB |  00m01s
+[128/397] texlive-multido-11:svn18302.1 100% |  30.1 KiB/s |  15.3 KiB |  00m01s
+[129/397] texlive-paralist-11:svn43021- 100% |  29.7 KiB/s |  15.1 KiB |  00m01s
+[130/397] texlive-pst-3d-11:svn17257.1. 100% |   1.4 MiB/s |  15.4 KiB |  00m00s
+[131/397] texlive-pst-coil-11:svn62977- 100% |   1.3 MiB/s |  15.9 KiB |  00m00s
+[132/397] texlive-pst-eps-11:svn15878.1 100% | 212.4 KiB/s |  14.7 KiB |  00m00s
+[133/397] texlive-pst-fill-11:svn60671- 100% | 267.7 KiB/s |  15.5 KiB |  00m00s
+[134/397] texlive-pst-grad-11:svn15878. 100% | 276.2 KiB/s |  15.7 KiB |  00m00s
+[135/397] texlive-pst-node-11:svn61838- 100% | 918.4 KiB/s |  37.7 KiB |  00m00s
+[136/397] texlive-pst-ovl-11:svn54963-7 100% | 331.1 KiB/s |  13.9 KiB |  00m00s
+[137/397] texlive-pst-plot-11:svn65346- 100% | 823.7 KiB/s |  34.6 KiB |  00m00s
+[138/397] texlive-pst-tools-11:svn60621 100% |   1.5 MiB/s |  18.4 KiB |  00m00s
+[139/397] texlive-pst-text-11:svn49542- 100% |   1.3 MiB/s |  16.3 KiB |  00m00s
+[140/397] texlive-pst-tree-11:svn60421- 100% | 245.5 KiB/s |  18.4 KiB |  00m00s
+[141/397] texlive-pstricks-add-11:svn65 100% | 542.7 KiB/s |  34.2 KiB |  00m00s
+[142/397] texlive-ragged2e-11:svn66152- 100% |   6.0 MiB/s | 679.0 KiB |  00m00s
+[143/397] texlive-setspace-11:svn65206- 100% | 291.6 KiB/s |  15.5 KiB |  00m00s
+[144/397] texlive-showexpl-11:svn57414- 100% | 288.2 KiB/s |  15.6 KiB |  00m00s
+[145/397] texlive-subfig-11:svn15878.1. 100% |   1.5 MiB/s |  18.8 KiB |  00m00s
+[146/397] texlive-xcolor-11:svn63563-76 100% | 875.5 KiB/s |  29.8 KiB |  00m00s
+[147/397] texlive-xkeyval-11:svn63616-7 100% | 598.3 KiB/s |  24.5 KiB |  00m00s
+[148/397] texlive-logreq-11:svn53003-76 100% | 522.3 KiB/s |  17.8 KiB |  00m00s
+[149/397] texlive-polyglossia-11:svn657 100% |   4.4 MiB/s | 217.1 KiB |  00m00s
+[150/397] texlive-xpatch-11:svn54563-76 100% | 518.6 KiB/s |  16.1 KiB |  00m00s
+[151/397] texlive-xstring-11:svn65551-7 100% |   2.0 MiB/s |  22.9 KiB |  00m00s
+[152/397] texlive-babelbib-11:svn57349- 100% |   4.1 MiB/s |  50.9 KiB |  00m00s
+[153/397] texlive-geometry-11:svn61719- 100% |   1.7 MiB/s |  20.4 KiB |  00m00s
+[154/397] texlive-bookmark-11:svn56885- 100% |   9.9 MiB/s | 477.3 KiB |  00m00s
+[155/397] biber-0:2.20-1.fc42.noarch    100% |   1.8 MiB/s | 295.0 KiB |  00m00s
+[156/397] texlive-marginnote-11:svn4838 100% | 700.9 KiB/s |  14.7 KiB |  00m00s
+[157/397] texlive-listings-11:svn66222- 100% |   2.9 MiB/s | 164.5 KiB |  00m00s
+[158/397] texlive-mparhack-11:svn59066- 100% | 465.7 KiB/s |  15.4 KiB |  00m00s
+[159/397] texlive-pst-math-11:svn64732- 100% | 199.8 KiB/s |  17.6 KiB |  00m00s
+[160/397] texlive-attachfile-11:svn4209 100% | 285.1 KiB/s |  19.7 KiB |  00m00s
+[161/397] texlive-picture-11:svn54867-7 100% |   2.5 MiB/s | 309.6 KiB |  00m00s
+[162/397] texlive-varwidth-11:svn24104. 100% | 640.4 KiB/s |  15.4 KiB |  00m00s
+[163/397] texlive-pdfcolmk-11:svn52912- 100% | 694.5 KiB/s |  16.0 KiB |  00m00s
+[164/397] perl-Business-ISMN-0:1.204-3. 100% | 879.5 KiB/s |  25.5 KiB |  00m00s
+[165/397] perl-Business-ISSN-0:1.008-1. 100% | 635.8 KiB/s |  18.4 KiB |  00m00s
+[166/397] perl-Class-Accessor-0:0.51-22 100% | 272.4 KiB/s |  28.3 KiB |  00m00s
+[167/397] perl-Data-Compare-0:1.29-6.fc 100% | 320.3 KiB/s |  34.6 KiB |  00m00s
+[168/397] perl-Data-Uniqid-0:0.12-36.fc 100% |  77.6 KiB/s |  12.2 KiB |  00m00s
+[169/397] perl-Data-Dump-0:1.25-12.fc42 100% | 139.8 KiB/s |  32.6 KiB |  00m00s
+[170/397] perl-DateTime-2:1.66-1.fc42.a 100% | 489.9 KiB/s | 132.8 KiB |  00m00s
+[171/397] perl-DateTime-Calendar-Julian 100% | 158.2 KiB/s |  23.3 KiB |  00m00s
+[172/397] perl-DateTime-Format-Builder- 100% | 587.0 KiB/s |  92.8 KiB |  00m00s
+[173/397] perl-File-Slurper-0:0.014-7.f 100% |   1.1 MiB/s |  21.0 KiB |  00m00s
+[174/397] perl-IPC-Cmd-2:1.04-513.fc42. 100% |   3.2 MiB/s |  39.7 KiB |  00m00s
+[175/397] perl-IO-String-0:1.08-52.fc42 100% |  89.1 KiB/s |  17.1 KiB |  00m00s
+[176/397] perl-IPC-Run3-0:0.049-3.fc42. 100% | 220.5 KiB/s |  38.2 KiB |  00m00s
+[177/397] perl-LWP-Protocol-https-0:6.1 100% |  79.4 KiB/s |  21.3 KiB |  00m00s
+[178/397] perl-Lingua-Translit-0:0.29-9 100% | 219.4 KiB/s |  33.1 KiB |  00m00s
+[179/397] perl-List-AllUtils-0:0.19-14. 100% | 323.8 KiB/s |  48.9 KiB |  00m00s
+[180/397] perl-Log-Log4perl-0:1.57-7.fc 100% |   3.2 MiB/s | 361.1 KiB |  00m00s
+[181/397] perl-Parse-RecDescent-0:1.967 100% |   2.5 MiB/s | 208.1 KiB |  00m00s
+[182/397] perl-Regexp-Common-0:20240808 100% |   2.0 MiB/s | 185.1 KiB |  00m00s
+[183/397] perl-Text-Balanced-0:2.06-512 100% |   3.7 MiB/s |  48.8 KiB |  00m00s
+[184/397] perl-Sort-Key-0:1.33-33.fc42. 100% | 839.2 KiB/s |  45.3 KiB |  00m00s
+[185/397] perl-Text-BibTeX-0:0.91-1.fc4 100% |   1.6 MiB/s | 251.2 KiB |  00m00s
+[186/397] perl-Text-Roman-0:3.5-30.fc42 100% | 171.2 KiB/s |  22.4 KiB |  00m00s
+[187/397] perl-Text-CSV-0:2.05-1.fc42.n 100% | 740.7 KiB/s | 120.0 KiB |  00m00s
+[188/397] perl-Unicode-Collate-0:1.31-5 100% |   2.8 MiB/s | 637.5 KiB |  00m00s
+[189/397] perl-Unicode-LineBreak-0:2019 100% | 313.8 KiB/s | 118.0 KiB |  00m00s
+[190/397] perl-XML-LibXML-1:2.0210-4.fc 100% | 906.9 KiB/s | 345.5 KiB |  00m00s
+[191/397] perl-XML-LibXML-Simple-0:1.01 100% | 173.6 KiB/s |  32.6 KiB |  00m00s
+[192/397] perl-XML-LibXSLT-0:2.003.000- 100% | 292.9 KiB/s |  63.3 KiB |  00m00s
+[193/397] perl-XML-Writer-0:0.900-16.fc 100% | 165.4 KiB/s |  33.4 KiB |  00m00s
+[194/397] perl-autovivification-0:0.18- 100% | 172.6 KiB/s |  32.8 KiB |  00m00s
+[195/397] texlive-filehook-11:svn64822- 100% |   1.6 MiB/s |  20.2 KiB |  00m00s
+[196/397] texlive-bidi-11:svn65572-76.f 100% |   7.5 MiB/s | 199.6 KiB |  00m00s
+[197/397] texlive-fontspec-11:svn63386- 100% |   2.9 MiB/s |  42.2 KiB |  00m00s
+[198/397] texlive-luabidi-11:svn54512-7 100% |   1.5 MiB/s |  17.3 KiB |  00m00s
+[199/397] texlive-luatexbase-11:svn5266 100% | 540.2 KiB/s |  13.5 KiB |  00m00s
+[200/397] texlive-makecmds-11:svn15878. 100% | 609.2 KiB/s |  12.8 KiB |  00m00s
+[201/397] texlive-algorithms-11:svn4242 100% |   1.7 MiB/s |  20.5 KiB |  00m00s
+[202/397] texlive-l3packages-11:svn6572 100% |   2.9 MiB/s |  38.1 KiB |  00m00s
+[203/397] perl-Tie-Cycle-0:1.229-2.fc42 100% |   1.7 MiB/s |  19.6 KiB |  00m00s
+[204/397] perl-Clone-0:0.47-2.fc42.aarc 100% | 262.9 KiB/s |  21.8 KiB |  00m00s
+[205/397] perl-libwww-perl-0:6.77-3.fc4 100% |   1.3 MiB/s | 207.4 KiB |  00m00s
+[206/397] perl-Time-HiRes-4:1.9777-512. 100% | 515.1 KiB/s |  57.7 KiB |  00m00s
+[207/397] perl-Math-BigInt-1:2.0040.01- 100% |   1.1 MiB/s | 227.2 KiB |  00m00s
+[208/397] perl-Dist-CheckConflicts-0:0. 100% | 123.3 KiB/s |  23.2 KiB |  00m00s
+[209/397] perl-Params-ValidationCompile 100% | 172.4 KiB/s |  37.2 KiB |  00m00s
+[210/397] perl-Specio-0:0.50-1.fc42.noa 100% | 403.6 KiB/s | 157.8 KiB |  00m00s
+[211/397] perl-Try-Tiny-0:0.32-2.fc42.n 100% |  85.6 KiB/s |  37.7 KiB |  00m00s
+[212/397] perl-namespace-autoclean-0:0. 100% |  81.3 KiB/s |  26.3 KiB |  00m00s
+[213/397] perl-DateTime-Format-Strptime 100% | 296.3 KiB/s |  40.9 KiB |  00m00s
+[214/397] perl-Module-Load-Conditional- 100% |   1.8 MiB/s |  22.0 KiB |  00m00s
+[215/397] perl-Params-Check-1:0.38-512. 100% |   1.8 MiB/s |  21.8 KiB |  00m00s
+[216/397] perl-Mozilla-CA-0:20250202-1. 100% | 310.5 KiB/s |  14.6 KiB |  00m00s
+[217/397] perl-List-SomeUtils-0:0.59-7. 100% | 960.1 KiB/s |  45.1 KiB |  00m00s
+[218/397] perl-Params-Validate-0:1.31-1 100% | 454.9 KiB/s |  67.3 KiB |  00m00s
+[219/397] perl-IPC-SysV-0:2.09-513.fc42 100% | 304.3 KiB/s |  41.4 KiB |  00m00s
+[220/397] perl-List-UtilsBy-0:0.12-11.f 100% | 205.2 KiB/s |  28.3 KiB |  00m00s
+[221/397] perl-LDAP-1:0.68-15.fc42.noar 100% |   3.7 MiB/s | 385.8 KiB |  00m00s
+[222/397] perl-Log-Dispatch-FileRotate- 100% | 953.6 KiB/s |  32.4 KiB |  00m00s
+[223/397] perl-Log-Dispatch-0:2.71-6.fc 100% | 893.1 KiB/s |  84.0 KiB |  00m00s
+[224/397] perl-MIME-Charset-0:1.013.1-7 100% | 647.8 KiB/s |  47.9 KiB |  00m00s
+[225/397] perl-XML-NamespaceSupport-0:1 100% |   1.9 MiB/s |  25.8 KiB |  00m00s
+[226/397] perl-XML-SAX-0:1.02-18.fc42.n 100% |   4.7 MiB/s |  62.4 KiB |  00m00s
+[227/397] perl-XML-SAX-Base-0:1.09-25.f 100% |   2.2 MiB/s |  29.2 KiB |  00m00s
+[228/397] libxslt-0:1.1.43-1.fc42.aarch 100% | 828.8 KiB/s | 182.3 KiB |  00m00s
+[229/397] sombok-0:2.4.0-23.fc42.aarch6 100% | 137.7 KiB/s |  47.0 KiB |  00m00s
+[230/397] perl-autodie-0:2.37-513.fc42. 100% | 381.7 KiB/s |  96.9 KiB |  00m00s
+[231/397] perl-Encode-Locale-0:1.05-31. 100% | 335.8 KiB/s |  18.5 KiB |  00m00s
+[232/397] perl-File-Listing-0:6.16-5.fc 100% | 262.4 KiB/s |  24.7 KiB |  00m00s
+[233/397] perl-HTTP-Cookies-0:6.11-5.fc 100% | 510.2 KiB/s |  37.2 KiB |  00m00s
+[234/397] perl-HTML-Parser-0:3.83-2.fc4 100% |   1.1 MiB/s | 123.1 KiB |  00m00s
+[235/397] perl-HTTP-Date-0:6.06-6.fc42. 100% |   1.8 MiB/s |  24.3 KiB |  00m00s
+[236/397] perl-HTTP-Negotiate-0:6.01-40 100% | 812.6 KiB/s |  19.5 KiB |  00m00s
+[237/397] perl-LWP-MediaTypes-0:6.04-20 100% |   2.5 MiB/s |  32.9 KiB |  00m00s
+[238/397] perl-Module-Load-1:0.36-512.f 100% | 720.3 KiB/s |  17.3 KiB |  00m00s
+[239/397] perl-NTLM-0:1.09-40.fc42.noar 100% |   1.8 MiB/s |  21.7 KiB |  00m00s
+[240/397] perl-WWW-RobotRules-0:6.02-41 100% |   1.6 MiB/s |  19.5 KiB |  00m00s
+[241/397] texlive-changepage-11:svn1587 100% |   1.5 MiB/s |  17.2 KiB |  00m00s
+[242/397] texlive-fancyhdr-11:svn64977- 100% | 101.2 KiB/s |  17.0 KiB |  00m00s
+[243/397] texlive-natbib-11:svn20668.8. 100% | 169.5 KiB/s |  28.5 KiB |  00m00s
+[244/397] texlive-placeins-11:svn19848. 100% |  68.9 KiB/s |  10.9 KiB |  00m00s
+[245/397] texlive-sauerj-11:svn15878.0- 100% |   1.4 MiB/s |  17.3 KiB |  00m00s
+[246/397] texlive-titlesec-11:svn59845- 100% |   2.6 MiB/s |  31.5 KiB |  00m00s
+[247/397] texlive-xifthen-11:svn38929-7 100% |   1.1 MiB/s |  13.8 KiB |  00m00s
+[248/397] texlive-currfile-11:svn64673- 100% |   1.5 MiB/s |  18.4 KiB |  00m00s
+[249/397] texlive-zref-11:svn62977-76.f 100% |  11.1 MiB/s | 685.0 KiB |  00m00s
+[250/397] texlive-pgf-11:svn65553-76.fc 100% |   8.3 MiB/s | 893.1 KiB |  00m00s
+[251/397] texlive-euenc-11:svn19795.0.1 100% | 210.0 KiB/s |  19.5 KiB |  00m00s
+[252/397] texlive-kastrup-11:svn15878.0 100% |  72.0 KiB/s |  10.1 KiB |  00m00s
+[253/397] texlive-xunicode-11:svn30466. 100% | 438.0 KiB/s |  41.6 KiB |  00m00s
+[254/397] texlive-ctablestack-11:svn385 100% | 163.6 KiB/s |  15.5 KiB |  00m00s
+[255/397] texlive-float-11:svn15878.1.3 100% | 546.4 KiB/s |  14.2 KiB |  00m00s
+[256/397] perl-Module-Runtime-0:0.016-2 100% | 400.4 KiB/s |  22.8 KiB |  00m00s
+[257/397] perl-Eval-Closure-0:0.14-25.f 100% | 417.6 KiB/s |  23.8 KiB |  00m00s
+[258/397] perl-MRO-Compat-0:0.15-11.fc4 100% |   2.3 MiB/s |  25.4 KiB |  00m00s
+[259/397] perl-Exception-Class-0:1.45-1 100% | 791.3 KiB/s |  43.5 KiB |  00m00s
+[260/397] perl-Devel-StackTrace-1:2.05- 100% |   1.2 MiB/s |  30.6 KiB |  00m00s
+[261/397] perl-Ref-Util-0:0.204-22.fc42 100% |   1.9 MiB/s |  23.5 KiB |  00m00s
+[262/397] perl-version-9:0.99.33-2.fc42 100% | 457.8 KiB/s |  62.3 KiB |  00m00s
+[263/397] perl-Role-Tiny-0:2.002004-13. 100% | 199.5 KiB/s |  31.9 KiB |  00m00s
+[264/397] perl-XString-0:0.005-15.fc42. 100% | 142.4 KiB/s |  22.8 KiB |  00m00s
+[265/397] perl-B-Hooks-EndOfScope-0:0.2 100% | 198.7 KiB/s |  43.1 KiB |  00m00s
+[266/397] perl-namespace-clean-0:0.27-2 100% | 175.3 KiB/s |  34.2 KiB |  00m00s
+[267/397] perl-Module-Implementation-0: 100% |  97.5 KiB/s |  19.1 KiB |  00m00s
+[268/397] perl-Module-Metadata-0:1.0000 100% |   2.9 MiB/s |  35.4 KiB |  00m00s
+[269/397] perl-Convert-ASN1-0:0.34-5.fc 100% |   4.5 MiB/s |  59.3 KiB |  00m00s
+[270/397] perl-Text-Soundex-0:3.05-33.f 100% | 877.7 KiB/s |  29.8 KiB |  00m00s
+[271/397] perl-JSON-0:4.10-7.fc42.noarc 100% |   2.0 MiB/s |  94.3 KiB |  00m00s
+[272/397] perl-Devel-GlobalDestruction- 100% | 379.6 KiB/s |  17.1 KiB |  00m00s
+[273/397] perl-MIME-Lite-0:3.033-14.fc4 100% |   4.0 MiB/s |  93.9 KiB |  00m00s
+[274/397] perl-Mail-Sender-1:0.903-26.f 100% | 481.8 KiB/s |  50.6 KiB |  00m00s
+[275/397] perl-Mail-Sendmail-0:0.80-23. 100% | 377.9 KiB/s |  35.9 KiB |  00m00s
+[276/397] perl-MailTools-0:2.22-2.fc42. 100% |   1.1 MiB/s | 107.8 KiB |  00m00s
+[277/397] perl-Sys-Syslog-0:0.36-513.fc 100% |   1.1 MiB/s |  46.9 KiB |  00m00s
+[278/397] perl-IPC-System-Simple-0:1.30 100% | 901.5 KiB/s |  38.8 KiB |  00m00s
+[279/397] perl-Tie-RefHash-0:1.41-2.fc4 100% | 673.9 KiB/s |  23.6 KiB |  00m00s
+[280/397] perl-HTML-Tagset-0:3.24-3.fc4 100% |   1.5 MiB/s |  18.4 KiB |  00m00s
+[281/397] perl-TimeDate-1:2.33-16.fc42. 100% |   4.7 MiB/s |  57.6 KiB |  00m00s
+[282/397] texlive-ifmtarg-11:svn47544-7 100% |   1.0 MiB/s |  12.1 KiB |  00m00s
+[283/397] texlive-ms-11:svn57473-76.fc4 100% |   1.2 MiB/s |  14.7 KiB |  00m00s
+[284/397] perl-Digest-HMAC-0:1.05-2.fc4 100% | 780.9 KiB/s |  22.6 KiB |  00m00s
+[285/397] perl-Devel-LexAlias-0:0.05-39 100% | 251.4 KiB/s |  16.3 KiB |  00m00s
+[286/397] perl-Class-Data-Inheritable-0 100% | 211.3 KiB/s |  12.9 KiB |  00m00s
+[287/397] perltidy-0:20250311-1.fc42.no 100% |   6.7 MiB/s | 848.1 KiB |  00m00s
+[288/397] perl-Ref-Util-XS-0:0.117-25.f 100% | 401.4 KiB/s |  23.3 KiB |  00m00s
+[289/397] perl-Class-Method-Modifiers-0 100% | 873.4 KiB/s |  49.8 KiB |  00m00s
+[290/397] perl-Sub-Exporter-Progressive 100% |  73.3 KiB/s |  21.0 KiB |  00m00s
+[291/397] perl-Variable-Magic-0:0.64-4. 100% | 158.0 KiB/s |  54.3 KiB |  00m00s
+[292/397] perl-Package-Stash-0:0.40-9.f 100% |  94.6 KiB/s |  32.5 KiB |  00m00s
+[293/397] perl-Email-Date-Format-0:1.00 100% | 280.8 KiB/s |  18.8 KiB |  00m00s
+[294/397] perl-Net-SMTP-SSL-0:1.04-26.f 100% | 901.7 KiB/s |  11.7 KiB |  00m00s
+[295/397] perl-Digest-SHA-1:6.04-513.fc 100% |   2.4 MiB/s |  61.2 KiB |  00m00s
+[296/397] perl-MIME-Types-0:2.27-1.fc42 100% |   2.0 MiB/s |  71.1 KiB |  00m00s
+[297/397] perl-Devel-Caller-0:2.07-8.fc 100% | 453.3 KiB/s |  19.0 KiB |  00m00s
+[298/397] perl-Package-Stash-XS-0:0.30- 100% | 343.5 KiB/s |  34.7 KiB |  00m00s
+[299/397] perl-PadWalker-0:2.5-16.fc42. 100% | 272.8 KiB/s |  27.0 KiB |  00m00s
+[300/397] perl-Sub-Exporter-0:0.991-5.f 100% | 646.3 KiB/s |  77.6 KiB |  00m00s
+[301/397] perl-Data-OptList-0:0.114-6.f 100% | 864.8 KiB/s |  26.8 KiB |  00m00s
+[302/397] perl-Package-Generator-0:1.10 100% |   1.8 MiB/s |  22.4 KiB |  00m00s
+[303/397] perl-Params-Util-0:1.102-17.f 100% | 531.1 KiB/s |  32.4 KiB |  00m00s
+[304/397] perl-Sub-Install-0:0.929-7.fc 100% | 452.7 KiB/s |  22.6 KiB |  00m00s
+[305/397] diffutils-0:3.12-1.fc42.aarch 100% |   2.3 MiB/s | 390.5 KiB |  00m00s
+[306/397] texlive-base-11:20230311-94.f 100% |   1.8 MiB/s |   2.6 MiB |  00m01s
+[307/397] texlive-kpathsea-11:svn66209- 100% | 688.4 KiB/s |   1.1 MiB |  00m02s
+[308/397] pandoc-0:3.1.11.1-34.1.fc42.a 100% |  12.6 MiB/s |  27.8 MiB |  00m02s
+[309/397] texlive-texlive-scripts-11:sv 100% | 151.6 KiB/s | 118.1 KiB |  00m01s
+[310/397] texlive-luaotfload-11:svn6461 100% |   2.0 MiB/s |   1.2 MiB |  00m01s
+[311/397] texlive-lua-uni-algos-11:svn6 100% | 657.6 KiB/s |  94.0 KiB |  00m00s
+[312/397] texlive-lualibs-11:svn64615-7 100% |   1.0 MiB/s | 156.7 KiB |  00m00s
+[313/397] texlive-epstopdf-11:svn66461- 100% |  88.3 KiB/s |  26.8 KiB |  00m00s
+[314/397] texlive-dvipdfmx-11:svn66203- 100% |   5.4 MiB/s |   3.0 MiB |  00m01s
+[315/397] texlive-bibtex-11:svn66186-94 100% | 772.6 KiB/s | 440.4 KiB |  00m01s
+[316/397] texlive-glyphlist-11:svn54074 100% | 452.2 KiB/s |  34.8 KiB |  00m00s
+[317/397] texlive-dvips-11:svn66203-94. 100% |   1.7 MiB/s | 725.8 KiB |  00m00s
+[318/397] texlive-luahbtex-11:svn66186- 100% |   5.6 MiB/s |   1.8 MiB |  00m00s
+[319/397] zziplib-0:0.13.78-1.fc42.aarc 100% | 332.3 KiB/s |  88.4 KiB |  00m00s
+[320/397] texlive-luatex-11:svn66967-94 100% |   9.9 MiB/s |   3.7 MiB |  00m00s
+[321/397] texlive-makeindex-11:svn62517 100% |   1.5 MiB/s | 426.9 KiB |  00m00s
+[322/397] texlive-metafont-11:svn66186- 100% | 852.1 KiB/s | 245.4 KiB |  00m00s
+[323/397] texlive-mfware-11:svn66186-94 100% | 631.2 KiB/s |  91.5 KiB |  00m00s
+[324/397] texlive-pdftex-11:svn66243-94 100% |   9.2 MiB/s |   2.4 MiB |  00m00s
+[325/397] libpaper-1:2.1.1-8.fc42.aarch 100% | 104.7 KiB/s |  26.8 KiB |  00m00s
+[326/397] texlive-tex-11:svn66186-94.fc 100% |   1.9 MiB/s | 193.5 KiB |  00m00s
+[327/397] texlive-texlive-en-11:svn6657 100% |   5.1 MiB/s |   2.0 MiB |  00m00s
+[328/397] texlive-dehyph-11:svn48599-76 100% | 105.4 KiB/s |  63.1 KiB |  00m01s
+[329/397] texlive-texlive.infra-11:svn6 100% | 601.6 KiB/s | 291.8 KiB |  00m00s
+[330/397] perl-XML-Parser-0:2.47-6.fc42 100% | 749.2 KiB/s | 236.0 KiB |  00m00s
+[331/397] perl-XML-XPath-0:1.48-8.fc42. 100% | 243.6 KiB/s |  86.7 KiB |  00m00s
+[332/397] texlive-xdvi-11:svn62387-94.f 100% |   1.0 MiB/s | 331.5 KiB |  00m00s
+[333/397] libXi-0:1.8.2-2.fc42.aarch64  100% | 173.8 KiB/s |  39.8 KiB |  00m00s
+[334/397] libXaw-0:1.0.16-3.fc42.aarch6 100% | 619.5 KiB/s | 198.9 KiB |  00m00s
+[335/397] libXpm-0:3.5.17-5.fc42.aarch6 100% | 421.1 KiB/s |  63.6 KiB |  00m00s
+[336/397] texlive-texlive-scripts-extra 100% | 404.6 KiB/s |  59.1 KiB |  00m00s
+[337/397] perl-File-Compare-0:1.100.800 100% |  75.1 KiB/s |  12.5 KiB |  00m00s
+[338/397] perl-English-0:1.11-520.fc42. 100% |  77.1 KiB/s |  12.8 KiB |  00m00s
+[339/397] perl-File-Copy-0:2.41-520.fc4 100% |  85.5 KiB/s |  19.3 KiB |  00m00s
+[340/397] perl-Pod-Html-0:1.35-520.fc42 100% | 206.2 KiB/s |  28.7 KiB |  00m00s
+[341/397] perl-HTTP-Message-0:7.01-1.fc 100% | 364.1 KiB/s | 100.1 KiB |  00m00s
+[342/397] perl-IO-Compress-0:2.213-3.fc 100% |   1.1 MiB/s | 305.7 KiB |  00m00s
+[343/397] perl-IO-HTML-0:1.004-14.fc42. 100% | 113.1 KiB/s |  27.4 KiB |  00m00s
+[344/397] perl-Compress-Raw-Bzip2-0:2.2 100% | 188.8 KiB/s |  36.1 KiB |  00m00s
+[345/397] perl-Net-HTTP-0:6.24-1.fc42.n 100% | 165.2 KiB/s |  39.2 KiB |  00m00s
+[346/397] perl-I18N-Langinfo-0:0.24-520 100% | 101.3 KiB/s |  24.9 KiB |  00m00s
+[347/397] perl-open-0:1.13-520.fc42.noa 100% | 131.2 KiB/s |  15.7 KiB |  00m00s
+[348/397] perl-encoding-4:3.00-512.fc42 100% | 577.7 KiB/s |  63.0 KiB |  00m00s
+[349/397] perl-deprecate-0:0.04-520.fc4 100% | 170.2 KiB/s |  13.8 KiB |  00m00s
+[350/397] perl-Filter-2:1.64-513.fc42.a 100% | 633.9 KiB/s |  86.2 KiB |  00m00s
+[351/397] perl-Locale-Maketext-Simple-1 100% | 275.2 KiB/s |  16.8 KiB |  00m00s
+[352/397] perl-File-Find-0:1.44-520.fc4 100% | 191.7 KiB/s |  24.5 KiB |  00m00s
+[353/397] perl-Locale-Maketext-0:1.33-5 100% | 509.0 KiB/s |  93.7 KiB |  00m00s
+[354/397] perl-Math-Complex-0:1.62-520. 100% | 393.8 KiB/s |  45.3 KiB |  00m00s
+[355/397] perl-Module-CoreList-1:5.2026 100% | 423.7 KiB/s |  94.5 KiB |  00m00s
+[356/397] perl-Sys-Hostname-0:1.25-520. 100% | 170.0 KiB/s |  16.5 KiB |  00m00s
+[357/397] perl-Safe-0:2.46-520.fc42.noa 100% | 401.7 KiB/s |  24.1 KiB |  00m00s
+[358/397] perl-I18N-LangTags-0:0.45-520 100% | 662.5 KiB/s |  51.7 KiB |  00m00s
+[359/397] perl-Date-Manip-0:6.98-1.fc42 100% |   5.1 MiB/s |   1.1 MiB |  00m00s
+[360/397] perl-Authen-SASL-0:2.1900-1.f 100% | 286.7 KiB/s |  68.5 KiB |  00m00s
+[361/397] perl-GSSAPI-0:0.28-48.fc42.aa 100% | 209.2 KiB/s |  54.8 KiB |  00m00s
+[362/397] perl-ExtUtils-MM-Utils-2:7.76 100% |  96.9 KiB/s |  11.5 KiB |  00m00s
+[363/397] perl-JSON-PP-1:4.16-513.fc42. 100% | 287.5 KiB/s |  65.5 KiB |  00m00s
+[364/397] perl-Compress-Raw-Zlib-0:2.22 100% | 490.5 KiB/s |  66.2 KiB |  00m00s
+[365/397] perl-File-ShareDir-0:1.118-13 100% | 478.8 KiB/s |  29.7 KiB |  00m00s
+[366/397] perl-DateTime-Locale-0:1.45-1 100% |   6.9 MiB/s |   4.1 MiB |  00m01s
+[367/397] perl-Class-Inspector-0:1.36-1 100% |  61.6 KiB/s |  30.3 KiB |  00m00s
+[368/397] perl-DateTime-TimeZone-0:2.68 100% | 655.5 KiB/s | 392.6 KiB |  00m01s
+[369/397] perl-Class-Singleton-0:1.6-13 100% | 235.6 KiB/s |  25.4 KiB |  00m00s
+[370/397] perl-DateTime-TimeZone-Tzfile 100% | 180.5 KiB/s |  19.5 KiB |  00m00s
+[371/397] perl-Date-ISO8601-0:0.005-22. 100% |   1.6 MiB/s |  19.2 KiB |  00m00s
+[372/397] perl-DateTime-TimeZone-System 100% |   1.8 MiB/s |  22.6 KiB |  00m00s
+[373/397] perl-Params-Classify-0:0.015- 100% | 301.1 KiB/s |  30.7 KiB |  00m00s
+[374/397] perl-Devel-CallChecker-0:0.00 100% | 156.4 KiB/s |  23.8 KiB |  00m00s
+[375/397] perl-DynaLoader-Functions-0:0 100% | 104.2 KiB/s |  18.7 KiB |  00m00s
+[376/397] perl-subs-0:1.04-520.fc42.noa 100% | 124.1 KiB/s |  10.9 KiB |  00m00s
+[377/397] perl-File-Find-Rule-0:0.35-1. 100% | 693.8 KiB/s |  31.9 KiB |  00m00s
+[378/397] perl-Text-Glob-0:0.11-25.fc42 100% | 742.5 KiB/s |  13.4 KiB |  00m00s
+[379/397] perl-Number-Compare-0:0.03-40 100% | 616.8 KiB/s |  11.7 KiB |  00m00s
+[380/397] perl-Business-ISBN-0:3.014-1. 100% | 228.6 KiB/s |  32.9 KiB |  00m00s
+[381/397] perl-Hash-Util-FieldHash-0:1. 100% | 131.8 KiB/s |  38.1 KiB |  00m00s
+[382/397] perl-sigtrap-0:1.10-520.fc42. 100% |  86.4 KiB/s |  14.9 KiB |  00m00s
+[383/397] perl-Unicode-UCD-0:0.78-520.f 100% | 149.3 KiB/s |  77.5 KiB |  00m01s
+[384/397] perl-meta-notation-0:5.40.4-5 100% |  22.9 KiB/s |   9.9 KiB |  00m00s
+[385/397] texlive-lib-11:20230311-94.fc 100% | 892.6 KiB/s | 483.8 KiB |  00m01s
+[386/397] texlive-gsftopk-11:svn52851-9 100% |  92.0 KiB/s |  31.3 KiB |  00m00s
+[387/397] texlive-xetex-11:svn66203-94. 100% |   4.3 MiB/s |   1.2 MiB |  00m00s
+[388/397] texlive-everyshi-11:svn57001- 100% | 976.2 KiB/s | 144.5 KiB |  00m00s
+[389/397] texlive-firstaid-11:svn64892- 100% |   1.7 MiB/s | 272.2 KiB |  00m00s
+[390/397] texlive-xetexconfig-11:svn458 100% | 614.0 KiB/s |   8.6 KiB |  00m00s
+[391/397] perl-Opcode-0:1.65-520.fc42.a 100% |   1.2 MiB/s |  35.0 KiB |  00m00s
+[392/397] perl-Business-ISBN-Data-0:202 100% | 905.1 KiB/s |  48.9 KiB |  00m00s
+[393/397] perl-Crypt-URandom-0:0.55-1.f 100% | 232.0 KiB/s |  31.1 KiB |  00m00s
+[394/397] perl-Tie-0:4.6-520.fc42.noarc 100% | 137.2 KiB/s |  26.9 KiB |  00m00s
+[395/397] pandoc-common-0:3.1.11.1-34.f 100% |   1.0 MiB/s | 536.6 KiB |  00m01s
+[396/397] teckit-0:2.5.13-2.fc42.aarch6 100% | 707.5 KiB/s | 359.4 KiB |  00m01s
+[397/397] xpdf-libs-1:4.06-1.fc42.aarch 100% | 933.4 KiB/s | 571.2 KiB |  00m01s
+--------------------------------------------------------------------------------
+[397/397] Total                         100% |   6.6 MiB/s | 225.1 MiB |  00m34s
+Running transaction
+[  1/399] Verify package files          100% | 753.0   B/s | 397.0   B |  00m01s
+[  2/399] Prepare transaction           100% |   3.1 KiB/s | 397.0   B |  00m00s
+[  3/399] Installing texlive-base-11:20 100% | 679.3 MiB/s |  19.0 MiB |  00m00s
+[  4/399] Installing texlive-lib-11:202 100% | 233.8 MiB/s |   1.2 MiB |  00m00s
+[  5/399] Installing perl-File-Find-0:1 100% |   0.0   B/s |  42.5 KiB |  00m00s
+[  6/399] Installing perl-Try-Tiny-0:0. 100% |   0.0   B/s |  71.1 KiB |  00m00s
+[  7/399] Installing perl-subs-0:1.04-5 100% |   0.0   B/s |   2.5 KiB |  00m00s
+[  8/399] Installing perl-version-9:0.9 100% | 159.7 MiB/s | 163.6 KiB |  00m00s
+[  9/399] Installing perl-Module-Runtim 100% |   0.0   B/s |  31.5 KiB |  00m00s
+[ 10/399] Installing perl-Unicode-Norma 100% | 493.9 MiB/s | 505.8 KiB |  00m00s
+[ 11/399] Installing perl-Dist-CheckCon 100% |   0.0   B/s |  33.1 KiB |  00m00s
+[ 12/399] Installing perl-Module-Implem 100% |   0.0   B/s |  26.1 KiB |  00m00s
+[ 13/399] Installing perl-File-Copy-0:2 100% |   0.0   B/s |  20.2 KiB |  00m00s
+[ 14/399] Installing perl-Compress-Raw- 100% | 166.9 MiB/s | 170.9 KiB |  00m00s
+[ 15/399] Installing perl-Sys-Hostname- 100% |   0.0   B/s |  73.2 KiB |  00m00s
+[ 16/399] Installing perl-LWP-MediaType 100% |   0.0   B/s |  80.5 KiB |  00m00s
+[ 17/399] Installing perl-Time-HiRes-4: 100% |   0.0   B/s | 153.9 KiB |  00m00s
+[ 18/399] Installing perl-Clone-0:0.47- 100% |  80.2 MiB/s |  82.2 KiB |  00m00s
+[ 19/399] Installing perl-Text-Unidecod 100% |  60.0 MiB/s | 491.8 KiB |  00m00s
+[ 20/399] Installing perl-Data-Dump-0:1 100% |   0.0   B/s |  52.2 KiB |  00m00s
+[ 21/399] Installing perl-Date-ISO8601- 100% |   0.0   B/s |  25.5 KiB |  00m00s
+[ 22/399] Installing perl-I18N-Langinfo 100% |   0.0   B/s |  88.1 KiB |  00m00s
+[ 23/399] Installing perl-Encode-Locale 100% |   0.0   B/s |  20.1 KiB |  00m00s
+[ 24/399] Installing perl-English-0:1.1 100% |   0.0   B/s |   6.6 KiB |  00m00s
+[ 25/399] Installing perl-File-Compare- 100% |   0.0   B/s |   6.1 KiB |  00m00s
+[ 26/399] Installing libXpm-0:3.5.17-5. 100% |   0.0   B/s | 201.8 KiB |  00m00s
+[ 27/399] Installing libpaper-1:2.1.1-8 100% |  96.2 MiB/s |  98.5 KiB |  00m00s
+[ 28/399] Installing zziplib-0:0.13.78- 100% | 407.4 MiB/s | 417.2 KiB |  00m00s
+[ 29/399] Installing perl-Sub-Install-0 100% |   0.0   B/s |  37.2 KiB |  00m00s
+[ 30/399] Installing perl-Params-Util-0 100% | 102.6 MiB/s | 105.1 KiB |  00m00s
+[ 31/399] Installing perl-TimeDate-1:2. 100% |  50.6 MiB/s | 103.7 KiB |  00m00s
+[ 32/399] Installing perl-HTTP-Date-0:6 100% |   0.0   B/s |  42.6 KiB |  00m00s
+[ 33/399] Installing perl-Devel-StackTr 100% |   0.0   B/s |  50.6 KiB |  00m00s
+[ 34/399] Installing perl-Module-Load-1 100% |   0.0   B/s |  15.9 KiB |  00m00s
+[ 35/399] Installing perl-XML-SAX-Base- 100% |   0.0   B/s | 174.5 KiB |  00m00s
+[ 36/399] Installing perl-XML-Namespace 100% |   0.0   B/s |  46.1 KiB |  00m00s
+[ 37/399] Installing perl-Text-Balanced 100% |   0.0   B/s | 112.7 KiB |  00m00s
+[ 38/399] Installing perl-Parse-RecDesc 100% | 522.8 MiB/s | 535.4 KiB |  00m00s
+[ 39/399] Installing perl-File-Listing- 100% |   0.0   B/s |  42.5 KiB |  00m00s
+[ 40/399] Installing perl-Data-OptList- 100% |   0.0   B/s |  52.2 KiB |  00m00s
+[ 41/399] Installing libXaw-0:1.0.16-3. 100% | 538.6 MiB/s | 551.5 KiB |  00m00s
+[ 42/399] Installing perl-Crypt-URandom 100% |   0.0   B/s | 119.7 KiB |  00m00s
+[ 43/399] Installing perl-Mail-Sendmail 100% |   0.0   B/s |  66.5 KiB |  00m00s
+[ 44/399] Installing perl-Params-Valida 100% | 160.4 MiB/s | 164.3 KiB |  00m00s
+[ 45/399] Installing perl-List-SomeUtil 100% |   0.0   B/s | 109.0 KiB |  00m00s
+[ 46/399] Installing perl-Text-BibTeX-0 100% |  52.4 MiB/s | 751.7 KiB |  00m00s
+[ 47/399] Installing perl-Unicode-Colla 100% | 432.4 MiB/s |   4.3 MiB |  00m00s
+[ 48/399] Installing perl-Unicode-UCD-0 100% |   0.0   B/s | 205.0 KiB |  00m00s
+[ 49/399] Installing perl-Module-Metada 100% |   0.0   B/s |  69.0 KiB |  00m00s
+[ 50/399] Installing perl-Module-CoreLi 100% |   1.3 GiB/s |   1.3 MiB |  00m00s
+[ 51/399] Installing perl-Business-ISSN 100% |   0.0   B/s |  23.0 KiB |  00m00s
+[ 52/399] Installing perl-Opcode-0:1.65 100% |   0.0   B/s |  93.8 KiB |  00m00s
+[ 53/399] Installing perl-Safe-0:2.46-5 100% |  30.3 MiB/s |  31.0 KiB |  00m00s
+[ 54/399] Installing perl-Date-Manip-0: 100% | 241.4 MiB/s |  10.9 MiB |  00m00s
+[ 55/399] Installing xpdf-libs-1:4.06-1 100% | 432.2 MiB/s |   1.7 MiB |  00m00s
+[ 56/399] Installing teckit-0:2.5.13-2. 100% | 166.6 MiB/s |   2.5 MiB |  00m00s
+[ 57/399] Installing pandoc-common-0:3. 100% | 189.6 MiB/s |   1.9 MiB |  00m00s
+[ 58/399] Installing perl-Tie-0:4.6-520 100% |   0.0   B/s |  33.7 KiB |  00m00s
+[ 59/399] Installing perl-Business-ISBN 100% | 297.6 MiB/s | 304.8 KiB |  00m00s
+[ 60/399] Installing perl-Business-ISBN 100% |   0.0   B/s |  58.2 KiB |  00m00s
+[ 61/399] Installing perl-meta-notation 100% |   0.0   B/s |   2.3 KiB |  00m00s
+[ 62/399] Installing perl-sigtrap-0:1.1 100% |   0.0   B/s |  11.4 KiB |  00m00s
+[ 63/399] Installing perl-Hash-Util-Fie 100% |   0.0   B/s | 108.3 KiB |  00m00s
+[ 64/399] Installing perl-Text-Glob-0:0 100% |   0.0   B/s |   9.3 KiB |  00m00s
+[ 65/399] Installing perl-Number-Compar 100% |   0.0   B/s |   5.4 KiB |  00m00s
+[ 66/399] Installing perl-File-Find-Rul 100% |   4.0 MiB/s |  44.5 KiB |  00m00s
+[ 67/399] Installing perl-Data-Compare- 100% |   0.0   B/s |  58.1 KiB |  00m00s
+[ 68/399] Installing perl-DynaLoader-Fu 100% |   0.0   B/s |  20.7 KiB |  00m00s
+[ 69/399] Installing perl-Devel-CallChe 100% |   0.0   B/s |  91.1 KiB |  00m00s
+[ 70/399] Installing perl-Params-Classi 100% |   0.0   B/s |  97.5 KiB |  00m00s
+[ 71/399] Installing perl-DateTime-Time 100% |   0.0   B/s |  29.6 KiB |  00m00s
+[ 72/399] Installing perl-DateTime-Time 100% |   0.0   B/s |  25.8 KiB |  00m00s
+[ 73/399] Installing perl-Class-Singlet 100% |   0.0   B/s |  41.4 KiB |  00m00s
+[ 74/399] Installing perl-Class-Inspect 100% |   0.0   B/s |  59.3 KiB |  00m00s
+[ 75/399] Installing perl-File-ShareDir 100% |   0.0   B/s |  59.2 KiB |  00m00s
+[ 76/399] Installing perl-ExtUtils-MM-U 100% |   0.0   B/s |   3.7 KiB |  00m00s
+[ 77/399] Installing perl-GSSAPI-0:0.28 100% | 176.0 MiB/s | 180.2 KiB |  00m00s
+[ 78/399] Installing perl-I18N-LangTags 100% |   0.0   B/s |  83.6 KiB |  00m00s
+[ 79/399] Installing perl-Locale-Makete 100% |   0.0   B/s | 173.9 KiB |  00m00s
+[ 80/399] Installing perl-Locale-Makete 100% |   0.0   B/s |  13.5 KiB |  00m00s
+[ 81/399] Installing perl-Params-Check- 100% |   0.0   B/s |  28.6 KiB |  00m00s
+[ 82/399] Installing perl-Module-Load-C 100% |   0.0   B/s |  29.9 KiB |  00m00s
+[ 83/399] Installing perl-IPC-Cmd-2:1.0 100% |   0.0   B/s |  85.9 KiB |  00m00s
+[ 84/399] Installing perl-Math-Complex- 100% |   0.0   B/s |  85.8 KiB |  00m00s
+[ 85/399] Installing perl-Math-BigInt-1 100% | 965.7 MiB/s | 988.8 KiB |  00m00s
+[ 86/399] Installing perl-Data-Uniqid-0 100% |   0.0   B/s |   5.8 KiB |  00m00s
+[ 87/399] Installing perl-JSON-0:4.10-7 100% |   0.0   B/s | 273.0 KiB |  00m00s
+[ 88/399] Installing perl-JSON-PP-1:4.1 100% |  12.7 MiB/s | 143.6 KiB |  00m00s
+[ 89/399] Installing perl-deprecate-0:0 100% |   0.0   B/s |   6.9 KiB |  00m00s
+[ 90/399] Installing perl-Text-Soundex- 100% |   0.0   B/s | 105.0 KiB |  00m00s
+[ 91/399] Installing perl-Filter-2:1.64 100% | 182.8 MiB/s | 374.3 KiB |  00m00s
+[ 92/399] Installing perl-encoding-4:3. 100% |   0.0   B/s | 150.4 KiB |  00m00s
+[ 93/399] Installing perl-open-0:1.13-5 100% |   0.0   B/s |  11.7 KiB |  00m00s
+[ 94/399] Installing perl-Compress-Raw- 100% |  99.3 MiB/s | 101.6 KiB |  00m00s
+[ 95/399] Installing perl-IO-Compress-0 100% |  79.3 MiB/s |   1.0 MiB |  00m00s
+[ 96/399] Installing perl-Net-HTTP-0:6. 100% |   0.0   B/s |  78.6 KiB |  00m00s
+[ 97/399] Installing perl-IO-HTML-0:1.0 100% |   0.0   B/s |  46.8 KiB |  00m00s
+[ 98/399] Installing perl-HTTP-Message- 100% | 214.8 MiB/s | 220.0 KiB |  00m00s
+[ 99/399] Installing perl-HTTP-Negotiat 100% |   0.0   B/s |  28.7 KiB |  00m00s
+[100/399] Installing perl-HTTP-Cookies- 100% |   0.0   B/s |  75.7 KiB |  00m00s
+[101/399] Installing perl-Pod-Html-0:1. 100% |   4.3 MiB/s |  43.8 KiB |  00m00s
+[102/399] Installing libXi-0:1.8.2-2.fc 100% |   0.0   B/s |  73.6 KiB |  00m00s
+[103/399] Installing perl-Package-Gener 100% |   0.0   B/s |  31.5 KiB |  00m00s
+[104/399] Installing perl-Sub-Exporter- 100% |   0.0   B/s | 201.9 KiB |  00m00s
+[105/399] Installing perl-Sub-Exporter- 100% |   0.0   B/s |  28.9 KiB |  00m00s
+[106/399] Installing perl-Devel-GlobalD 100% |   0.0   B/s |  19.0 KiB |  00m00s
+[107/399] Installing perl-PadWalker-0:2 100% |   0.0   B/s |  86.6 KiB |  00m00s
+[108/399] Installing perl-Devel-Caller- 100% |   0.0   B/s |  81.0 KiB |  00m00s
+[109/399] Installing perl-Devel-LexAlia 100% |  71.2 MiB/s |  72.9 KiB |  00m00s
+[110/399] Installing perl-Package-Stash 100% |  96.6 MiB/s |  99.0 KiB |  00m00s
+[111/399] Installing perl-Package-Stash 100% |   5.2 MiB/s |  58.1 KiB |  00m00s
+[112/399] Installing perl-Digest-SHA-1: 100% |  12.3 MiB/s | 139.0 KiB |  00m00s
+[113/399] Installing perl-Digest-HMAC-0 100% |   0.0   B/s |  31.5 KiB |  00m00s
+[114/399] Installing perl-NTLM-0:1.09-4 100% |   0.0   B/s |  32.7 KiB |  00m00s
+[115/399] Installing perl-Authen-SASL-0 100% | 131.2 MiB/s | 134.3 KiB |  00m00s
+[116/399] Installing perl-Net-SMTP-SSL- 100% |   0.0   B/s |   5.3 KiB |  00m00s
+[117/399] Installing perl-MailTools-0:2 100% | 207.5 MiB/s | 212.5 KiB |  00m00s
+[118/399] Installing perl-MIME-Types-0: 100% |   0.0   B/s | 186.7 KiB |  00m00s
+[119/399] Installing perl-Email-Date-Fo 100% |   0.0   B/s |  26.0 KiB |  00m00s
+[120/399] Installing perl-MIME-Lite-0:3 100% |   0.0   B/s | 248.9 KiB |  00m00s
+[121/399] Installing perl-Variable-Magi 100% | 152.9 MiB/s | 156.5 KiB |  00m00s
+[122/399] Installing perl-B-Hooks-EndOf 100% |  73.3 MiB/s |  75.1 KiB |  00m00s
+[123/399] Installing perl-namespace-cle 100% |   0.0   B/s |  44.6 KiB |  00m00s
+[124/399] Installing perl-namespace-aut 100% |   0.0   B/s |  45.0 KiB |  00m00s
+[125/399] Installing perl-Class-Method- 100% |   0.0   B/s | 109.6 KiB |  00m00s
+[126/399] Installing perl-Role-Tiny-0:2 100% |   0.0   B/s |  63.5 KiB |  00m00s
+[127/399] Installing perl-Ref-Util-XS-0 100% |  78.8 MiB/s |  80.7 KiB |  00m00s
+[128/399] Installing perl-Ref-Util-0:0. 100% |   0.0   B/s |  33.2 KiB |  00m00s
+[129/399] Installing perl-Class-Data-In 100% |   0.0   B/s |   7.0 KiB |  00m00s
+[130/399] Installing perl-Exception-Cla 100% |   0.0   B/s |  94.6 KiB |  00m00s
+[131/399] Installing perl-HTML-Tagset-0 100% |   0.0   B/s |  19.7 KiB |  00m00s
+[132/399] Installing perl-HTML-Parser-0 100% | 292.7 MiB/s | 299.8 KiB |  00m00s
+[133/399] Installing perltidy-0:2025031 100% | 258.7 MiB/s |   4.1 MiB |  00m00s
+[134/399] Installing perl-Eval-Closure- 100% |   0.0   B/s |  34.6 KiB |  00m00s
+[135/399] Installing perl-Params-Valida 100% |   0.0   B/s |  94.2 KiB |  00m00s
+[136/399] Installing perl-Tie-RefHash-0 100% |   0.0   B/s |  37.4 KiB |  00m00s
+[137/399] Installing perl-IPC-System-Si 100% |   0.0   B/s |  73.5 KiB |  00m00s
+[138/399] Installing perl-autodie-0:2.3 100% | 214.0 MiB/s | 219.1 KiB |  00m00s
+[139/399] Installing perl-Sys-Syslog-0: 100% | 141.5 MiB/s | 144.9 KiB |  00m00s
+[140/399] Installing perl-Mail-Sender-1 100% |   0.0   B/s | 162.5 KiB |  00m00s
+[141/399] Installing perl-Convert-ASN1- 100% | 169.3 MiB/s | 173.4 KiB |  00m00s
+[142/399] Installing perl-XString-0:0.0 100% |   0.0   B/s |  90.8 KiB |  00m00s
+[143/399] Installing perl-MRO-Compat-0: 100% |   0.0   B/s |  44.9 KiB |  00m00s
+[144/399] Installing perl-Specio-0:0.50 100% | 168.1 MiB/s | 344.4 KiB |  00m00s
+[145/399] Installing perl-Log-Dispatch- 100% |  29.3 MiB/s | 150.0 KiB |  00m00s
+[146/399] Installing perl-DateTime-Loca 100% | 275.0 MiB/s |  23.4 MiB |  00m00s
+[147/399] Installing perl-DateTime-Time 100% | 415.2 MiB/s |   6.2 MiB |  00m00s
+[148/399] Installing perl-DateTime-2:1. 100% | 210.9 MiB/s | 431.8 KiB |  00m00s
+[149/399] Installing perl-DateTime-Cale 100% |   0.0   B/s |  34.3 KiB |  00m00s
+[150/399] Installing perl-DateTime-Form 100% |   0.0   B/s |  98.7 KiB |  00m00s
+[151/399] Installing perl-DateTime-Form 100% | 208.0 MiB/s | 213.0 KiB |  00m00s
+[152/399] Installing perl-Log-Dispatch- 100% |   0.0   B/s |  54.5 KiB |  00m00s
+[153/399] Installing perl-WWW-RobotRule 100% |   0.0   B/s |  25.8 KiB |  00m00s
+[154/399] Installing perl-libwww-perl-0 100% |  39.8 MiB/s | 530.3 KiB |  00m00s
+[155/399] Installing perl-XML-Parser-0: 100% | 349.4 MiB/s | 715.7 KiB |  00m00s
+[156/399] Installing perl-XML-XPath-0:1 100% |  18.7 MiB/s | 210.1 KiB |  00m00s
+[157/399] Installing texlive-epstopdf-1 100% |   4.0 MiB/s |  40.6 KiB |  00m00s
+[158/399] Installing texlive-epstopdf-p 100% |  75.8 MiB/s | 388.0 KiB |  00m00s
+[159/399] Installing texlive-cm-11:svn5 100% | 143.9 MiB/s |   1.0 MiB |  00m00s
+[160/399] Installing texlive-etex-11:sv 100% |   0.0   B/s |  42.7 KiB |  00m00s
+[161/399] Installing texlive-hyph-utf8- 100% |   0.0   B/s |  76.6 KiB |  00m00s
+[162/399] Installing texlive-hyphen-bas 100% |   0.0   B/s |  65.9 KiB |  00m00s
+[163/399] Installing texlive-knuth-lib- 100% | 103.8 MiB/s | 106.3 KiB |  00m00s
+[164/399] Installing texlive-plain-11:s 100% | 111.1 MiB/s | 113.8 KiB |  00m00s
+[165/399] Installing texlive-tex-ini-fi 100% |   0.0   B/s |  10.1 KiB |  00m00s
+[166/399] Installing texlive-unicode-da 100% | 767.7 MiB/s |   3.1 MiB |  00m00s
+[167/399] Installing texlive-graphics-d 100% |   0.0   B/s |  99.9 KiB |  00m00s
+[168/399] Installing texlive-luatex-11: 100% | 376.1 MiB/s |   9.0 MiB |  00m00s
+[169/399] Installing texlive-gsftopk-11 100% |   7.8 MiB/s |  80.3 KiB |  00m00s
+[170/399] Installing texlive-texlive.in 100% |  77.5 MiB/s |   1.0 MiB |  00m00s
+[171/399] Installing texlive-texlive-sc 100% |  26.2 MiB/s | 349.1 KiB |  00m00s
+[172/399] Installing texlive-kpathsea-1 100% | 174.5 MiB/s |   2.3 MiB |  00m00s
+[173/399] Installing texlive-iftex-11:s 100% |   0.0   B/s |  30.3 KiB |  00m00s
+[174/399] Installing texlive-etex-pkg-1 100% |   0.0   B/s |  19.0 KiB |  00m00s
+[175/399] Installing texlive-etoolbox-1 100% |   0.0   B/s |  67.7 KiB |  00m00s
+[176/399] Installing texlive-kvoptions- 100% |   0.0   B/s | 551.6 KiB |  00m00s
+[177/399] Installing texlive-url-11:svn 100% |  21.6 MiB/s |  22.1 KiB |  00m00s
+[178/399] Installing texlive-lm-11:svn6 100% | 534.3 MiB/s |  39.5 MiB |  00m00s
+[179/399] Installing texlive-pdftexcmds 100% |   0.0   B/s | 425.6 KiB |  00m00s
+[180/399] Installing texlive-atbegshi-1 100% |   0.0   B/s | 445.1 KiB |  00m00s
+[181/399] Installing texlive-amsmath-11 100% | 131.2 MiB/s | 268.7 KiB |  00m00s
+[182/399] Installing texlive-babel-11:s 100% |  65.3 MiB/s |   2.2 MiB |  00m00s
+[183/399] Installing texlive-marvosym-1 100% | 183.9 MiB/s | 188.3 KiB |  00m00s
+[184/399] Installing texlive-palatino-1 100% | 140.1 MiB/s |   1.1 MiB |  00m00s
+[185/399] Installing texlive-zapfding-1 100% |  40.4 MiB/s |  82.7 KiB |  00m00s
+[186/399] Installing texlive-amsfonts-1 100% | 262.7 MiB/s |   6.0 MiB |  00m00s
+[187/399] Installing texlive-ltxcmds-11 100% |   0.0   B/s | 425.5 KiB |  00m00s
+[188/399] Installing texlive-latex-font 100% | 121.3 MiB/s | 124.2 KiB |  00m00s
+[189/399] Installing texlive-booktabs-1 100% |   0.0   B/s |  19.0 KiB |  00m00s
+[190/399] Installing texlive-atveryend- 100% |   0.0   B/s | 411.2 KiB |  00m00s
+[191/399] Installing texlive-footmisc-1 100% |   0.0   B/s |  65.6 KiB |  00m00s
+[192/399] Installing texlive-multido-11 100% |   0.0   B/s |  19.6 KiB |  00m00s
+[193/399] Installing texlive-avantgar-1 100% | 207.0 MiB/s |   1.2 MiB |  00m00s
+[194/399] Installing texlive-bookman-11 100% | 176.2 MiB/s |   1.2 MiB |  00m00s
+[195/399] Installing texlive-charter-11 100% | 202.6 MiB/s | 415.0 KiB |  00m00s
+[196/399] Installing texlive-courier-11 100% | 228.8 MiB/s | 937.1 KiB |  00m00s
+[197/399] Installing texlive-fpl-11:svn 100% | 635.9 MiB/s | 651.2 KiB |  00m00s
+[198/399] Installing texlive-mathpazo-1 100% | 113.9 MiB/s | 116.7 KiB |  00m00s
+[199/399] Installing texlive-helvetic-1 100% | 203.1 MiB/s |   1.8 MiB |  00m00s
+[200/399] Installing texlive-symbol-11: 100% |  80.1 MiB/s |  82.0 KiB |  00m00s
+[201/399] Installing texlive-times-11:s 100% | 166.4 MiB/s |   1.0 MiB |  00m00s
+[202/399] Installing texlive-utopia-11: 100% | 269.2 MiB/s | 551.4 KiB |  00m00s
+[203/399] Installing texlive-wasy-11:sv 100% | 138.7 MiB/s | 142.1 KiB |  00m00s
+[204/399] Installing texlive-lua-alt-ge 100% |   0.0   B/s |   4.3 KiB |  00m00s
+[205/399] Installing texlive-modes-11:s 100% |   0.0   B/s | 391.9 KiB |  00m00s
+[206/399] Installing texlive-fp-11:svn4 100% |   0.0   B/s | 127.9 KiB |  00m00s
+[207/399] Installing texlive-etexcmds-1 100% |   0.0   B/s | 322.3 KiB |  00m00s
+[208/399] Installing texlive-infwarerr- 100% |   0.0   B/s | 307.5 KiB |  00m00s
+[209/399] Installing texlive-hypdoc-11: 100% |   0.0   B/s | 359.5 KiB |  00m00s
+[210/399] Installing texlive-auxhook-11 100% |   0.0   B/s | 303.2 KiB |  00m00s
+[211/399] Installing texlive-l3backend- 100% |   1.1 GiB/s |   1.1 MiB |  00m00s
+[212/399] Installing texlive-graphics-c 100% |   0.0   B/s |   3.9 KiB |  00m00s
+[213/399] Installing texlive-graphics-1 100% | 125.6 MiB/s | 128.7 KiB |  00m00s
+[214/399] Installing texlive-tools-11:s 100% | 201.0 MiB/s | 411.7 KiB |  00m00s
+[215/399] Installing texlive-xkeyval-11 100% |   0.0   B/s |  71.6 KiB |  00m00s
+[216/399] Installing texlive-colortbl-1 100% |   0.0   B/s |  21.8 KiB |  00m00s
+[217/399] Installing texlive-caption-11 100% | 445.6 MiB/s | 912.6 KiB |  00m00s
+[218/399] Installing texlive-psnfss-11: 100% |  38.9 MiB/s | 119.5 KiB |  00m00s
+[219/399] Installing texlive-csquotes-1 100% |   0.0   B/s | 113.3 KiB |  00m00s
+[220/399] Installing texlive-geometry-1 100% |   0.0   B/s |  50.2 KiB |  00m00s
+[221/399] Installing texlive-paralist-1 100% |   0.0   B/s |  24.1 KiB |  00m00s
+[222/399] Installing texlive-ragged2e-1 100% |   0.0   B/s | 733.3 KiB |  00m00s
+[223/399] Installing texlive-setspace-1 100% |   0.0   B/s |  22.4 KiB |  00m00s
+[224/399] Installing texlive-glyphlist- 100% |   0.0   B/s |  91.1 KiB |  00m00s
+[225/399] Installing texlive-subfig-11: 100% |   0.0   B/s |  37.5 KiB |  00m00s
+[226/399] Installing texlive-breakurl-1 100% |   0.0   B/s |  17.9 KiB |  00m00s
+[227/399] Installing texlive-logreq-11: 100% |   0.0   B/s |  27.2 KiB |  00m00s
+[228/399] Installing texlive-sauerj-11: 100% |   0.0   B/s |  28.6 KiB |  00m00s
+[229/399] Installing texlive-catchfile- 100% |   0.0   B/s | 320.0 KiB |  00m00s
+[230/399] Installing texlive-ifplatform 100% |   0.0   B/s |  13.5 KiB |  00m00s
+[231/399] Installing texlive-auto-pst-p 100% |   0.0   B/s |  15.6 KiB |  00m00s
+[232/399] Installing texlive-euro-11:sv 100% |   0.0   B/s |  15.9 KiB |  00m00s
+[233/399] Installing texlive-metafont-1 100% |  66.0 MiB/s | 946.2 KiB |  00m00s
+[234/399] Installing texlive-wasy-type1 100% | 328.8 MiB/s | 336.7 KiB |  00m00s
+[235/399] Installing texlive-dvips-11:s 100% | 109.1 MiB/s |   1.6 MiB |  00m00s
+[236/399] Installing texlive-babelbib-1 100% | 256.3 MiB/s | 787.2 KiB |  00m00s
+[237/399] Installing texlive-tex-gyre-1 100% | 469.0 MiB/s |  24.4 MiB |  00m00s
+[238/399] Installing texlive-memoir-11: 100% | 472.3 MiB/s | 483.6 KiB |  00m00s
+[239/399] Installing texlive-epsf-11:sv 100% |   0.0   B/s |  54.5 KiB |  00m00s
+[240/399] Installing texlive-cmextra-11 100% | 138.4 MiB/s | 141.8 KiB |  00m00s
+[241/399] Installing texlive-euro-ce-11 100% |  46.0 MiB/s |  47.1 KiB |  00m00s
+[242/399] Installing texlive-eurosym-11 100% | 219.4 MiB/s | 224.7 KiB |  00m00s
+[243/399] Installing texlive-lm-math-11 100% | 359.8 MiB/s | 736.9 KiB |  00m00s
+[244/399] Installing texlive-manfnt-fon 100% |   0.0   B/s |  43.1 KiB |  00m00s
+[245/399] Installing texlive-mflogo-fon 100% |  41.0 MiB/s |  42.0 KiB |  00m00s
+[246/399] Installing texlive-ncntrsbk-1 100% | 187.2 MiB/s | 958.2 KiB |  00m00s
+[247/399] Installing texlive-pxfonts-11 100% | 166.7 MiB/s | 853.5 KiB |  00m00s
+[248/399] Installing texlive-rsfs-11:sv 100% |  99.8 MiB/s | 102.2 KiB |  00m00s
+[249/399] Installing texlive-tex-gyre-m 100% | 445.8 MiB/s |   2.7 MiB |  00m00s
+[250/399] Installing texlive-txfonts-11 100% | 153.1 MiB/s |   1.5 MiB |  00m00s
+[251/399] Installing texlive-wasysym-11 100% |   0.0   B/s |  25.0 KiB |  00m00s
+[252/399] Installing texlive-zapfchan-1 100% |  90.3 MiB/s | 185.0 KiB |  00m00s
+[253/399] Installing texlive-colorprofi 100% | 133.8 MiB/s | 274.1 KiB |  00m00s
+[254/399] Installing texlive-ec-11:svn2 100% |  76.2 MiB/s |   2.7 MiB |  00m00s
+[255/399] Installing texlive-enctex-11: 100% | 182.9 MiB/s | 187.3 KiB |  00m00s
+[256/399] Installing texlive-hyphenex-1 100% |   0.0   B/s |  26.1 KiB |  00m00s
+[257/399] Installing texlive-knuth-loca 100% | 110.4 MiB/s | 113.1 KiB |  00m00s
+[258/399] Installing texlive-mflogo-11: 100% |   0.0   B/s |  13.6 KiB |  00m00s
+[259/399] Installing texlive-texlive-ms 100% | 703.1 MiB/s |   1.4 MiB |  00m00s
+[260/399] Installing texlive-latexconfi 100% |   0.0   B/s |   9.8 KiB |  00m00s
+[261/399] Installing texlive-gettitlest 100% |   0.0   B/s | 340.1 KiB |  00m00s
+[262/399] Installing texlive-hobsub-11: 100% |   0.0   B/s |  81.9 KiB |  00m00s
+[263/399] Installing texlive-hycolor-11 100% |   0.0   B/s | 413.1 KiB |  00m00s
+[264/399] Installing texlive-intcalc-11 100% |   0.0   B/s | 472.8 KiB |  00m00s
+[265/399] Installing texlive-kvdefineke 100% |   0.0   B/s | 315.5 KiB |  00m00s
+[266/399] Installing texlive-kvsetkeys- 100% |   0.0   B/s | 428.8 KiB |  00m00s
+[267/399] Installing texlive-letltxmacr 100% |   0.0   B/s | 312.6 KiB |  00m00s
+[268/399] Installing texlive-pdfescape- 100% |   0.0   B/s | 377.2 KiB |  00m00s
+[269/399] Installing texlive-refcount-1 100% |   0.0   B/s | 349.2 KiB |  00m00s
+[270/399] Installing texlive-stringenc- 100% | 527.1 MiB/s |   1.1 MiB |  00m00s
+[271/399] Installing texlive-alphalph-1 100% |   0.0   B/s | 377.1 KiB |  00m00s
+[272/399] Installing texlive-enumitem-1 100% |   0.0   B/s |  60.1 KiB |  00m00s
+[273/399] Installing texlive-hologo-11: 100% |   0.0   B/s | 666.1 KiB |  00m00s
+[274/399] Installing texlive-underscore 100% |   0.0   B/s |  20.1 KiB |  00m00s
+[275/399] Installing texlive-bigintcalc 100% |   0.0   B/s | 516.8 KiB |  00m00s
+[276/399] Installing texlive-bitset-11: 100% |   0.0   B/s | 663.5 KiB |  00m00s
+[277/399] Installing texlive-uniquecoun 100% |   0.0   B/s | 313.5 KiB |  00m00s
+[278/399] Installing texlive-rerunfilec 100% |   0.0   B/s | 363.3 KiB |  00m00s
+[279/399] Installing texlive-hyperref-1 100% | 375.7 MiB/s | 769.4 KiB |  00m00s
+[280/399] Installing texlive-attachfile 100% |   0.0   B/s |  33.2 KiB |  00m00s
+[281/399] Installing texlive-fileconten 100% |   0.0   B/s |  13.0 KiB |  00m00s
+[282/399] Installing texlive-xstring-11 100% |   0.0   B/s |  57.0 KiB |  00m00s
+[283/399] Installing texlive-bookmark-1 100% |   0.0   B/s | 572.2 KiB |  00m00s
+[284/399] Installing texlive-marginnote 100% |   0.0   B/s |  23.3 KiB |  00m00s
+[285/399] Installing texlive-mparhack-1 100% |   0.0   B/s |  21.1 KiB |  00m00s
+[286/399] Installing texlive-picture-11 100% |   0.0   B/s | 324.8 KiB |  00m00s
+[287/399] Installing texlive-pst-math-1 100% |   0.0   B/s |  23.7 KiB |  00m00s
+[288/399] Installing texlive-varwidth-1 100% |   0.0   B/s |  20.3 KiB |  00m00s
+[289/399] Installing texlive-pdfcolmk-1 100% |   0.0   B/s |  20.7 KiB |  00m00s
+[290/399] Installing texlive-xcolor-11: 100% |   0.0   B/s |  80.7 KiB |  00m00s
+[291/399] Installing texlive-eso-pic-11 100% |   0.0   B/s |  28.6 KiB |  00m00s
+[292/399] Installing texlive-luabidi-11 100% |   0.0   B/s |  26.8 KiB |  00m00s
+[293/399] Installing texlive-makecmds-1 100% |   0.0   B/s |  11.9 KiB |  00m00s
+[294/399] Installing texlive-changepage 100% |   0.0   B/s |  28.2 KiB |  00m00s
+[295/399] Installing texlive-fancyhdr-1 100% |   0.0   B/s |  32.7 KiB |  00m00s
+[296/399] Installing texlive-natbib-11: 100% |   0.0   B/s | 134.2 KiB |  00m00s
+[297/399] Installing texlive-placeins-1 100% |   0.0   B/s |   5.4 KiB |  00m00s
+[298/399] Installing texlive-titlesec-1 100% |   0.0   B/s |  98.9 KiB |  00m00s
+[299/399] Installing texlive-zref-11:sv 100% | 802.8 MiB/s | 822.0 KiB |  00m00s
+[300/399] Installing texlive-euenc-11:s 100% |   0.0   B/s |  42.2 KiB |  00m00s
+[301/399] Installing texlive-kastrup-11 100% |   0.0   B/s |   4.2 KiB |  00m00s
+[302/399] Installing texlive-ctablestac 100% |   0.0   B/s |  20.9 KiB |  00m00s
+[303/399] Installing texlive-luatexbase 100% |   0.0   B/s |  15.1 KiB |  00m00s
+[304/399] Installing texlive-float-11:s 100% |   0.0   B/s |  16.2 KiB |  00m00s
+[305/399] Installing texlive-ifmtarg-11 100% |   0.0   B/s |   9.9 KiB |  00m00s
+[306/399] Installing texlive-lua-uni-al 100% |   0.0   B/s | 131.3 KiB |  00m00s
+[307/399] Installing texlive-lualibs-11 100% | 376.8 MiB/s | 771.6 KiB |  00m00s
+[308/399] Installing texlive-luaotfload 100% | 373.6 MiB/s |   8.2 MiB |  00m00s
+[309/399] Installing texlive-bibtex-11: 100% |  65.7 MiB/s | 806.8 KiB |  00m00s
+[310/399] Installing texlive-luahbtex-1 100% | 283.7 MiB/s |   6.2 MiB |  00m00s
+[311/399] Installing texlive-makeindex- 100% |  42.6 MiB/s | 523.5 KiB |  00m00s
+[312/399] Installing texlive-mfware-11: 100% |  32.2 MiB/s | 428.1 KiB |  00m00s
+[313/399] Installing texlive-dehyph-11: 100% | 235.5 MiB/s | 241.2 KiB |  00m00s
+[314/399] Installing texlive-pdftex-11: 100% | 274.4 MiB/s |   4.7 MiB |  00m00s
+[315/399] Installing texlive-tex-11:svn 100% |  35.4 MiB/s | 398.5 KiB |  00m00s
+[316/399] Installing texlive-texlive-en 100% |   2.9 GiB/s |   5.9 MiB |  00m00s
+[317/399] Installing texlive-xdvi-11:sv 100% |  62.2 MiB/s | 764.4 KiB |  00m00s
+[318/399] Installing texlive-texlive-sc 100% |  10.2 MiB/s | 125.1 KiB |  00m00s
+[319/399] Installing texlive-everyshi-1 100% |   0.0   B/s | 158.9 KiB |  00m00s
+[320/399] Installing texlive-firstaid-1 100% |   0.0   B/s | 298.8 KiB |  00m00s
+[321/399] Installing texlive-xetexconfi 100% |   0.0   B/s | 776.0   B |  00m00s
+[322/399] Installing perl-LDAP-1:0.68-1 100% | 234.9 MiB/s | 962.3 KiB |  00m00s
+[323/399] Installing perl-XML-SAX-0:1.0 100% |   2.2 MiB/s | 126.0 KiB |  00m00s
+[324/399] Installing perl-XML-LibXML-1: 100% |  17.0 MiB/s | 939.4 KiB |  00m00s
+[325/399] Installing perl-XML-LibXML-Si 100% |   0.0   B/s |  52.3 KiB |  00m00s
+[326/399] Installing libxslt-0:1.1.43-1 100% |  41.4 MiB/s | 551.3 KiB |  00m00s
+[327/399] Installing perl-XML-LibXSLT-0 100% | 150.9 MiB/s | 154.5 KiB |  00m00s
+[328/399] Installing sombok-0:2.4.0-23. 100% | 141.8 MiB/s | 145.2 KiB |  00m00s
+[329/399] Installing perl-MIME-Charset- 100% | 104.8 MiB/s | 107.3 KiB |  00m00s
+[330/399] Installing perl-Unicode-LineB 100% | 314.9 MiB/s | 322.4 KiB |  00m00s
+[331/399] Installing perl-IPC-SysV-0:2. 100% |  22.8 MiB/s | 116.7 KiB |  00m00s
+[332/399] Installing perl-Log-Log4perl- 100% |  62.6 MiB/s | 897.7 KiB |  00m00s
+[333/399] Installing perl-List-UtilsBy- 100% |   0.0   B/s |  57.2 KiB |  00m00s
+[334/399] Installing perl-List-AllUtils 100% |   0.0   B/s | 135.9 KiB |  00m00s
+[335/399] Installing perl-Mozilla-CA-0: 100% |   0.0   B/s |  11.9 KiB |  00m00s
+[336/399] Installing perl-LWP-Protocol- 100% |   0.0   B/s |  31.1 KiB |  00m00s
+[337/399] Installing perl-Tie-Cycle-0:1 100% |   0.0   B/s |  25.3 KiB |  00m00s
+[338/399] Installing perl-Business-ISMN 100% |   0.0   B/s |  37.7 KiB |  00m00s
+[339/399] Installing perl-autovivificat 100% |   0.0   B/s |  95.6 KiB |  00m00s
+[340/399] Installing perl-XML-Writer-0: 100% |   0.0   B/s |  68.6 KiB |  00m00s
+[341/399] Installing perl-Text-Roman-0: 100% |   0.0   B/s |  34.7 KiB |  00m00s
+[342/399] Installing perl-Text-CSV-0:2. 100% |   0.0   B/s | 366.8 KiB |  00m00s
+[343/399] Installing perl-Sort-Key-0:1. 100% | 114.6 MiB/s | 117.4 KiB |  00m00s
+[344/399] Installing perl-Regexp-Common 100% | 231.4 MiB/s | 474.0 KiB |  00m00s
+[345/399] Installing perl-Lingua-Transl 100% |  15.9 MiB/s | 179.3 KiB |  00m00s
+[346/399] Installing perl-IPC-Run3-0:0. 100% |   0.0   B/s |  63.3 KiB |  00m00s
+[347/399] Installing perl-IO-String-0:1 100% |   0.0   B/s |  17.8 KiB |  00m00s
+[348/399] Installing perl-File-Slurper- 100% |   0.0   B/s |  30.0 KiB |  00m00s
+[349/399] Installing perl-Class-Accesso 100% |   0.0   B/s |  42.9 KiB |  00m00s
+[350/399] Installing biber-0:2.20-1.fc4 100% |  90.8 MiB/s |   1.4 MiB |  00m00s
+[351/399] Installing texlive-cm-super-1 100% | 740.2 MiB/s |  65.1 MiB |  00m00s
+[352/399] Installing texlive-xunicode-1 100% | 215.2 MiB/s | 220.3 KiB |  00m00s
+[353/399] Installing texlive-tipa-11:sv 100% | 379.2 MiB/s |   3.8 MiB |  00m00s
+[354/399] Installing texlive-bera-11:sv 100% | 193.2 MiB/s | 791.2 KiB |  00m00s
+[355/399] Installing texlive-algorithms 100% |   0.0   B/s |  39.1 KiB |  00m00s
+[356/399] Installing texlive-xifthen-11 100% |   0.0   B/s |  15.2 KiB |  00m00s
+[357/399] Installing texlive-latex-11:s 100% |   1.3 GiB/s |  40.3 MiB |  00m00s
+[358/399] Installing texlive-xpatch-11: 100% |   0.0   B/s |  27.5 KiB |  00m00s
+[359/399] Installing texlive-currfile-1 100% |   0.0   B/s |  35.0 KiB |  00m00s
+[360/399] Installing texlive-filehook-1 100% |  55.8 MiB/s |  57.2 KiB |  00m00s
+[361/399] Installing texlive-pgf-11:svn 100% | 203.2 MiB/s |   4.9 MiB |  00m00s
+[362/399] Installing texlive-ms-11:svn5 100% |   0.0   B/s |  19.3 KiB |  00m00s
+[363/399] Installing texlive-koma-scrip 100% | 662.1 MiB/s |   9.9 MiB |  00m00s
+[364/399] Installing texlive-bidi-11:sv 100% | 198.6 MiB/s |   1.2 MiB |  00m00s
+[365/399] Installing texlive-showexpl-1 100% |   0.0   B/s |  22.6 KiB |  00m00s
+[366/399] Installing texlive-listings-1 100% | 569.2 MiB/s | 582.9 KiB |  00m00s
+[367/399] Installing texlive-fancyvrb-1 100% |   0.0   B/s |  67.5 KiB |  00m00s
+[368/399] Installing texlive-l3kernel-1 100% | 681.2 MiB/s |   1.4 MiB |  00m00s
+[369/399] Installing texlive-l3packages 100% | 259.3 MiB/s | 265.5 KiB |  00m00s
+[370/399] Installing texlive-fontspec-1 100% | 322.8 MiB/s | 330.6 KiB |  00m00s
+[371/399] Installing texlive-polyglossi 100% |  93.3 MiB/s | 764.6 KiB |  00m00s
+[372/399] Installing texlive-biblatex-1 100% | 366.8 MiB/s |   2.2 MiB |  00m00s
+[373/399] Installing texlive-pst-3d-11: 100% |   0.0   B/s |  20.9 KiB |  00m00s
+[374/399] Installing texlive-pst-coil-1 100% |   0.0   B/s |  21.8 KiB |  00m00s
+[375/399] Installing texlive-pst-eps-11 100% |   0.0   B/s |  16.6 KiB |  00m00s
+[376/399] Installing texlive-pst-fill-1 100% |   0.0   B/s |  23.9 KiB |  00m00s
+[377/399] Installing texlive-pst-grad-1 100% |   0.0   B/s |  22.5 KiB |  00m00s
+[378/399] Installing texlive-pst-node-1 100% |   0.0   B/s | 115.8 KiB |  00m00s
+[379/399] Installing texlive-pst-ovl-11 100% |   0.0   B/s |  13.8 KiB |  00m00s
+[380/399] Installing texlive-pst-plot-1 100% |   0.0   B/s | 131.0 KiB |  00m00s
+[381/399] Installing texlive-pst-text-1 100% |   0.0   B/s |  21.3 KiB |  00m00s
+[382/399] Installing texlive-pst-tools- 100% |   0.0   B/s |  28.2 KiB |  00m00s
+[383/399] Installing texlive-pst-tree-1 100% |   0.0   B/s |  43.6 KiB |  00m00s
+[384/399] Installing texlive-pstricks-a 100% |   0.0   B/s | 104.9 KiB |  00m00s
+[385/399] Installing texlive-pstricks-1 100% | 232.0 MiB/s | 475.0 KiB |  00m00s
+[386/399] Installing texlive-dvipdfmx-1 100% | 289.9 MiB/s |   3.8 MiB |  00m00s
+[387/399] Installing texlive-xetex-11:s 100% | 142.2 MiB/s |   2.1 MiB |  00m00s
+[388/399] Installing texlive-texlive-co 100% | 261.7 MiB/s | 268.0 KiB |  00m00s
+[389/399] Installing texlive-collection 100% |   0.0   B/s | 124.0   B |  00m00s
+[390/399] Installing perl-libintl-perl- 100% | 417.4 MiB/s |   4.2 MiB |  00m00s
+[391/399] Installing perl-Unicode-EastA 100% |   0.0   B/s |  33.9 KiB |  00m00s
+[392/399] Installing texinfo-0:7.2-3.fc 100% | 368.0 MiB/s |   7.4 MiB |  00m00s
+[393/399] Installing libtidy-0:5.8.0-10 100% | 422.6 MiB/s | 865.5 KiB |  00m00s
+[394/399] Installing tidy-0:5.8.0-10.fc 100% |   7.9 MiB/s |  81.0 KiB |  00m00s
+[395/399] Installing texinfo-tex-0:7.2- 100% |   3.8 MiB/s | 512.6 KiB |  00m00s
+[396/399] Installing texlive-collection 100% |   0.0   B/s | 124.0   B |  00m00s
+[397/399] Installing texlive-inconsolat 100% | 125.6 MiB/s | 771.9 KiB |  00m00s
+[398/399] Installing pandoc-0:3.1.11.1- 100% | 849.8 MiB/s | 205.7 MiB |  00m00s
+[399/399] Installing diffutils-0:3.12-1 100% |  60.7 KiB/s |   1.6 MiB |  00m27s
+Complete!

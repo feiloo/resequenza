@@ -1,0 +1,174 @@
+[WARN] Falling back to ulimit -v 67108864 KB; this is per process, not a process-tree memory cap.
+[INFO] Redesign R core has no extra CRAN runtime deps.
+[INFO] Installing sequenza from redesign source: /root/sequenza1/ephemeral_build_testdata/release-wes.xwmd3E/package/sequenza_redesign
+* installing *source* package ‘sequenza’ ...
+** this is package ‘sequenza’ version ‘3.0.0’
+** using staged installation
+** libs
+using C++ compiler: ‘g++ (GCC) 15.2.1 20260123 (Red Hat 15.2.1-7)’
+using C++17
+g++ -std=gnu++17 -I"/usr/include/R" -DNDEBUG -Isequenza_core/include -Isequenza_core/src  -I/usr/local/include    -fPIC  -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer    -c core_bindings.cpp -o core_bindings.o
+g++ -std=gnu++17 -I"/usr/include/R" -DNDEBUG -Isequenza_core/include -Isequenza_core/src  -I/usr/local/include    -fPIC  -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer    -c sequenza_core/src/core.cpp -o sequenza_core_core.o
+sequenza_core/src/core.cpp:2047:6: warning: ‘bool sequenza_core::{anonymous}::round_decimal_text(const std::string&, int, std::string*)’ defined but not used [-Wunused-function]
+ 2047 | bool round_decimal_text(const std::string& decimal_text,
+      |      ^~~~~~~~~~~~~~~~~~
+sequenza_core/src/core.cpp:2025:13: warning: ‘std::string sequenza_core::{anonymous}::format_scaled_fixed(long long int, int)’ defined but not used [-Wunused-function]
+ 2025 | std::string format_scaled_fixed(long long scaled_value, int digits) {
+      |             ^~~~~~~~~~~~~~~~~~~
+g++ -std=gnu++17 -I"/usr/include/R" -DNDEBUG -Isequenza_core/include -Isequenza_core/src  -I/usr/local/include    -fPIC  -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer    -c sequenza_core/src/parsers.cpp -o sequenza_core_parsers.o
+g++ -std=gnu++17 -shared -L/usr/lib64/R/lib -Wl,-z,relro -Wl,--as-needed -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1 -Wl,--build-id=sha1 -o sequenza.so core_bindings.o sequenza_core_core.o sequenza_core_parsers.o -lhts -lz -L/usr/lib64/R/lib -lR
+installing to /root/sequenza1/ephemeral_build_testdata/release-wes.xwmd3E/r-library/00LOCK-sequenza_redesign/00new/sequenza/libs
+** R
+** data
+** inst
+** byte-compile and prepare package for lazy loading
+** help
+*** installing help indices
+** building package indices
+** installing vignettes
+** testing if installed package can be loaded from temporary location
+** checking absolute paths in shared objects and dynamic libraries
+** testing if installed package can be loaded from final location
+** testing if installed package keeps a record of temporary installation path
+* DONE (sequenza)
+[INFO] Running sequenza_core preprocessing
+[INFO] Start mpile2seqz_binning
+[INFO] Indexing prerequisite pileup inputs
+[INFO] Resolving chromosome regions
+[INFO] Chromosome selection resolved 24 partition(s): chr1, chr2, chr3, chr4, chr5, chr6, chr7, chr8, chr9, chr10, chr11, chr12, chr13, chr14, chr15, chr16, chr17, chr18, chr19, chr20, chr21, chr22, chrX, chrY
+[INFO] Validating normal, tumor, and FASTA reference consistency
+[INFO] Building GC windows
+[INFO] Cleaning stale partition outputs
+[INFO] Preparing chromosome worker tasks
+[INFO] Running chromosome workers
+[INFO] binned seqz manifest selects 24 partition(s): tumor_vs_normal.small.seqz_chr1 tumor_vs_normal.small.seqz_chr2 tumor_vs_normal.small.seqz_chr3 tumor_vs_normal.small.seqz_chr4 tumor_vs_normal.small.seqz_chr5 tumor_vs_normal.small.seqz_chr6 tumor_vs_normal.small.seqz_chr7 tumor_vs_normal.small.seqz_chr8 tumor_vs_normal.small.seqz_chr9 tumor_vs_normal.small.seqz_chr10 tumor_vs_normal.small.seqz_chr11 tumor_vs_normal.small.seqz_chr12 tumor_vs_normal.small.seqz_chr13 tumor_vs_normal.small.seqz_chr14 tumor_vs_normal.small.seqz_chr15 tumor_vs_normal.small.seqz_chr16 tumor_vs_normal.small.seqz_chr17 tumor_vs_normal.small.seqz_chr18 tumor_vs_normal.small.seqz_chr19 tumor_vs_normal.small.seqz_chr20 tumor_vs_normal.small.seqz_chr21 tumor_vs_normal.small.seqz_chr22 tumor_vs_normal.small.seqz_chrX tumor_vs_normal.small.seqz_chrY
+[INFO] Committed validated binned seqz cache metadata
+[INFO] Running sequenza in R
+Collecting GC information ........................ done
+
+Processing chr1:
+   123 variant calls.
+   18 copy-number segments.
+   7139 heterozygous positions.
+   458268 homozygous positions.
+Processing chr2:
+   77 variant calls.
+   19 copy-number segments.
+   5262 heterozygous positions.
+   321012 homozygous positions.
+Processing chr3:
+   47 variant calls.
+   30 copy-number segments.
+   4233 heterozygous positions.
+   276443 homozygous positions.
+Processing chr4:
+   44 variant calls.
+   13 copy-number segments.
+   2987 heterozygous positions.
+   171054 homozygous positions.
+Processing chr5:
+   43 variant calls.
+   18 copy-number segments.
+   3275 heterozygous positions.
+   212562 homozygous positions.
+Processing chr6:
+   2345 variant calls.
+   26 copy-number segments.
+   2342 heterozygous positions.
+   239721 homozygous positions.
+Processing chr7:
+   60 variant calls.
+   23 copy-number segments.
+   4521 heterozygous positions.
+   287494 homozygous positions.
+Processing chr8:
+   46 variant calls.
+   24 copy-number segments.
+   3138 heterozygous positions.
+   180710 homozygous positions.
+Processing chr9:
+   44 variant calls.
+   14 copy-number segments.
+   3320 heterozygous positions.
+   190599 homozygous positions.
+Processing chr10:
+   23 variant calls.
+   18 copy-number segments.
+   3187 heterozygous positions.
+   172365 homozygous positions.
+Processing chr11:
+   52 variant calls.
+   19 copy-number segments.
+   4146 heterozygous positions.
+   256139 homozygous positions.
+Processing chr12:
+   45 variant calls.
+   24 copy-number segments.
+   3702 heterozygous positions.
+   234599 homozygous positions.
+Processing chr13:
+   11 variant calls.
+   4 copy-number segments.
+   1320 heterozygous positions.
+   77136 homozygous positions.
+Processing chr14:
+   74 variant calls.
+   19 copy-number segments.
+   2437 heterozygous positions.
+   175177 homozygous positions.
+Processing chr15:
+   36 variant calls.
+   7 copy-number segments.
+   2555 heterozygous positions.
+   167345 homozygous positions.
+Processing chr16:
+   871 variant calls.
+   6 copy-number segments.
+   1567 heterozygous positions.
+   220121 homozygous positions.
+Processing chr17:
+   41 variant calls.
+   31 copy-number segments.
+   4338 heterozygous positions.
+   259234 homozygous positions.
+Processing chr18:
+   22 variant calls.
+   7 copy-number segments.
+   1336 heterozygous positions.
+   81816 homozygous positions.
+Processing chr19:
+   55 variant calls.
+   25 copy-number segments.
+   5344 heterozygous positions.
+   285943 homozygous positions.
+Processing chr20:
+   32 variant calls.
+   5 copy-number segments.
+   2126 heterozygous positions.
+   126706 homozygous positions.
+Processing chr21:
+   5 variant calls.
+   5 copy-number segments.
+   1162 heterozygous positions.
+   41222 homozygous positions.
+Processing chr22:
+   34 variant calls.
+   21 copy-number segments.
+   2415 heterozygous positions.
+   129134 homozygous positions.
+Processing chrX:
+   593 variant calls.
+   4 copy-number segments.
+   95 heterozygous positions.
+   130303 homozygous positions.
+Processing chrY:
+   1 variant calls.
+   1 copy-number segments.
+   39 heterozygous positions.
+   115 homozygous positions.
+There were 50 or more warnings (use warnings() to see the first 50)
+[OK] Redesign pipeline complete.
+- Segments/CNV calls: /root/sequenza1/ephemeral_build_testdata/release-wes.xwmd3E/repeat/results/tumor_vs_normal_segments.txt
+- Mutation table:     /root/sequenza1/ephemeral_build_testdata/release-wes.xwmd3E/repeat/results/tumor_vs_normal_mutations.txt
+- Run manifest:       /root/sequenza1/ephemeral_build_testdata/release-wes.xwmd3E/repeat/results/tumor_vs_normal_run_manifest.tsv
+- Full result folder: /root/sequenza1/ephemeral_build_testdata/release-wes.xwmd3E/repeat/results

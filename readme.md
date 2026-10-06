@@ -4,14 +4,18 @@
 
 The resequenza production entry point is `run_sequenza_redesign.sh`, using
 matched indexed pileups, a reference FASTA/FAI, and an explicit `--sex`.
-All primary audit fixes are implemented. The local baseline and scoped WES
-correctness checks passed; this is not yet a production-release claim.
+All original primary audit fixes are implemented. The local baseline and
+scoped WES correctness/repeatability checks passed. Follow-up failure tests
+found two open defects, PRE-004 and OPS-002; this is not a production-release claim.
 See [production readiness and remaining tasks](production_readyness.md), the
-[bug register](bug_audit.md), and [current WES evidence](verification/wes-correctness-2026-10-06/README.md).
+[bug register](bug_audit.md), and [release/WES follow-up evidence](verification/release-wes-2026-10-06/README.md).
 The original BAF bandwidth behavior is retained by explicit decision, with
 its warnings and statistical concern [documented in the audit](bug_audit.md#baf-bandwidth-policy-original-behavior-retained).
-The next active gate is a fresh strict package check. Container/distro work is
-paused; the documented WES run was local, from verified pileups.
+The fresh full strict package check completed with 0 errors, 1 warning, and
+3 notes; all 356 expectations ran without skips. Next: fix the two newly
+exposed defects. WES evidence review, exact repeatability, and bounded upstream
+BAM comparisons are complete; no large artifacts were archived. Container/distro
+and WGS work remain deferred. All of this evidence is local, not a container test.
 
 ## Legacy Sequenza BAM-mode workflow
 

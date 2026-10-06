@@ -1,0 +1,13 @@
+R-core-4.5.3-1.fc42.aarch64
+samtools-1.23.1-1.fc42.aarch64
+htslib-tools-1.23.1-1.fc42.aarch64
+gcc-15.2.1-7.fc42.aarch64
+gcc-c++-15.2.1-7.fc42.aarch64
+python3-3.13.13-1.fc42.aarch64
+texlive-latex-svn65161-94.fc42.noarch
+texinfo-tex-7.2-3.fc42.aarch64
+texlive-inconsolata-svn54512-76.fc42.noarch
+texlive-collection-fontsrecommended-svn54074-76.fc42.noarch
+diffutils-3.12-1.fc42.aarch64
+tidy-5.8.0-10.fc42.aarch64
+pandoc-3.1.11.1-34.1.fc42.aarch64

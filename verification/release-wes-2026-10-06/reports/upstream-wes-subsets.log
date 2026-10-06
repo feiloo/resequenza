@@ -1,0 +1,4 @@
+[WARN] Falling back to ulimit -v 67108864 KB; this is per process, not a process-tree memory cap.
+{"sample": "normal", "subset_reads": 87530, "subset_bam_bytes": 5021498, "pileup_bytes": 11530801, "parallel_vs_direct_rows": 88206, "full_BAM_window_rows": 76948, "window_comparisons": 96, "cache_reuse": "PASS", "subset_bam_sha256": "3038366d2fe3cd96a3f9d46b392aed89be4f73a7d7166a648c567a0e3091d19c", "pileup_sha256": "b2ce8c720ef81ca35b3826846eb65f3876a563f8dc46628d718d3409d1afbfd7"}
+{"sample": "tumor", "subset_reads": 106980, "subset_bam_bytes": 6075508, "pileup_bytes": 15036595, "parallel_vs_direct_rows": 88798, "full_BAM_window_rows": 77820, "window_comparisons": 96, "cache_reuse": "PASS", "subset_bam_sha256": "c18cf4c5884e6ba8994fe4f0800a1b74c089738e2a7be62d76a08b969b4177ff", "pileup_sha256": "4302026688dd857170272cbe997102d1fadcaf1d6b9670164186981a62c42a0f"}
+PASS: both real-WES subsets, parallel/direct comparisons, original-BAM windows, and cache reuse

@@ -4,10 +4,10 @@
 
 - Audit date: 2026-07-15
 - Last status review: 2026-10-06
-- Remediation history: 2026-07 through 2026-08; all primary fixes implemented
+- Remediation history: 2026-07 through 2026-08; all original primary fixes implemented
 - Repository branch at audit time: `production_readyness`
-- Status: all primary findings fixed in the rewrite; current cached-input WES
-  correctness checks passed; broader release/WGS validation remains
+- Status: all original primary findings fixed in the rewrite; two new medium
+  findings PRE-004 and OPS-002 remain open; broader release/WGS validation remains
 - Scope: functional and scientific correctness of the original Sequenza path and
   the rewrite/port currently represented by `sequenza_redesign` and
   `sequenza_core`
@@ -31,13 +31,22 @@ and all 5,551 fitting-grid points. All 4,767,204 seqz rows were inspected;
 and boundary-count changes on shared intervals by CNV-004. All current segment
 scores are finite, versus nine nonfinite legacy scores. See the
 [WES evidence and limitations](verification/wes-correctness-2026-10-06/README.md).
-This does not establish BAM-to-pileup correctness, independent biological
-accuracy, full-run repeatability, or container/WGS behavior. Extraction emitted
+That initial run did not establish BAM-to-pileup correctness, independent
+biological accuracy, full-run repeatability, or container/WGS behavior. Extraction emitted
 5,105 identical weighted-density bandwidth warnings under R 4.5.3. By explicit
 user decision on 2026-10-06, retain the original estimator and document the
 concern; changing its bandwidth is not an active remediation task. See the
 [bandwidth policy](#baf-bandwidth-policy-original-behavior-retained).
 No legacy baseline was overwritten.
+
+The [release/WES follow-up](verification/release-wes-2026-10-06/README.md)
+completed a full strict package check (0 errors, 1 warning, 3 notes; 356 test
+expectations with no skips; both manuals OK), exact WES repeatability, evidence
+review, and upstream comparisons over 96 WES windows per sample. Only small
+reports were retained; no large artifacts were archived. New real-tool/failure
+tests passed 9/11 and exposed PRE-004 and OPS-002 below. Application code and the
+bandwidth policy were unchanged. These new findings are not covered by the
+historical statement that the original audit fixes are complete.
 
 This document is the defect register and remediation plan produced by a focused
 source and behavior audit. It is not a claim that every possible statistical or
@@ -77,12 +86,14 @@ boundary variants use their own window GC, matched pileups and FASTA are tied
 to one validated reference profile before output commit, and pileup reuse is
 atomic and manifest-backed.
 
-The audit identified:
+The original audit identified (all implemented in the rewrite):
 
 - 1 critical inherited CNV-calling defect
 - 5 high-severity correctness or test-gate defects
 - 6 medium-severity functional defects
 - 3 lower-priority hardening issues
+
+The October follow-up adds two open medium findings, listed separately below.
 
 The rewrite must not be called production-ready until all critical and high
 findings are fixed, the affected medium findings are either fixed or removed
@@ -97,13 +108,67 @@ from the supported interface, and the package tests are proven to execute.
 | PRE-001 | High | Inherited | Boundary variants receive the preceding bin's GC value | Fixed in rewrite |
 | OPS-001 | High | Rewrite | Partial or stale outputs can be treated as valid cache entries | Fixed |
 | PRE-002 | High | Inherited and rewrite-exposed | Tumor, normal, and FASTA reference consistency is not enforced | Fixed in rewrite |
-| QA-001 | High | Rewrite test gate | The strict package path can silently skip all `testthat` tests | Fixed; historical strict pass recorded |
+| QA-001 | High | Rewrite test gate | The strict package path can silently skip all `testthat` tests | Fixed; fresh strict check executed all tests |
 | CNV-003 | Medium | Inherited | Missing ratios remain in the weighted denominator | Fixed in rewrite |
 | CNV-004 | Medium | Inherited | Segment-start observations can be dropped | Fixed in rewrite |
 | CNV-005 | Medium | Inherited/vendored | Fast segmentation fails on canonical `chr...` names | Fixed |
 | IO-001 | Medium | Rewrite | `intersection` partition output conflicts with a canonical-24 reader | Fixed |
 | PRE-003 | Medium | Rewrite | Mpileup reference-skip tokens desynchronize base qualities | Fixed |
 | CNV-006 | Medium | Inherited | Sparse chromosomes can produce malformed windows | Fixed in rewrite |
+
+## Follow-up Findings: 2026-10-06
+
+| ID | Severity | Scope | Summary | Status |
+|---|---|---|---|---|
+| PRE-004 | Medium | Native pileup parsing | Truncated quality strings are accepted and a partition manifest is published | Open; regression fails |
+| OPS-002 | Medium | Upstream pileup orchestration | Parent-only SIGTERM leaves chromosome workers running | Open; regression fails |
+
+### PRE-004: Truncated base qualities are accepted
+
+The real R/native preprocessing entry point accepts a six-column row with
+depth 20, twenty reference-match bases, and only one quality character. It
+returns success and publishes a partition manifest instead of rejecting the
+malformed input. The corresponding valid-input control passes.
+
+`parse_pileup_row_text_native()` in
+`sequenza-utils_redesign/sequenza_core/src/core.cpp` checks columns and parses
+scalar fields but does not validate base/quality consumption. The parser in
+`src/parsers.cpp` assigns quality -1 after the quality string ends and silently
+excludes subsequent bases. This can discard observations without reporting
+input corruption. The pinned valid WES run has not been shown to be affected.
+
+Required fix: validate pileup grammar and quality consumption, including
+indels, start/end markers, deletion placeholders, and reference skips; reject
+inconsistent input before output commit. Comparing raw string lengths is not
+sufficient. Regression:
+`tests/test-pipeline-failures.py::test_native_rejects_truncated_qualities`.
+
+### OPS-002: Parent-only interruption leaves workers alive
+
+With two chromosome workers active, SIGTERM sent only to `compute_pileup.sh`
+makes the runner exit 143 without a committed cache, but both workers remain
+alive after the test's two-second shutdown deadline. The same test targeting
+the whole isolated process group passes. The harness then kills its entire
+owned group even after failure, so no test workers are intentionally left
+running.
+
+The shell traps call `cleanup()` to remove the temporary directory, but do
+not terminate and reap the background worker pipelines. Surviving workers
+can continue consuming CPU/I/O and writing already-open files after apparent
+cancellation. This is an upstream lifecycle defect, not a recurrence of the
+fixed in-process HTSlib FASTA deadlock.
+
+Required fix: track and terminate owned worker processes, then wait for them
+before cleanup, including signal/error paths. Until fixed, run this upstream
+step in an owned process group and cancel the whole group. Regressions:
+`test_parent_interrupt_cleans_up_workers` (fails) and
+`test_process_group_interrupt_cleans_up_workers` (passes) in
+`tests/test-pipeline-failures.py`.
+
+Both findings are based on deterministic tiny fixtures, not WGS or large
+fault-injection artifacts. Missing columns, nonnumeric depth, worker failure,
+compressor ENOSPC, preflight disk reserve, and a kernel file-size limit were
+also tested. See the [unmodified failure log](verification/release-wes-2026-10-06/reports/failure-tests-confirmed.log).
 
 ## BAF Bandwidth Policy: Original Behavior Retained
 
@@ -176,8 +241,9 @@ The audit followed data through these layers:
 
 The original July audit did not establish clinical validity, compare calls
 against an independent truth set, or perform a new full WES/WGS run. The later
-October cached-input WES validation is recorded separately above. Independent
-truth-set, upstream BAM-to-pileup, and WGS acceptance work remains.
+October cached-input WES validation and bounded upstream comparisons are
+recorded separately above. Independent truth-set, full original-BAM
+recomputation, and WGS acceptance are not established.
 
 The following areas need separate statistical or domain review:
 
@@ -1561,12 +1627,14 @@ The rewrite is ready for a production-release decision only when:
 
 ## Immediate Next Action
 
-Run a fresh strict package check and review its findings. The original BAF
-bandwidth policy is explicitly retained as documented above, not awaiting an
-implementation change. The cached-input WES correctness gate has passed with
-the recorded warnings; review of the October evidence, promotion of a
-versioned corrected fixture, and durable archival of the large outputs remain
-explicit review steps.
-Full-run repeatability, upstream BAM-to-pileup validation, independent truth
-sets, and later WGS/platform gates remain. Do not weaken cache validation or
-storage safeguards, and do not resume paused container work implicitly.
+Fix PRE-004 and OPS-002 against the recorded failing tests. The fresh strict
+package check and its review are complete, with one warning and three notes
+still recorded; release identity/version and portability decisions remain.
+The original BAF bandwidth policy is retained, not awaiting implementation.
+
+WES differences are reviewed as a scoped regression reference; exact
+pileup-to-results repeatability and bounded upstream BAM comparisons passed.
+No legacy fixture was replaced and no large artifacts were archived, per user
+direction. Broader synthetic/truth-set validation, WGS, containers, and
+maintenance remain separate steps. Do not weaken cache validation or storage
+safeguards, or resume paused container work implicitly.

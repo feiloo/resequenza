@@ -1,0 +1,76 @@
+[INFO] Removing stale temporary pileup parts for: /root/sequenza1/ephemeral_build_testdata/release-wes.xwmd3E/upstream/tumor.pileup.gz
+[INFO] Building pileup by chromosome: /root/sequenza1/ephemeral_build_testdata/release-wes.xwmd3E/upstream/tumor.pileup.gz (chromosomes=24, threads=4)
+[INFO] Pileup chunk start: chr1
+[INFO] Pileup chunk start: chr2
+[INFO] Pileup chunk start: chr3
+[INFO] Pileup chunk start: chr4
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr1
+[INFO] Pileup chunk complete: chr4
+[INFO] Pileup chunk start: chr5
+[INFO] Pileup chunk start: chr6
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr2
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk start: chr7
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr3
+[INFO] Pileup chunk start: chr8
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr6
+[INFO] Pileup chunk complete: chr8
+[INFO] Pileup chunk start: chr9
+[INFO] Pileup chunk start: chr10
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr5
+[INFO] Pileup chunk start: chr11
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr10
+[INFO] Pileup chunk start: chr12
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr9
+[INFO] Pileup chunk start: chr13
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr7
+[INFO] Pileup chunk start: chr14
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr11
+[INFO] Pileup chunk start: chr15
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr13
+[INFO] Pileup chunk complete: chr12
+[INFO] Pileup chunk start: chr16
+[INFO] Pileup chunk start: chr17
+[mpileup] 1 samples in 1 input files
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr15
+[INFO] Pileup chunk start: chr18
+[INFO] Pileup chunk complete: chr14
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk start: chr19
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr18
+[INFO] Pileup chunk start: chr20
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr16
+[INFO] Pileup chunk start: chr21
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr17
+[INFO] Pileup chunk start: chr22
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr19
+[INFO] Pileup chunk start: chrX
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr21
+[INFO] Pileup chunk start: chrY
+[mpileup] 1 samples in 1 input files
+[INFO] Pileup chunk complete: chr20
+[INFO] Pileup chunk complete: chr22
+[INFO] Pileup chunk complete: chrY
+[INFO] Pileup chunk complete: chrX
+[INFO] Merging chromosome pileups -> /root/sequenza1/ephemeral_build_testdata/release-wes.xwmd3E/upstream/tumor.pileup.gz
+[INFO] Pileup complete with validated cache manifest: /root/sequenza1/ephemeral_build_testdata/release-wes.xwmd3E/upstream/tumor.pileup.gz

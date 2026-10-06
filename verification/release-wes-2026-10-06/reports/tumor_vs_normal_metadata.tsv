@@ -1,0 +1,11 @@
+key	value
+sample_id	tumor_vs_normal
+sequenza_version	c(3, 0, 0)
+created_at	Tue Oct  6 12:56:27 2026
+cellularity	1
+ploidy	3.2
+avg_depth_ratio	1.00004212938615
+sex	female
+female	TRUE
+CNt_max	20
+ratio_priority	FALSE

@@ -13,6 +13,12 @@ incorrectness, partial-output reuse, stale native installations, false equality
 cache hits, skipped R tests, unsafe cleanup, unsafe R/C++ error propagation, and
 non-reproducible cytoband packaging.
 
+The original fixes are implemented, but the October follow-up exposed two
+additional open findings: malformed base-quality acceptance (PRE-004) and
+parent-only upstream cancellation leaving workers alive (OPS-002). See
+[bug_audit.md](bug_audit.md#follow-up-findings-2026-10-06); the historical
+implementation descriptions below do not imply all failure modes are covered.
+
 ## Mpileup Reference-Skip Parsing
 
 ### Previous behavior
@@ -242,8 +248,9 @@ was absent. The nominally strict composition path also set
 - `sequenza_redesign/tests/testthat.R` stops if `testthat` is unavailable.
 - It stops if `test_check()` reports zero executed test blocks.
 - It reports the number of executed test blocks on success.
-- The composition script installs `testthat` into the isolated check library as
-  a build/test-only dependency.
+- The composition script installs `testthat` into the configured check library
+  as a build/test-only dependency. That library is isolated only if the caller
+  supplies an isolated path; the October follow-up used a system library first.
 - Strict checks run with `_R_CHECK_FORCE_SUGGESTS_=true`.
 - `testthat` remains a `Suggests` dependency, not a runtime dependency.
 
@@ -252,6 +259,12 @@ cytoband failures have since been fixed. The fresh 2026-10-06 local package
 suite executed 51 blocks and 356 expectations with no failures, errors,
 warnings, or skips. This was a direct installed-package test run, not a new
 strict `R CMD check --as-cran` result.
+
+The subsequent [full strict check](verification/release-wes-2026-10-06/README.md)
+executed the same 51 blocks / 356 expectations without skips, and both manuals
+passed. It completed with 0 errors, 1 warning, and 3 notes. An initial incomplete
+environment lacked TeX and hid `crayon`, causing a manual error and four skipped
+expectations; that failed attempt is retained, not reported as a pass.
 
 ## Safe R/C++ Error Boundary
 
@@ -356,11 +369,13 @@ The independent checks covered all segment scores and the full fitting grid;
 explicitly retained, with no warning suppression, as a
 [documented statistical limitation](bug_audit.md#baf-bandwidth-policy-original-behavior-retained).
 
-Remaining work starts with a fresh strict package check and review of its
-actual findings, WES evidence review/archival, full-run repeatability and upstream validation,
-broader fault-injection and truth-set validation, and later WGS/platform gates.
-Historical `_exit`/`stderr`
-package-check findings must be reported with their original run/revision, not
-assumed to be the result of an unrun current check. Container work is paused.
+The follow-up completed the full strict check and review, exact WES repeatability,
+independent result recheck, and 192 original-BAM window comparisons. It retained
+only small evidence, not large artifacts. The new failure suite passed 9/11:
+PRE-004 and OPS-002 require fixes. Strict package findings now include a CRAN
+incoming warning and notes for clock verification, compiler flags, and `stderr`;
+the historical `_exit` finding was not present in this fresh result.
+Broader synthetic/truth-set validation and WGS/platform gates remain separate
+steps. Container work is paused.
 See [production_readyness.md](production_readyness.md) for the current priority
 order. Legacy byte equality is not the acceptance oracle for intentional fixes.

@@ -23,11 +23,16 @@ implemented or superseded by the native C++ production backend.
    reference path is retained; keep it clearly separate from production.
 2. Review removal of the deprecated no-op `--samtools` preprocessing option
    as an explicit compatibility change.
-3. Resolve or explicitly track build/package warnings: unused C++ helpers,
-   legacy Python setup metadata, and environment-dependent R documentation.
+3. Resolve the reviewed full-check findings: inherited CRAN identity/version
+   and URL checks; native `stderr`; compiler portability/time notes. Also track
+   unused C++ helpers, legacy Python setup metadata, and the R.css copy warning.
+   Supply a complete check library: hiding the system R library can hide
+   optional test helpers and produce skips even when `testthat` is installed.
 4. Keep one accurate status index and distinguish historical verification
    snapshots from current acceptance evidence.
-5. Expand focused native/error/resource-failure coverage where needed.
+5. Expand focused native/error/resource-failure coverage where needed. The new
+   small failure suite passes 9/11; PRE-004 and OPS-002 are open correctness/
+   lifecycle findings in `bug_audit.md`, not cosmetic maintenance.
 6. Reconcile the older pileup-only plan with test fixtures: some tests still
    bootstrap tiny BAM/pileup inputs using bwa/samtools. Deterministic committed
    pileup fixtures could simplify this without changing the production design.
