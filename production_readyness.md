@@ -28,25 +28,36 @@ after these latest changes; current validation is recorded separately below.
 
 ### HRD feature branch (2026-10-06)
 
-The `add_scarhrd` branch adds a small, separately sourceable base-R HRD scorer
-derived from pinned scarHRD. It consumes generic allele-specific segments or a
-Sequenza-table adapter; `--hrd` opts into the same scorer after production CNV
-calling. No Sequenza/data.table dependency, refitting, plots, online downloads
-or large fixtures were added. [Contract and limits](src/hrd/README.md).
+The `add_scarhrd` branch now provides the independently installable pure-R
+package `scarHRDcore` 0.1.0 and `hrd-score` CLI, derived from pinned scarHRD.
+`build_hrd.sh` creates a standard source archive plus SHA-256;
+`install_hrd.sh --prefix DIR` installs a library and CLI that work without the
+checkout. It consumes generic allele-specific segments or a Sequenza-table
+adapter. `--hrd` opts into the same installed scorer after production CNV
+calling; `SCARHRD_R_LIB` selects its library, and a missing package fails before
+preprocessing/fitting. No Sequenza/data.table dependency, refitting, plots,
+online downloads or large fixtures were added. [Contract and limits](src/hrd/README.md).
 
-New local validation: 17 base-R blocks / 122 assertions, 17 CLI tests, both
-centromere tables verified against upstream, and upstream-internal parity on
-24 seeded synthetic genomes. The existing WES segments score LOH 33, TAI 30,
+Packaging leaves the scoring source byte-identical. Fresh artifact validation:
+ordinary `R CMD check`, including the PDF manual, passed with 0 errors, warnings
+or notes (not a CRAN submission check). Installed tests passed 17 base-R blocks /
+122 assertions, R API/launcher checks, both centromere tables and upstream-internal
+parity on 24 seeded genomes. All 16 CLI contracts passed against both the installed
+executable and checkout wrapper; 9 installer and 3 pipeline-gate tests passed.
+The installed R API and CLI still score the existing WES segments LOH 33, TAI 30,
 LST 25, sum 88, agreeing with upstream internals. This is segment-only testing,
 not a new full WES pipeline run or a biological HRD truth benchmark. The optional
-pipeline flag is wired and CLI-tested, not yet validated by rerunning the full
-pipeline with that flag. [Evidence](verification/hrd-integration-2026-10-06/README.md).
+pipeline flag is not yet validated by rerunning the full pipeline with it.
+[Package evidence](verification/hrd-package-2026-10-06/README.md);
+[earlier integration evidence](verification/hrd-integration-2026-10-06/README.md).
 
 Before production use of HRD: independent truth-labelled HRD validation,
 caller/segmentation and purity/ploidy/coverage sensitivity assessment, review of
 inherited telomeric-proxy/gap assumptions, and a current-code WES run with the
-optional stage. No diagnostic cutoff is supplied. All previously listed CNV,
-packaging, WGS and real-container gates below remain open as documented.
+optional stage. No diagnostic cutoff is supplied. HRD source-package/CLI
+packaging is complete locally; broader CNV release packaging, other R/platform
+validation, WGS and real-container gates remain open as documented. This is not
+a CRAN/Bioconductor/Conda publication or a clinical release.
 
 ### CNV and preprocessing
 

@@ -11,8 +11,10 @@ import tempfile
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[1]
-RUNNER = ROOT / "run_hrd.sh"
+# Explicit installed artifacts, so this suite can be copied and run without a checkout.
+RUNNER = Path(os.environ["SCARHRD_TEST_RUNNER"]).resolve()
+FIXTURES = Path(os.environ["SCARHRD_TEST_FIXTURES"]).resolve()
+ENGINE_MD5 = "365f400c17490f2b365f28478e55b53b"
 FIELDS = ["SampleID", "Chromosome", "Start_position", "End_position", "total_cn", "A_cn", "B_cn"]
 
 
@@ -21,9 +23,9 @@ class HrdCliTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="hrd cli ")
         self.addCleanup(self.temp.cleanup)
         self.work = Path(self.temp.name)
-        with (ROOT / "tests/fixtures/scarhrd-upstream/test2.txt").open() as handle:
+        with (FIXTURES / "test2.txt").open() as handle:
             self.rows = list(csv.DictReader(handle, delimiter="\t"))
-        # Documented test-only derivative, same changes as test-hrd.R.
+        # Documented test-only derivative, same changes as package tests/scoring.R.
         del self.rows[166]
         for row in self.rows:
             if row["Chromosome"] == "chr7" and row["Start_position"] == "95971510":
@@ -58,6 +60,11 @@ class HrdCliTests(unittest.TestCase):
                 self.assertIn(text, self.run_cli(*args, default=False, success=False).stderr)
         self.assertIn("--force requires", self.run_cli("--force", success=False).stderr)
 
+    def test_version(self):
+        result = self.run_cli("--version", default=False)
+        self.assertRegex(result.stdout.strip(), r"^scarHRDcore [0-9]+(?:[.-][0-9]+)*$")
+        self.assertEqual(result.stderr, "")
+
     def test_generic_stdout_and_provenance(self):
         result = self.run_cli()
         row = self.parsed(result)[0]
@@ -65,7 +72,8 @@ class HrdCliTests(unittest.TestCase):
         self.assertEqual(row["scope"], "all_autosomes")
         self.assertEqual(row["assembly"], "grch38")
         self.assertEqual(row["input_md5"], hashlib.md5(self.input.read_bytes()).hexdigest())
-        self.assertEqual(row["engine_md5"], hashlib.md5((ROOT / "src/hrd/hrd.R").read_bytes()).hexdigest())
+        self.assertEqual(row["engine_md5"], ENGINE_MD5)
+        self.assertEqual(row["package_version"], self.run_cli("--version", default=False).stdout.split()[1])
         self.assertEqual(self.run_cli().stdout, result.stdout)
 
     def test_sequenza_adapter_and_required_sample(self):
@@ -183,45 +191,6 @@ class HrdCliTests(unittest.TestCase):
 
     def test_generic_id_cannot_be_silently_overridden(self):
         self.assertIn("only for sequenza", self.run_cli("--sample-id", "new", success=False).stderr)
-
-    def test_pipeline_flag_is_optional_and_recognized(self):
-        help_result = subprocess.run([str(ROOT / "run_sequenza_redesign.sh"), "--help"],
-                                     capture_output=True, text=True, timeout=10)
-        self.assertEqual(help_result.returncode, 0)
-        self.assertIn("--hrd", help_result.stdout)
-        result = subprocess.run([str(ROOT / "run_sequenza_redesign.sh"), "--hrd", "--no-memory-limit"],
-                                capture_output=True, text=True, timeout=10)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("--sex is required", result.stderr)
-
-    def test_actual_pipeline_prefit_autosome_gate(self):
-        # Execute the actual embedded prefit check, without CNV fitting or
-        # pretending this is an end-to-end production pipeline test.
-        runner = (ROOT / "run_sequenza_redesign.sh").read_text()
-        gate = runner.split("# Refuse chromosome-restricted runs", 1)[1]
-        code = gate.split("<<'RS'\n", 1)[1].split("\nRS\n", 1)[0]
-        manifest = self.work / "partitions.tsv"
-        fields = ["chromosome", "selected", "analyzable", "data_rows"]
-        rows = [dict(chromosome=f"chr{i}", selected="TRUE", analyzable="TRUE", data_rows="1")
-                for i in range(1, 23)]
-        for case in ["complete", "missing", "unselected", "unanalyzable", "empty"]:
-            with self.subTest(case=case):
-                changed = [dict(row) for row in rows]
-                if case == "missing":
-                    changed = changed[1:]
-                elif case == "unselected":
-                    changed[0]["selected"] = "FALSE"
-                elif case == "unanalyzable":
-                    changed[0]["analyzable"] = "FALSE"
-                elif case == "empty":
-                    changed[0]["data_rows"] = "0"
-                self.write(manifest, changed, fields)
-                result = subprocess.run(["Rscript", "--vanilla", "-", str(manifest)], input=code,
-                                        capture_output=True, text=True, timeout=15)
-                self.assertEqual(result.returncode == 0, case == "complete", result.stderr)
-                if case != "complete":
-                    self.assertIn("missing: chr1", result.stderr)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

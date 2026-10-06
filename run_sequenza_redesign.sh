@@ -22,6 +22,7 @@ Required:
 Optional:
   --hrd                  Score HRD-LOH, TAI, LST after CNV calling (requires
                          all 22 autosomes; writes <sample>_hrd.tsv).
+                         Install scarHRDcore first; SCARHRD_R_LIB selects its library.
                          Standalone/non-sequenza scoring: ./run_hrd.sh --help
   --outdir DIR           Output directory (default: ./ephemeral_build_testdata/sequenza_redesign_run)
   --sample-id ID         Sample prefix (default: tumor_vs_normal)
@@ -519,7 +520,8 @@ check_cmd Rscript
 if [[ "$run_hrd" -eq 1 ]]; then
   check_file "${script_dir}/run_hrd.sh"
   check_file "${script_dir}/scripts/run_hrd.R"
-  check_file "${script_dir}/src/hrd/hrd.R"
+  # Resolve the installed HRD package now, before preprocessing/fitting.
+  "${script_dir}/run_hrd.sh" --version >/dev/null
 fi
 
 ensure_redesign_r_deps() {

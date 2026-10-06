@@ -21,20 +21,24 @@ were created. Container/distro and WGS work remain deferred.
 
 ## HRD scoring (optional, standalone)
 
-Segment-based HRD-LOH, TAI, LST and their sum are available through
-`./run_hrd.sh`. Add `--hrd` to the production runner to score its final segments,
-or run the scorer independently on existing Sequenza or other callers' outputs:
+The independent pure-R package **scarHRDcore** and its `hrd-score` CLI compute
+HRD-LOH, TAI, LST and their sum from existing allele-specific segments:
 
 ```bash
-./run_hrd.sh --input out/results/case_segments.txt --format sequenza \
+./install_hrd.sh --prefix "$HOME/.local"
+"$HOME/.local/bin/hrd-score" --input out/results/case_segments.txt --format sequenza \
   --sample-id case --assembly hg38 --output out/results/case_hrd.tsv
-./run_hrd.sh --input allele_specific.tsv --format generic \
+"$HOME/.local/bin/hrd-score" --input allele_specific.tsv --format generic \
   --assembly grch38 --output hrd.tsv
 ./run_hrd_tests.sh
 ```
 
 Only base R is needed at scoring time; no CNV refitting or Sequenza package
-dependency. All 22 autosomes are required by default. The standalone component
+dependency. `./build_hrd.sh` produces a standard R source tarball plus SHA-256;
+the installed package/CLI work without this checkout. For the compatibility
+wrapper `./run_hrd.sh` or the production runner's optional `--hrd` stage, set
+`SCARHRD_R_LIB="$HOME/.local/lib/R/library"`. Missing packages fail before
+preprocessing/fitting. All 22 autosomes are required by default. The standalone component
 also supports GRCh37 without changing resequenza's hg38-only policy.
 See the [input contract, preserved assumptions and limitations](src/hrd/README.md)
 and [pinned scarHRD provenance/debloating](src/hrd/UPSTREAM.md). These are genomic

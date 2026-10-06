@@ -1,0 +1,8 @@
+* checking for file ‘/root/sequenza1/src/hrd/DESCRIPTION’ ... OK
+* preparing ‘scarHRDcore’:
+* checking DESCRIPTION meta-information ... OK
+* checking for LF line-endings in source and make files and shell scripts
+* checking for empty or unneeded directories
+* building ‘scarHRDcore_0.1.0.tar.gz’
+
+[OK] Built: /tmp/scarhrd-package.SpCUX0/dist/scarHRDcore_0.1.0.tar.gz

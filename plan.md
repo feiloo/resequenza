@@ -27,10 +27,14 @@ pileup-first API. Container/distro work is paused; no WGS is currently requested
 ## Objective
 
 Current feature work on `add_scarhrd`: the [standalone HRD component](src/hrd/README.md)
-now scores existing allele-specific segments with no Sequenza dependency.
-Generic and Sequenza adapters share one core; the production `--hrd` flag is
-optional. Small local/upstream parity and cached-WES-segment checks are recorded
-in [HRD evidence](verification/hrd-integration-2026-10-06/README.md). Independent
+now ships as the pure-R `scarHRDcore` package and standalone `hrd-score` CLI,
+with source-tarball and prefix-install helpers. Generic and Sequenza adapters
+share the unchanged core; the production `--hrd` flag is optional and uses the
+installed package. Clean R package checks (including PDF manual), installed
+upstream/CLI/installer regressions outside the checkout, and unchanged cached-WES
+scores are recorded in [package evidence](verification/hrd-package-2026-10-06/README.md).
+Earlier [HRD integration evidence](verification/hrd-integration-2026-10-06/README.md)
+remains revision-scoped. Independent
 HRD truth validation and a fresh full pipeline run with the optional stage remain;
 no container/WGS gate or clinical readiness is inferred from these checks.
 

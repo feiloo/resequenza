@@ -1,0 +1,24 @@
+#!/usr/bin/env Rscript
+# Generated launchers set the exact library explicitly. Do not reconstruct it
+# from Rscript's --file argument: R encodes spaces there as the ambiguous ~+~.
+# Direct invocation may instead use the normal R library search path.
+tryCatch({
+    lib <- Sys.getenv("SCARHRD_R_LIB", unset = "")
+    if (nzchar(lib)) {
+        lib <- normalizePath(lib, mustWork = TRUE)
+        .libPaths(c(lib, .libPaths()))
+        available <- requireNamespace("scarHRDcore", quietly = TRUE, lib.loc = lib)
+    } else {
+        available <- requireNamespace("scarHRDcore", quietly = TRUE)
+    }
+    if (!available) stop("scarHRDcore is not installed; install the package and ",
+        "generate a launcher with scarHRDcore::hrd_install_cli(), or set SCARHRD_R_LIB")
+    if (nzchar(lib) && !identical(normalizePath(getNamespaceInfo(
+        asNamespace("scarHRDcore"), "path")), normalizePath(file.path(lib, "scarHRDcore")))) {
+        stop("a different scarHRDcore namespace was preloaded")
+    }
+    scarHRDcore::hrd_cli(commandArgs(trailingOnly = TRUE))
+}, error = function(e) {
+    message("Error: ", conditionMessage(e))
+    quit(status = 1L, save = "no")
+})

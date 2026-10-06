@@ -1,10 +1,16 @@
 #!/usr/bin/env Rscript
 # Deterministic base-R tests, with pinned upstream functions as a separate oracle.
+local({
 args <- commandArgs(trailingOnly = TRUE)
-root <- if (length(args)) normalizePath(args[1L], mustWork = TRUE) else getwd()
-source(file.path(root, "src/hrd/hrd.R"))
-fixture <- file.path(root, "tests/fixtures/scarhrd-upstream")
-upstream <- new.env()
+fixture <- if (length(args)) normalizePath(args[1L], mustWork = TRUE) else
+    file.path("fixtures", "scarhrd-upstream")
+hashes <- utils::read.table(file.path(fixture, "MD5SUMS"), colClasses = "character")
+actual <- unname(tools::md5sum(file.path(fixture, hashes[[2L]])))
+stopifnot(identical(actual, hashes[[1L]]))
+upstream <- new.env(parent = baseenv())
+upstream$setNames <- stats::setNames
+upstream$read.table <- utils::read.table
+upstream$write.table <- utils::write.table
 for (file in list.files(fixture, pattern = "[.]R$", full.names = TRUE)) {
     sys.source(file, envir = upstream)
 }
@@ -46,7 +52,7 @@ oracle <- function(x, assembly = "grch38") {
         unname(upstream$calc.lst(s, cent)))
     c(values, sum(values))
 }
-original <- read.delim(file.path(fixture, "test2.txt"))
+original <- utils::read.delim(file.path(fixture, "test2.txt"))
 # Explicit TEST-ONLY derivative: never silently repair production inputs.
 valid <- original[-167L, ] # upstream row 167 has start > end
 valid$Start_position[valid$Chromosome == "chr7" & valid$Start_position == 95971510] <- 95971511
@@ -236,4 +242,5 @@ test("seeded synthetic genomes agree with upstream internals on both assemblies"
     }
 })
 eq(any(c("sequenza", "copynumber", "data.table") %in% loadedNamespaces()), FALSE)
-cat(sprintf("PASS %d blocks / %d assertions; no add-on R packages loaded\n", blocks, assertions))
+cat(sprintf("PASS %d blocks / %d assertions; no third-party R dependencies loaded\n", blocks, assertions))
+}, envir = new.env(parent = asNamespace("scarHRDcore")))

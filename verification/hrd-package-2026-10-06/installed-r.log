@@ -1,0 +1,23 @@
+PASS pinned reference data exactly matches upstream for both assemblies
+Determining HRD-LOH, LST, TAI 
+PASS upstream published example is reproduced but invalid coordinates are rejected
+PASS LOH has a strict 15 Mb boundary and excludes deletion/whole chromosome
+PASS LOH merges contiguous loss despite different major CN and accepts allele swaps
+PASS LST >=10 Mb lengths and strictly <3 Mb gaps
+PASS LST short-segment removal, remerging, and empty arms
+PASS TAI telomeres, whole chromosome and centromere boundaries
+PASS TAI >=1 Mb filter and no eligible segments
+PASS TAI uses total CN, not the upstream generic wrapper's A-column bug
+PASS multi-sample scoring is independent, sorted and stable under row/allele permutation
+PASS modal-CN ties are deterministic under shuffled input
+PASS missing, fractional, inconsistent, nonfinite and unsupported inputs fail
+PASS single-base interval, factors, duplicate intervals, and empty BED intervals
+PASS sex chromosomes excluded with counts; missing sex allele calls permitted
+PASS partial scoring warns and is explicitly labelled
+PASS sequenza adapter is a pure named-column transformation
+PASS seeded synthetic genomes agree with upstream internals on both assemblies
+PASS 17 blocks / 122 assertions; no third-party R dependencies loaded
+Installed HRD CLI: /tmp/RtmpeUVw6x/hrd interface ' ~+~ 87b5404d2788/bin with spaces/hrd-score
+Installed HRD CLI: /tmp/RtmpeUVw6x/hrd interface ' ~+~ 87b5404d2788/bin with spaces/hrd-score
+PASS installed API, provenance notice, CLI launcher, overwrite and symlink guards
+Installed HRD CLI: /tmp/scarhrd-package.SpCUX0/bin/hrd-score

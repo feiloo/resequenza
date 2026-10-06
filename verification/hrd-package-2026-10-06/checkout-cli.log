@@ -1,0 +1,21 @@
+test_assembly_is_required_and_never_guessed (__main__.HrdCliTests.test_assembly_is_required_and_never_guessed) ... ok
+test_bed_conversion (__main__.HrdCliTests.test_bed_conversion) ... ok
+test_competing_writers_cannot_replace_without_force (__main__.HrdCliTests.test_competing_writers_cannot_replace_without_force) ... ok
+test_generic_id_cannot_be_silently_overridden (__main__.HrdCliTests.test_generic_id_cannot_be_silently_overridden) ... ok
+test_generic_stdout_and_provenance (__main__.HrdCliTests.test_generic_stdout_and_provenance) ... ok
+test_help_and_argument_errors (__main__.HrdCliTests.test_help_and_argument_errors) ... ok
+test_invalid_input_never_commits_new_output (__main__.HrdCliTests.test_invalid_input_never_commits_new_output) ... ok
+test_missing_output_parent (__main__.HrdCliTests.test_missing_output_parent) ... ok
+test_multi_sample_and_quoted_identifiers (__main__.HrdCliTests.test_multi_sample_and_quoted_identifiers) ... ok
+test_no_addon_libraries_or_default_packages_needed (__main__.HrdCliTests.test_no_addon_libraries_or_default_packages_needed) ... ok
+test_output_force_and_failed_run_preserves_previous_result (__main__.HrdCliTests.test_output_force_and_failed_run_preserves_previous_result) ... ok
+test_partial_scores_require_explicit_opt_in (__main__.HrdCliTests.test_partial_scores_require_explicit_opt_in) ... ok
+test_protect_input_symlinks_and_directories (__main__.HrdCliTests.test_protect_input_symlinks_and_directories) ... ok
+test_rectangular_input_and_named_columns (__main__.HrdCliTests.test_rectangular_input_and_named_columns) ... ok
+test_sequenza_adapter_and_required_sample (__main__.HrdCliTests.test_sequenza_adapter_and_required_sample) ... ok
+test_version (__main__.HrdCliTests.test_version) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 3.445s
+
+OK

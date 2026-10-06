@@ -13,6 +13,12 @@ That scoped review does not claim scratch outputs are durably archived.
 
 Current evidence sets:
 
+- [hrd-package-2026-10-06/](hrd-package-2026-10-06/README.md): pure-R
+  `scarHRDcore` and installed `hrd-score`; clean ordinary R package check with
+  PDF manual, 122 scoring assertions plus R interface checks, 16 CLI contracts
+  run against both entry points, 9 installer and 3 pipeline-gate tests. Installed
+  API/CLI reproduce cached WES scores 33/30/25, sum 88. No full CNV run,
+  container/WGS validation, distribution publication or clinical readiness claim.
 - [hrd-integration-2026-10-06/](hrd-integration-2026-10-06/README.md): standalone
   scarHRD-derived scoring, 122 base-R assertions and 17 CLI tests; pinned upstream
   comparisons on both human references and cached WES segments (LOH/TAI/LST

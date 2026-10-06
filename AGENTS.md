@@ -19,12 +19,18 @@ No project-specific build/test pipeline is configured yet. Until one is added, u
 When build/test tooling is introduced, add canonical commands to this section (for example, `make test`, `npm test`, or `pytest`).
 
 HRD component commands (offline; no add-on R packages):
-- `./run_hrd.sh --help`: standalone generic/Sequenza segment scoring
-- `./run_hrd_tests.sh`: base-R algorithm tests plus Python standard-library CLI tests
+
+- `./build_hrd.sh [--outdir DIR]`: pure-R `scarHRDcore` source tarball plus SHA-256
+- `./install_hrd.sh --prefix DIR [--tarball FILE]`: install library and `DIR/bin/hrd-score`; explicit `--force` for upgrades
+- `DIR/bin/hrd-score --help`: standalone generic/Sequenza segment scoring
+- `SCARHRD_R_LIB=DIR/lib/R/library ./run_hrd.sh --help`: checkout compatibility wrapper
+- `./run_hrd_tests.sh`: clean R package check, installed API/upstream/CLI tests outside the checkout, installer safety and pipeline gates; small logs retained in `/tmp/scarhrd-package.*`
 - `./run_sequenza_redesign.sh ... --hrd`: opt-in post-CNV stage, requiring all 22 autosomes
 
 See `src/hrd/README.md` for the schema and scientific limitations. Never infer
-clinical HRD positivity from the unadjusted scar-score sum alone.
+clinical HRD positivity from the unadjusted scar-score sum alone. The standalone
+R package (including base-R tests/fixtures) lives entirely in `src/hrd/`; Python
+CLI/installer/pipeline contract tests are under root `tests/`.
 
 ## Coding Style & Naming Conventions
 Use clear, consistent naming:

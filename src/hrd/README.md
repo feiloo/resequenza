@@ -1,4 +1,4 @@
-# Standalone segment-based HRD scoring
+# scarHRDcore: pure-R package and standalone CLI
 
 Small, offline, base-R derivative of [scarHRD](https://github.com/sztup/scarHRD),
 pinned to `c98f8bc42ed0810393a98677d415114360616725` (upstream version 0.1.1).
@@ -9,16 +9,69 @@ No positivity cutoff, treatment recommendation, or clinical validation is implie
 The boundary is an allele-specific **segment table**, not seqz, BAM, pileup,
 BAF, or an R Sequenza object. There is no dependency on Sequenza, copynumber,
 data.table, Python, a compiler, or network access at scoring time. Only Rscript
-and the packages shipped with R (`utils`, `tools`) are used by the CLI. The R
-library itself is the single sourceable file `hrd.R`; it is not an installed
-`scarHRD` R package and does not mask upstream's API.
+and the packages shipped with R (`utils`, `tools`) are used by the CLI.
+`scarHRDcore` is a separate package, not the original `scarHRD` package or a
+drop-in replacement for its API. The scoring engine is `R/hrd.R`; packaging
+has not changed its algorithm or source bytes.
+
+## Install and distribute
+
+From this checkout, install into a writable, dedicated prefix:
+
+```bash
+./install_hrd.sh --prefix "$HOME/.local"
+"$HOME/.local/bin/hrd-score" --version
+"$HOME/.local/bin/hrd-score" --help
+```
+
+The Linux convenience helper builds a source archive, installs the package in
+`PREFIX/lib/R/library`, then generates `PREFIX/bin/hrd-score`. It needs R/Rscript,
+Bash, `tar` and GNU core utilities (`realpath`, `sha256sum`); it downloads nothing,
+does not need root, and does not edit your PATH or R configuration. Existing
+installs require explicit `--force`; symlink targets and protected prefixes
+are refused. A generated launcher pins its absolute installed library and works
+outside this checkout, including paths containing spaces/apostrophes. Regenerate
+it with `hrd_install_cli()` if the library moves. Scoring only needs Rscript and
+a POSIX shell, not the build/install helpers.
+
+To make a distributable artifact without installing:
+
+```bash
+./build_hrd.sh --outdir /path/to/new-dist
+# scarHRDcore_0.1.0.tar.gz and scarHRDcore_0.1.0.tar.gz.sha256
+./install_hrd.sh --prefix /path/to/hrd \
+  --tarball /path/to/new-dist/scarHRDcore_0.1.0.tar.gz
+```
+
+The builder refuses to overwrite existing artifact paths. The installer checks
+the SHA-256 sidecar when present; a mismatch fails without replacing/rebuilding
+anything and prints the expected/actual hash and a manual quarantine command.
+Distribute both files. Without a sidecar there is no checksum verification;
+only install trusted source archives (R installation executes package code).
+The helper's `--tarball` route works without the checkout or source tree.
+
+Standard R tools also work; `src/hrd/` is a complete standalone source package:
+
+```bash
+R CMD build src/hrd
+mkdir -p /path/to/r-library
+R CMD INSTALL --library=/path/to/r-library scarHRDcore_0.1.0.tar.gz
+Rscript --vanilla -e 'library(scarHRDcore, lib.loc="/path/to/r-library"); scarHRDcore::hrd_install_cli("/path/to/bin")'
+```
+
+Or, in R, install a trusted tarball with
+`install.packages("scarHRDcore_0.1.0.tar.gz", repos=NULL, type="source", lib="/path/to/r-library")`.
+There is no compilation and no third-party R dependency. Declared minimum R is
+3.5.0; the current packaging checks were run on R 4.5.3/Linux. This is a local
+source distribution, not a CRAN/Bioconductor/Conda publication or container release.
 
 ## Run
 
-From the repository root, on already-computed resequenza or Sequenza results:
+Using the installed CLI on already-computed resequenza or Sequenza results
+(add its bin directory to PATH, or use the absolute executable path):
 
 ```bash
-./run_hrd.sh --input out/results/case_segments.txt \
+hrd-score --input out/results/case_segments.txt \
   --format sequenza --sample-id case --assembly hg38 \
   --output out/results/case_hrd.tsv
 ```
@@ -27,7 +80,7 @@ For another caller, map its allele-specific segment columns to the generic
 schema below (the caller need not use Sequenza at all):
 
 ```bash
-./run_hrd.sh --input allele_specific_segments.tsv \
+hrd-score --input allele_specific_segments.tsv \
   --format generic --assembly grch37 --output hrd.tsv
 ```
 
@@ -39,8 +92,18 @@ support that operation; racing non-force writers cannot overwrite each other. A 
 replacement leaves the previous output intact; check exit status and its input
 hash rather than treating an older file as a successful new result.
 
-Append `--hrd` to a normal `run_sequenza_redesign.sh` invocation to run this same
-CLI after final copy-number calling. `--chromosome-selection canonical24` is
+The checkout compatibility wrapper `./run_hrd.sh` now uses the installed package,
+not source files. For a prefix install, select its library explicitly:
+
+```bash
+export SCARHRD_R_LIB="$HOME/.local/lib/R/library"
+./run_hrd.sh --version
+# Then append --hrd to your normal ./run_sequenza_redesign.sh invocation.
+```
+
+`--hrd` runs this same scoring API after final copy-number calling. It checks
+that the package can load before preprocessing/fitting; it does not silently
+install it. `--chromosome-selection canonical24` is
 recommended. HRD is off by default and changes neither CNV fitting nor caches.
 With `--hrd`, the manifest must contain 22 selected, analyzable autosomes before
 CNV fitting starts; final segments must also contain all 22. The result is
@@ -90,7 +153,7 @@ The Sequenza adapter requires `chromosome`, `start.pos`, `end.pos`, `CNt`, `A`,
 The human centromere coordinates are the exact small tables shipped upstream.
 No cytoband or reference downloads occur at runtime. The core follows upstream's
 internal allele-specific algorithms, not every bug in its public file wrapper;
-see [provenance and intentional differences](UPSTREAM.md).
+see [provenance and intentional differences](inst/UPSTREAM.md).
 
 - Length is **end - start**, not inclusive base count, to retain scarHRD's
   threshold behavior after coordinate conversion.
@@ -121,18 +184,20 @@ Segmentation, coverage, purity, ploidy and subclonality can affect these scores.
 ## R API and outputs
 
 ```r
-hrd <- new.env(parent = baseenv())
-sys.source("src/hrd/hrd.R", envir = hrd)
-segments <- hrd$hrd_read_segments("segments.tsv", format = "generic")
-scores <- hrd$hrd_score(segments, assembly = "grch38")
+library(scarHRDcore, lib.loc = "/path/to/r-library")
+segments <- hrd_read_segments("segments.tsv", format = "generic")
+scores <- hrd_score(segments, assembly = "grch38")
 # Or adapt an in-memory Sequenza result without loading its package:
-# segments <- hrd$hrd_from_sequenza(result_table, sample_id = "case")
+# segments <- hrd_from_sequenza(result_table, sample_id = "case")
+# help("hrd_score", package = "scarHRDcore")
 ```
 
 One output row per sample: `HRD_LOH`, `TAI`, `LST`, `HRD_sum`, assembly, scope,
 autosome/missing/excluded-row counts, method version and upstream commit.
-CLI output adds input format/coordinate convention and input/engine MD5 hashes
-(content identities, not security signatures). R API scoring performs no file
+CLI output adds input format/coordinate convention, input/engine MD5 hashes and
+`package_version`. `engine_md5` identifies the scoring source at build time,
+not the installed lazy-load database; the builder verifies that fingerprint.
+These are content identities, not security signatures. R API scoring performs no file
 writes. Keep these fields with the scores; identical numbers alone do not show
 that two runs used the same segmentation or algorithm.
 
@@ -142,14 +207,24 @@ that two runs used the same segmentation or algorithm.
 ./run_hrd_tests.sh
 ```
 
-Offline, small tests require Rscript, Python 3 (standard-library `unittest`) and
-`sha256sum`. They cover hand-calculated thresholds, validation, adapters,
+Offline, small tests require the build/install tools above and Python 3
+(standard-library `unittest`). They build a fresh archive, require a clean
+`R CMD check --no-manual`, install it into an isolated library outside the
+checkout, then exercise the installed R API and CLI. They also check tarball-only
+installation, upgrades, path quoting, checksum failures, symlink protections and
+the checkout wrapper. Artifacts/logs stay in a fresh small `/tmp/scarhrd-package.*`
+directory, printed by the runner. No CNV fitting or large downloads occur.
+The tests cover hand-calculated thresholds, validation, adapters,
 multi-sample behavior, upstream parity on 24 seeded genomes across both builds,
 upstream-wrapper regression cases, the actual pipeline prefit presence check,
 and CLI output/error/concurrent-writer contracts. Checked-in
 upstream test sources/data are checksum-pinned; none are used at runtime.
+Algorithm and R interface tests are in the source package's `tests/` and run
+under ordinary `R CMD check` without Python or this checkout. They are omitted
+from normal installations; `R CMD INSTALL --install-tests` includes them.
 
-See [integration evidence](../../verification/hrd-integration-2026-10-06/README.md).
+See [package evidence](../../verification/hrd-package-2026-10-06/README.md) and
+[original integration evidence](../../verification/hrd-integration-2026-10-06/README.md).
 Current evidence includes scoring the existing 380-row WES segment table and
 agreement with upstream internals, **not** a fresh WES CNV run or biological
 HRD truth-set validation. WGS, containers and diagnostic cutoffs remain separate.
