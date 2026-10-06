@@ -19,6 +19,27 @@ review/repeatability and upstream evidence remain scoped to their revisions.
 Release decisions and full post-fix WES validation remain; no large archives
 were created. Container/distro and WGS work remain deferred.
 
+## HRD scoring (optional, standalone)
+
+Segment-based HRD-LOH, TAI, LST and their sum are available through
+`./run_hrd.sh`. Add `--hrd` to the production runner to score its final segments,
+or run the scorer independently on existing Sequenza or other callers' outputs:
+
+```bash
+./run_hrd.sh --input out/results/case_segments.txt --format sequenza \
+  --sample-id case --assembly hg38 --output out/results/case_hrd.tsv
+./run_hrd.sh --input allele_specific.tsv --format generic \
+  --assembly grch38 --output hrd.tsv
+./run_hrd_tests.sh
+```
+
+Only base R is needed at scoring time; no CNV refitting or Sequenza package
+dependency. All 22 autosomes are required by default. The standalone component
+also supports GRCh37 without changing resequenza's hg38-only policy.
+See the [input contract, preserved assumptions and limitations](src/hrd/README.md)
+and [pinned scarHRD provenance/debloating](src/hrd/UPSTREAM.md). These are genomic
+scar scores, not a validated clinical HRD-positive/negative classification.
+
 ## Legacy Sequenza BAM-mode workflow
 
 this project, improvements and ports are based on sequenza-utils tag 3.0.0 commit: 628964e0041567352edb42288ed8ae81f263cd42

@@ -26,6 +26,30 @@ after these latest changes; current validation is recorded separately below.
 
 ## Implemented fixes and improvements
 
+### HRD feature branch (2026-10-06)
+
+The `add_scarhrd` branch adds a small, separately sourceable base-R HRD scorer
+derived from pinned scarHRD. It consumes generic allele-specific segments or a
+Sequenza-table adapter; `--hrd` opts into the same scorer after production CNV
+calling. No Sequenza/data.table dependency, refitting, plots, online downloads
+or large fixtures were added. [Contract and limits](src/hrd/README.md).
+
+New local validation: 17 base-R blocks / 122 assertions, 17 CLI tests, both
+centromere tables verified against upstream, and upstream-internal parity on
+24 seeded synthetic genomes. The existing WES segments score LOH 33, TAI 30,
+LST 25, sum 88, agreeing with upstream internals. This is segment-only testing,
+not a new full WES pipeline run or a biological HRD truth benchmark. The optional
+pipeline flag is wired and CLI-tested, not yet validated by rerunning the full
+pipeline with that flag. [Evidence](verification/hrd-integration-2026-10-06/README.md).
+
+Before production use of HRD: independent truth-labelled HRD validation,
+caller/segmentation and purity/ploidy/coverage sensitivity assessment, review of
+inherited telomeric-proxy/gap assumptions, and a current-code WES run with the
+optional stage. No diagnostic cutoff is supplied. All previously listed CNV,
+packaging, WGS and real-container gates below remain open as documented.
+
+### CNV and preprocessing
+
 - CNV-001: shared finite-uncertainty policy and rejection of unsupported or
   nonfinite CN model choices.
 - CNV-002: canonical chromosome normalization, explicit sex model, and sex in

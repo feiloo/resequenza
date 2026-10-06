@@ -25,6 +25,15 @@ tuple payloads. Do not confuse these with BAM support in the production
 pileup-first API. Container/distro work is paused; no WGS is currently requested.
 
 ## Objective
+
+Current feature work on `add_scarhrd`: the [standalone HRD component](src/hrd/README.md)
+now scores existing allele-specific segments with no Sequenza dependency.
+Generic and Sequenza adapters share one core; the production `--hrd` flag is
+optional. Small local/upstream parity and cached-WES-segment checks are recorded
+in [HRD evidence](verification/hrd-integration-2026-10-06/README.md). Independent
+HRD truth validation and a fresh full pipeline run with the optional stage remain;
+no container/WGS gate or clinical readiness is inferred from these checks.
+
 Get Sequenza running reliably on a demo/test case, then progressively simplify and harden the stack, improve packaging, optimize performance, and finally evaluate a partial/full port to Python or C++.
 
 ## Foundational Input Decision

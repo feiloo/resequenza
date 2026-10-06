@@ -18,6 +18,14 @@ No project-specific build/test pipeline is configured yet. Until one is added, u
 
 When build/test tooling is introduced, add canonical commands to this section (for example, `make test`, `npm test`, or `pytest`).
 
+HRD component commands (offline; no add-on R packages):
+- `./run_hrd.sh --help`: standalone generic/Sequenza segment scoring
+- `./run_hrd_tests.sh`: base-R algorithm tests plus Python standard-library CLI tests
+- `./run_sequenza_redesign.sh ... --hrd`: opt-in post-CNV stage, requiring all 22 autosomes
+
+See `src/hrd/README.md` for the schema and scientific limitations. Never infer
+clinical HRD positivity from the unadjusted scar-score sum alone.
+
 ## Coding Style & Naming Conventions
 Use clear, consistent naming:
 - Directories/files: `kebab-case` for docs and assets, language-standard naming for code

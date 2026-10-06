@@ -13,6 +13,11 @@ That scoped review does not claim scratch outputs are durably archived.
 
 Current evidence sets:
 
+- [hrd-integration-2026-10-06/](hrd-integration-2026-10-06/README.md): standalone
+  scarHRD-derived scoring, 122 base-R assertions and 17 CLI tests; pinned upstream
+  comparisons on both human references and cached WES segments (LOH/TAI/LST
+  33/30/25, sum 88). No new full CNV pipeline, WGS, containers or clinical HRD
+  validation. Upstream wrapper/input differences are explicitly documented.
 - [pre004-ops002-2026-10-06/](pre004-ops002-2026-10-06/README.md): parser and
   worker-lifecycle fixes; 21 real-tool/failure tests passed in five runs,
   2 CTests, 37 focused Python tests, 356 R expectations, and 177,004 read-only

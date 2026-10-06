@@ -11,6 +11,7 @@ Run the redesigned pileup-first Sequenza pipeline:
 2) build chromosome-partitioned binned seqz via sequenza_core
    (outputs <prefix>_chrXX plus <prefix>.partitions.tsv)
 3) run sequenza (R)
+4) optionally score HRD from the final allele-specific segments (--hrd)
 
 Required:
   --normal-pileup FILE   Indexed normal pileup (.gz + .tbi/.csi)
@@ -19,6 +20,9 @@ Required:
   --sex female|male      Normal sex-chromosome copy-number model
 
 Optional:
+  --hrd                  Score HRD-LOH, TAI, LST after CNV calling (requires
+                         all 22 autosomes; writes <sample>_hrd.tsv).
+                         Standalone/non-sequenza scoring: ./run_hrd.sh --help
   --outdir DIR           Output directory (default: ./ephemeral_build_testdata/sequenza_redesign_run)
   --sample-id ID         Sample prefix (default: tumor_vs_normal)
   --assembly NAME        Genome assembly / cytoband set for segmentation
@@ -67,6 +71,7 @@ outdir="${data_root}/sequenza_redesign_run"
 sample_id="tumor_vs_normal"
 assembly="hg38"
 sex=""
+run_hrd=0
 detect_default_threads() {
   if command -v nproc >/dev/null 2>&1; then
     nproc
@@ -107,6 +112,8 @@ while [[ $# -gt 0 ]]; do
       assembly="$2"; shift 2 ;;
     --sex)
       sex="$2"; shift 2 ;;
+    --hrd)
+      run_hrd=1; shift ;;
     --threads)
       threads="$2"; shift 2 ;;
     --chromosome-selection)
@@ -509,6 +516,11 @@ check_file "${script_dir}/scripts/verify_sha256_manifest.sh"
 
 # Ensure R + sequenza package
 check_cmd Rscript
+if [[ "$run_hrd" -eq 1 ]]; then
+  check_file "${script_dir}/run_hrd.sh"
+  check_file "${script_dir}/scripts/run_hrd.R"
+  check_file "${script_dir}/src/hrd/hrd.R"
+fi
 
 ensure_redesign_r_deps() {
   local lib_dir="$1"
@@ -666,6 +678,17 @@ RS
 fi
 
 # sequenza analysis in R
+if [[ "$run_hrd" -eq 1 ]]; then
+  # Refuse chromosome-restricted runs before expensive CNV fitting. This is a
+  # presence gate only; final allele-specific segments are validated separately.
+  Rscript --vanilla - "$(seqz_partition_manifest_file "$binned_seqz_prefix")" <<'RS'
+manifest <- read.delim(commandArgs(trailingOnly = TRUE)[[1]], check.names = FALSE)
+present <- manifest$chromosome[manifest$selected & manifest$analyzable & manifest$data_rows > 0]
+missing <- setdiff(paste0("chr", 1:22), present)
+if (length(missing)) stop("--hrd requires all 22 analyzable autosomes; missing: ",
+    paste(missing, collapse = ", "), call. = FALSE)
+RS
+fi
 results_dir="$outdir/results"
 mkdir -p "$results_dir"
 
@@ -742,6 +765,13 @@ segments_file="$results_dir/${sample_id}_segments.txt"
 mutations_file="$results_dir/${sample_id}_mutations.txt"
 run_manifest_file="$results_dir/${sample_id}_run_manifest.tsv"
 
+if [[ "$run_hrd" -eq 1 ]]; then
+  echo "[INFO] Scoring HRD from final allele-specific segments"
+  "${script_dir}/run_hrd.sh" --input "$segments_file" --format sequenza \
+    --sample-id "$sample_id" --assembly "$assembly" \
+    --output "$results_dir/${sample_id}_hrd.tsv" --force
+fi
+
 cat <<DONE
 [OK] Redesign pipeline complete.
 - Segments/CNV calls: ${segments_file}
@@ -749,3 +779,6 @@ cat <<DONE
 - Run manifest:       ${run_manifest_file}
 - Full result folder: ${results_dir}
 DONE
+if [[ "$run_hrd" -eq 1 ]]; then
+  echo "- HRD scores:         ${results_dir}/${sample_id}_hrd.tsv"
+fi

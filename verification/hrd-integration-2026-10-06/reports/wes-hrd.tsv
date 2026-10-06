@@ -1,0 +1,2 @@
+"SampleID"	"HRD_LOH"	"TAI"	"LST"	"HRD_sum"	"assembly"	"scope"	"n_autosomes"	"missing_autosomes"	"n_input_segments"	"n_autosomal_segments"	"n_excluded_sex_segments"	"method"	"upstream_commit"	"input_format"	"input_coordinates"	"input_md5"	"engine_md5"
+"tumor_vs_normal"	33	30	25	88	"grch38"	"all_autosomes"	22	""	380	376	4	"scarHRD-segments-v1"	"c98f8bc42ed0810393a98677d415114360616725"	"sequenza"	"1-based-closed"	"3cc8d0defca07d58ef20aa4e45b5596b"	"365f400c17490f2b365f28478e55b53b"

@@ -1650,6 +1650,9 @@ The rewrite is ready for a production-release decision only when:
 
 ## Immediate Next Action
 
+The `add_scarhrd` feature is tracked separately in the HRD intake section below;
+its segment-only tests do not refresh the older full-pipeline CNV evidence.
+
 PRE-004 and OPS-002 are fixed and their expanded regressions pass. The fresh
 strict package check and its review are complete, with one warning and three
 notes still recorded; release identity/version and portability decisions remain.
@@ -1663,3 +1666,29 @@ No legacy fixture was replaced and no large artifacts were archived, per user
 direction. Broader synthetic/truth-set validation, WGS, containers, and
 maintenance remain separate steps. Do not weaken cache validation or storage
 safeguards, or resume paused container work implicitly.
+
+## HRD intake audit (2026-10-06)
+
+Pinned `sztup/scarHRD` revision: `c98f8bc42ed0810393a98677d415114360616725`.
+These findings concern the newly added, decoupled segment scorer, not the 12
+original CNV/preprocessing findings above.
+
+| Finding | Local handling and evidence |
+|---|---|
+| HRD-001: generic wrapper leaves A_cn where TAI expects total CN | Fixed by named-field mapping. Triploid regression: correctly populated upstream internals and new scorer yield TAI 2, buggy wrapper yields 0. |
+| HRD-002: public wrapper uses first sample's TAI/result assembly | Fixed by per-sample scoring and explicit sample IDs. Mixed affected/balanced cohort gives independent 93/0 sums. |
+| HRD-003: invalid intervals and undefined sparse/empty-arm cases | Strict rejection, no silent input repair; zero contributions for empty arms/no eligible TAI segments. Original example's reversed interval/shared endpoint remain unchanged in the oracle fixture and must fail validation. |
+
+Debloating removes seqz refitting, Sequenza/data.table dependencies, large/duplicate
+example data and rendering dependencies. Allele-specific generic input and a
+Sequenza-table adapter share a base-R core. Unknown contigs, inconsistent/missing
+autosomal CN calls and partial genomes without explicit opt-in fail. HRD scoring
+is optional in the main pipeline and does not change BAF bandwidth or CNV fitting.
+
+Inherited scientific assumptions are retained and documented, not marked fixed:
+equal-state merging across gaps, LST centromere extension, first/last observed
+segment telomeric proxies, and chromosome-modal-CN TAI classification. Presence
+of all autosomes is not coverage/clinical QC. Independent HRD truth validation
+and a full current-code WES run including the new optional stage remain open.
+See [contract/provenance](src/hrd/README.md) and
+[small integration evidence](verification/hrd-integration-2026-10-06/README.md).

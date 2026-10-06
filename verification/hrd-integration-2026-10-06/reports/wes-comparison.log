@@ -1,0 +1,34 @@
+PASS pinned historical WES segments: 380 rows, 376 autosomal, 4 sex excluded
+PASS independent upstream-internal LOH/TAI/LST: 33/30/25 sum 88
+Input: /root/sequenza1/ephemeral_build_testdata/wes-correctness.aPU8SC/run/results/tumor_vs_normal_segments.txt 
+MD5: 3cc8d0defca07d58ef20aa4e45b5596b 
+         SampleID HRD_LOH TAI LST HRD_sum assembly         scope n_autosomes
+1 tumor_vs_normal      33  30  25      88   grch38 all_autosomes          22
+  missing_autosomes n_input_segments n_autosomal_segments
+1                                380                  376
+  n_excluded_sex_segments              method
+1                       4 scarHRD-segments-v1
+                           upstream_commit
+1 c98f8bc42ed0810393a98677d415114360616725
+Scope: existing segments only; no new CNV fit, WES preprocessing, container or clinical validation
+R version 4.5.3 (2026-03-11)
+Platform: aarch64-redhat-linux-gnu
+Running under: Fedora Linux 42 (Container Image)
+
+Matrix products: default
+BLAS/LAPACK: FlexiBLAS OPENBLAS-OPENMP;  LAPACK version 3.12.0
+
+locale:
+ [1] LC_CTYPE=C.UTF-8       LC_NUMERIC=C           LC_TIME=C.UTF-8       
+ [4] LC_COLLATE=C.UTF-8     LC_MONETARY=C.UTF-8    LC_MESSAGES=C.UTF-8   
+ [7] LC_PAPER=C.UTF-8       LC_NAME=C              LC_ADDRESS=C          
+[10] LC_TELEPHONE=C         LC_MEASUREMENT=C.UTF-8 LC_IDENTIFICATION=C   
+
+time zone: Etc/UTC
+tzcode source: system (glibc)
+
+attached base packages:
+[1] stats     graphics  grDevices utils     datasets  methods   base     
+
+loaded via a namespace (and not attached):
+[1] compiler_4.5.3 tools_4.5.3   
