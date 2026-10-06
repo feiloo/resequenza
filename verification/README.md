@@ -15,6 +15,10 @@ Current evidence sets:
   inputs; independent preprocessing samples, all segment calculations, full
   fitting-grid checks, classified legacy differences, and captured bandwidth
   warnings. No BAM-to-pileup, WGS, container, or biological truth-set claim.
+  Subsequent decision (2026-10-06): retain the original bandwidth behavior as a
+  [documented limitation](../bug_audit.md#baf-bandwidth-policy-original-behavior-retained).
+  The evidence snapshot's pending policy question is superseded by that
+  decision; its README, logs, outputs, and hash manifests are unchanged.
 - `cnv005-fix-2026-07-15/`: package, full-WES equality, and
   full-WES fast-segmentation evidence for the CNV-005 chromosome handling fix.
   "Current head" in that evidence refers to its July collection revision.

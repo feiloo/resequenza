@@ -352,11 +352,12 @@ The [2026-10-06 WES correctness run](verification/wes-correctness-2026-10-06/REA
 subsequently passed scoped checks from hash-verified historical pileups, with
 fresh preprocessing and results. It did not recompute pileups from BAMs.
 The independent checks covered all segment scores and the full fitting grid;
-5,105 extraction bandwidth warnings were captured and remain a statistical
-policy review item.
+5,105 extraction bandwidth warnings were captured. The original estimator is
+explicitly retained, with no warning suppression, as a
+[documented statistical limitation](bug_audit.md#baf-bandwidth-policy-original-behavior-retained).
 
-Remaining work is that warning-policy review, a fresh strict package check and
-review of its actual findings, full-run repeatability and upstream validation,
+Remaining work starts with a fresh strict package check and review of its
+actual findings, WES evidence review/archival, full-run repeatability and upstream validation,
 broader fault-injection and truth-set validation, and later WGS/platform gates.
 Historical `_exit`/`stderr`
 package-check findings must be reported with their original run/revision, not

@@ -71,20 +71,24 @@ This was not a fresh BAM-to-pileup run, a container test, a biological truth-set
 benchmark, or a repeat full pipeline. R 4.5.3 emitted 5,105 instances of
 `Selecting bandwidth *not* using 'weights'` during extraction. A repeat
 extraction reproduced the segment statistics and captured the warning set;
-the statistical bandwidth policy remains a review item, not a silently waived
-zero-warning pass. Historical evidence retains its original scope and revision.
+this is not a zero-warning pass. Decision (2026-10-06, user direction): retain
+the original Sequenza bandwidth behavior as a documented statistical
+limitation, with no estimator change or warning suppression. Changing the
+bandwidth is not an active remediation task; biological accuracy is still not
+established by these checks. See the
+[bandwidth decision and concern](bug_audit.md#baf-bandwidth-policy-original-behavior-retained).
+Historical evidence retains its original scope and revision.
 
 ## Remaining tasks, in priority order
 
-1. Review the weighted-density bandwidth policy exposed by the WES warnings.
-   Decide explicitly whether the existing automatic bandwidth is intended or
-   whether a weighted alternative needs scientific validation. Review/archive
-   the new WES evidence before promoting any corrected expected fixture;
-   do not overwrite legacy evidence or automatically adopt new expected calls.
-2. Run a fresh strict package check, documenting exact flags and environment.
+1. Run a fresh strict package check, documenting exact flags and environment.
    Resolve/review packaging findings and perform the full manual check in a
    suitably provisioned environment. The local build still reported unused C++
    helpers, Python packaging deprecations, and missing R documentation CSS.
+2. Review and archive the new WES evidence before promoting any corrected
+   expected fixture. Small evidence is retained in the repository; large
+   outputs remain scratch and need durable archival. Do not overwrite legacy
+   evidence or automatically adopt new expected calls.
 3. Extend independent synthetic parser-to-CNV, malformed-input, interruption,
    and resource-failure coverage where the current tests do not establish it.
    Check full-run repeatability and separately validate the upstream
@@ -96,9 +100,8 @@ zero-warning pass. Historical evidence retains its original scope and revision.
    limits. WGS is not part of the current requested WES work.
 6. Resume actual Podman/Docker distro validation only as a separate task.
    Container work is paused; a dependency smoke test is not a correctness run.
-7. Complete the maintenance backlog in [suggestions.md](suggestions.md), keep
-   status documents consistent, and archive the large WES payload durably.
-   Small evidence is retained in the repository; large outputs remain scratch.
+7. Complete the maintenance backlog in [suggestions.md](suggestions.md) and
+   keep status documents consistent.
 
 ## Safe validation procedure
 

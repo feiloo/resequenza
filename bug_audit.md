@@ -33,8 +33,11 @@ scores are finite, versus nine nonfinite legacy scores. See the
 [WES evidence and limitations](verification/wes-correctness-2026-10-06/README.md).
 This does not establish BAM-to-pileup correctness, independent biological
 accuracy, full-run repeatability, or container/WGS behavior. Extraction emitted
-5,105 identical weighted-density bandwidth warnings under R 4.5.3; reviewing
-that statistical policy remains open. No legacy baseline was overwritten.
+5,105 identical weighted-density bandwidth warnings under R 4.5.3. By explicit
+user decision on 2026-10-06, retain the original estimator and document the
+concern; changing its bandwidth is not an active remediation task. See the
+[bandwidth policy](#baf-bandwidth-policy-original-behavior-retained).
+No legacy baseline was overwritten.
 
 This document is the defect register and remediation plan produced by a focused
 source and behavior audit. It is not a claim that every possible statistical or
@@ -102,6 +105,56 @@ from the supported interface, and the package tests are proven to execute.
 | PRE-003 | Medium | Rewrite | Mpileup reference-skip tokens desynchronize base qualities | Fixed |
 | CNV-006 | Medium | Inherited | Sparse chromosomes can produce malformed windows | Fixed in rewrite |
 
+## BAF Bandwidth Policy: Original Behavior Retained
+
+**Decision (2026-10-06):** at the user's direction, keep the original Sequenza
+BAF estimator unchanged and retain this concern as a known statistical
+limitation. Do not substitute a weighted bandwidth selector, change smoothing
+parameters, suppress the warnings, or rebaseline outputs for this concern.
+There is no active bandwidth-change task. This is not a finding that specific
+WES calls are wrong, nor proof that the existing policy is optimal.
+
+The original and rewrite implementations of `b_allele_freq()` use the same
+calculation in [sequenza/R/model.R](sequenza/R/model.R) and
+[sequenza_redesign/R/model.R](sequenza_redesign/R/model.R):
+
+- Estimate a density from `c(Bf, Af)`, with normalized `good.reads` weights.
+- Let R choose the default `bw = "nrd0"` smoothing bandwidth. This rule uses
+  the unweighted observations' spread and count, not their read-depth weights.
+- Select the strongest density peak and fold values above 0.5 onto the
+  minor-allele side.
+
+The weights are used in the density itself; they are not discarded. Bandwidth
+controls the width of the smoothing kernels in allele-frequency units, not
+genomic window/bin width or the separately calculated `sd.BAF` uncertainty.
+R documents that its automatic bandwidth rules do not use observation weights:
+[stats::density documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/density.html).
+
+The concern is that uneven coverage and sparse or multimodal observations may
+make this unweighted bandwidth choice unsuitable for a weighted density.
+Too little smoothing can produce unstable peaks; too much can merge peaks
+and shift the representative BAF toward balance. Segment BAF contributes to
+purity/ploidy fitting and allele-specific CN calls, so those outputs could be
+affected. The direction and magnitude of any effect on the validated WES run
+have not been established. Read depth is not a count of independent SNP
+observations, so a weighted alternative is not automatically more appropriate.
+
+The WES extraction warning was `Selecting bandwidth *not* using 'weights'`.
+A repeat extraction captured 5,105 occurrences and reproduced the segment
+statistics; the independent segment audit recorded 380 occurrences. These
+are repeated estimator calls, not counts of proven incorrect CN calls.
+Reproducibility and agreement with the current model do not validate the
+statistical choice, and retaining it does not remove the warning from the
+record. The [WES evidence](verification/wes-correctness-2026-10-06/README.md)
+remains an unchanged, hash-pinned snapshot of the validation before this
+decision.
+
+If this policy is explicitly reopened later, evaluate bandwidth sensitivity
+and candidate alternatives on synthetic truth fixtures and real WES data,
+including downstream BAF, purity/ploidy, and CN changes. That is deferred
+scientific work, not a prerequisite to the next package check. The decision
+does not defer any of the separately documented release-validation gates.
+
 ## Audit Scope
 
 ### Included
@@ -129,8 +182,6 @@ truth-set, upstream BAM-to-pileup, and WGS acceptance work remains.
 The following areas need separate statistical or domain review:
 
 - calibration of purity/ploidy likelihood thresholds
-- weighted-density bandwidth selection (5,105 extraction warnings in the
-  2026-10-06 WES run; repeat statistics agree, but that is not policy validation)
 - expected CN accuracy against truth-labelled tumors
 - sensitivity to tumor purity, subclonality, coverage, and mapping artifacts
 - expected behavior in highly rearranged or aneuploid genomes
@@ -1510,10 +1561,12 @@ The rewrite is ready for a production-release decision only when:
 
 ## Immediate Next Action
 
-Review the October WES evidence and the weighted-density bandwidth policy,
-then run a fresh strict package check. The cached-input WES correctness gate
-has passed with the recorded warnings; promotion of a versioned corrected
-fixture and durable archival of the large outputs remain explicit review steps.
+Run a fresh strict package check and review its findings. The original BAF
+bandwidth policy is explicitly retained as documented above, not awaiting an
+implementation change. The cached-input WES correctness gate has passed with
+the recorded warnings; review of the October evidence, promotion of a
+versioned corrected fixture, and durable archival of the large outputs remain
+explicit review steps.
 Full-run repeatability, upstream BAM-to-pileup validation, independent truth
 sets, and later WGS/platform gates remain. Do not weaken cache validation or
 storage safeguards, and do not resume paused container work implicitly.

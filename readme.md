@@ -8,8 +8,10 @@ All primary audit fixes are implemented. The local baseline and scoped WES
 correctness checks passed; this is not yet a production-release claim.
 See [production readiness and remaining tasks](production_readyness.md), the
 [bug register](bug_audit.md), and [current WES evidence](verification/wes-correctness-2026-10-06/README.md).
-WES extraction bandwidth warnings remain under review. Container/distro work
-is paused; the documented WES run was local, from verified pileups.
+The original BAF bandwidth behavior is retained by explicit decision, with
+its warnings and statistical concern [documented in the audit](bug_audit.md#baf-bandwidth-policy-original-behavior-retained).
+The next active gate is a fresh strict package check. Container/distro work is
+paused; the documented WES run was local, from verified pileups.
 
 ## Legacy Sequenza BAM-mode workflow
 

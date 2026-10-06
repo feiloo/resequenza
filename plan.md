@@ -7,9 +7,11 @@ The shared C++ backend, direct R binding, pileup-first production workflow,
 vendored segmentation, composed source package, reference/sex validation, and
 manifest-backed caches are implemented. All primary correctness-audit findings
 are fixed. The fresh local baseline and scoped, cached-input WES correctness
-checks passed. The WES weighted-density warnings, fresh strict package check,
-repeatability, upstream validation, and broader release gates remain. See
-`production_readyness.md` for priorities and
+checks passed. The original BAF bandwidth policy is explicitly retained as a
+[documented limitation](bug_audit.md#baf-bandwidth-policy-original-behavior-retained),
+with no estimator or warning-suppression change planned. A fresh strict package
+check is next; repeatability, upstream validation, and broader release gates
+remain. See `production_readyness.md` for priorities and
 [current WES evidence](verification/wes-correctness-2026-10-06/README.md).
 
 Some original cleanup aspirations remain partial: Python unit fixtures still
