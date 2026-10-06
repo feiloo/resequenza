@@ -520,6 +520,9 @@ run_step "syntax" \
     "${script_dir}/compute_pileup.sh" \
     "${script_dir}/run_seqc2_wgs_redesign.sh" \
     "${script_dir}/test_redesign_equal.sh" \
+    "${script_dir}/container_envs/build_and_smoke_check.sh" \
+    "${script_dir}/container_envs/run_non_wgs_ci.sh" \
+    "${script_dir}/container_envs/run_test_redesign_equal_fedora_42.sh" \
     "${script_dir}/tests/test-cnv002-cli.sh" \
     "${script_dir}/tests/test-compute-pileup-cache.sh"
 

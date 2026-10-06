@@ -74,6 +74,21 @@ case "$runtime" in
         ;;
 esac
 
+if ! command -v "$runtime" >/dev/null 2>&1; then
+    echo "Error: container runtime not found: $runtime" >&2
+    exit 127
+fi
+
+echo "==> Checking container runtime: $runtime"
+if "$runtime" info >/dev/null; then
+    echo "[OK] Container runtime is usable: $runtime"
+else
+    status=$?
+    echo "[ERROR] Container runtime preflight failed: $runtime info" >&2
+    echo "[ERROR] No container builds or tests were attempted." >&2
+    exit "$status"
+fi
+
 primary_testdata_dir="${repo_root}/primary_testdata"
 if [[ ! -d "${primary_testdata_dir}" ]]; then
     echo "Missing primary testdata directory: ${primary_testdata_dir}" >&2
@@ -164,7 +179,7 @@ containerfile="${repo_root}/container_envs/Containerfile.fedora-42"
 
 if [[ ${rebuild_image} -eq 1 ]] || ! image_exists "${image_tag}"; then
     echo "[INFO] Building ${image_tag}"
-    "${runtime}" build -f "${containerfile}" -t "${image_tag}" "${repo_root}"
+    "${runtime}" build -f "${containerfile}" -t "${image_tag}" "${script_dir}"
 fi
 
 case "$runtime" in

@@ -82,8 +82,22 @@ check_target_name() {
 
 for t in "${selected_targets[@]}"; do
     check_target_name "$t"
-
 done
+
+if ! command -v "$runtime" >/dev/null 2>&1; then
+    echo "Error: container runtime not found: $runtime" >&2
+    exit 127
+fi
+
+echo "==> Checking container runtime: $runtime"
+if "$runtime" info >/dev/null; then
+    echo "[OK] Container runtime is usable: $runtime"
+else
+    status=$?
+    echo "[ERROR] Container runtime preflight failed: $runtime info" >&2
+    echo "[ERROR] No container builds or tests were attempted." >&2
+    exit "$status"
+fi
 
 smoke_cmd=$(cat <<'CMD'
 set -euo pipefail
@@ -105,7 +119,7 @@ for t in "${selected_targets[@]}"; do
     image_tag="sequenza1:$t"
 
     echo "==> Building $t"
-    "$runtime" build -f "$containerfile" -t "$image_tag" "$repo_root"
+    "$runtime" build -f "$containerfile" -t "$image_tag" "$script_dir"
 
     echo "==> Smoke checking $t"
     "$runtime" run --rm "$image_tag" bash -lc "$smoke_cmd"

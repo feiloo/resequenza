@@ -56,6 +56,40 @@ The smoke check verifies that these commands are present inside the image:
 - `gcc`
 - `g++`
 
+All container helpers perform a mandatory `podman info` or `docker info` preflight. A
+runtime failure stops the command before any image build or test; there is no
+fallback to PRoot, chroot, or host execution.
+
+## Full Non-WGS Container CI
+
+Run the repository's complete CI workflow except WGS in one or all distro
+images with:
+
+```bash
+bash container_envs/run_non_wgs_ci.sh
+bash container_envs/run_non_wgs_ci.sh --target ubuntu-24.04
+bash container_envs/run_non_wgs_ci.sh --runtime docker --target fedora-43
+```
+
+The runner first builds and smoke-checks every selected image. Only after all
+images pass those gates does it run `ci.sh --skip-downloads --skip-wgs` inside
+each image. It mounts `primary_testdata/` read-only, copies the current source
+tree into a disposable container workspace while excluding host test caches,
+and never mounts host `ephemeral_build_testdata/` into the test workspace.
+
+Useful options:
+
+```bash
+bash container_envs/run_non_wgs_ci.sh --threads 4 --min-free-gb 150
+bash container_envs/run_non_wgs_ci.sh --reuse-images
+bash container_envs/run_non_wgs_ci.sh --skip-package-check
+```
+
+This is a large WES workflow. The runner checks host free space before each
+build and container test, while the in-container CI performs its own disk
+checks during the run. Container workspaces are disposable; command output is
+the retained test evidence.
+
 ## Equality Test In Fedora 42
 
 Use the helper below to run `test_redesign_equal.sh` inside the Fedora 42 image
