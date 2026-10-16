@@ -1,5 +1,10 @@
 # Container Environments
 
+For the separate, small **HRD-only** image, use `./build_hrd_container.sh` from
+the repository root; see [its build/run instructions](../src/hrd/README.md#small-standalone-container).
+That direct-source image passed a real Podman/arm64 scoring smoke on 2026-10-16.
+It does not use or validate the full resequenza distro environments below.
+
 ## Recorded status (2026-10-06)
 
 Container/distro work is paused while local correctness validation proceeds.

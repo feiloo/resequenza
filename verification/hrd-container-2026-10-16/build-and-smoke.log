@@ -1,0 +1,32 @@
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p2  3.7T  3.3T  246G  94% /root
+STEP 1/8: FROM docker.io/library/debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f
+STEP 2/8: RUN apt-get update     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends r-base-core     && rm -rf /var/lib/apt/lists
+--> Using cache 52357ffb6014170185c12a24962e0b0e34e66bb273f29f2e54449fb3fb4a13b2
+--> 52357ffb6014
+STEP 3/8: COPY . /opt/hrd-source
+--> Using cache 6fefe9d06b5a008659d985e070edae30513d14b286ac86899c5b1948f3224223
+--> 6fefe9d06b5a
+STEP 4/8: RUN Rscript --vanilla -e 'source("/opt/hrd-source/R/provenance.R"); stopifnot(unname(tools::md5sum("/opt/hrd-source/R/hrd.R")) == .hrd_engine_md5)'     && mkdir -p /usr/local/lib/R/site-library     && R CMD INSTALL --library=/usr/local/lib/R/site-library /opt/hrd-source     && Rscript --vanilla -e 'scarHRDcore::hrd_install_cli("/usr/local/bin")'     && rm -rf /opt/hrd-source
+--> Using cache 392878a7a65196e0ea5cee7488dbd762df1050ede9aba5f6ee9bb9d96b01387d
+--> 392878a7a651
+STEP 5/8: WORKDIR /data
+--> Using cache 7f305683736943788fbac7824fdbb569a7175dd9bf997381476c20d08e31fc7e
+--> 7f3056837369
+STEP 6/8: USER 65532:65532
+--> Using cache 5d2c34d9704979e1cc381a364794288e172dade09e876f8602979a86084d0694
+--> 5d2c34d97049
+STEP 7/8: ENTRYPOINT ["/usr/local/bin/hrd-score"]
+--> Using cache aeffe4d8df2d0e218232ac434b2dd5e77b3f74ade3ac8e6d4d730b9ddc6b9110
+--> aeffe4d8df2d
+STEP 8/8: CMD ["--help"]
+--> Using cache 3369f5de31563bf6005556a2bd82f9ba45b8ff7b0c6364d8819fed0c15cce9c2
+COMMIT localhost/scarhrdcore:latest
+--> 3369f5de3156
+Successfully tagged localhost/scarhrdcore:latest
+3369f5de31563bf6005556a2bd82f9ba45b8ff7b0c6364d8819fed0c15cce9c2
+scarHRDcore 0.1.0 
+HRD scores written: /data/scores.tsv
+PASS real-container CLI: 24 segments, all 22 autosomes; LOH/TAI/LST = 2/2/2, sum 6
+Image: 3369f5de31563bf6005556a2bd82f9ba45b8ff7b0c6364d8819fed0c15cce9c2; size: 248312259 bytes
+[OK] Built and smoke-tested localhost/scarhrdcore:latest with podman.

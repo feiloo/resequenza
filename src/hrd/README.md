@@ -63,7 +63,48 @@ Or, in R, install a trusted tarball with
 `install.packages("scarHRDcore_0.1.0.tar.gz", repos=NULL, type="source", lib="/path/to/r-library")`.
 There is no compilation and no third-party R dependency. Declared minimum R is
 3.5.0; the current packaging checks were run on R 4.5.3/Linux. This is a local
-source distribution, not a CRAN/Bioconductor/Conda publication or container release.
+source distribution, not a CRAN/Bioconductor/Conda publication.
+
+## Small standalone container
+
+From the repository root:
+
+```bash
+./build_hrd_container.sh
+podman run --rm localhost/scarhrdcore:latest --help
+# Alternative engine/name:
+./build_hrd_container.sh --runtime docker --tag scarhrdcore:local
+```
+
+One build stage installs directly from `src/hrd/`: no tarball step, host R,
+compiler, Python, Sequenza stack, or extra R packages. The restricted build
+context excludes tests, repository data and caches. Debian slim plus `r-base-core`
+provides the runtime; the tested arm64 image is about 248 MB uncompressed.
+The base image is digest-pinned; Debian package updates are not snapshot-pinned,
+so builds are not bit-for-bit reproducible. Building needs network access;
+scoring does not. No image is published automatically.
+
+The helper checks the actual Podman/Docker engine before building and fails
+on errors, with no host/chroot fallback. It always checks `--version`, `--help`
+and one non-zero known-score input through the containerized CLI, with networking
+disabled, a read-only root filesystem and small writable temporary mounts.
+The default image user is non-root UID/GID 65532. For local rootless Podman,
+map your user to access inputs and write outputs in an existing `hrd-data/` directory:
+
+```bash
+podman run --rm --network none --userns=keep-id --user "$(id -u):$(id -g)" \
+  -v "$PWD/hrd-data:/data:Z" localhost/scarhrdcore:latest \
+  --input /data/segments.tsv --format generic --assembly hg38 \
+  --output /data/hrd.tsv
+```
+
+`:Z` relabels that dedicated directory for SELinux. For Docker, omit
+`--userns=keep-id`. Bind-mount paths belong to the **engine host**, which may
+differ from the client with a remote runtime. The build helper's smoke uses
+stdin and temporary mounts, so it also works with a remote engine.
+Real Podman/arm64 validation is recorded in the
+[container smoke evidence](../../verification/hrd-container-2026-10-16/README.md);
+Docker and other architectures have not been tested here.
 
 ## Run
 
@@ -227,4 +268,6 @@ See [package evidence](../../verification/hrd-package-2026-10-06/README.md) and
 [original integration evidence](../../verification/hrd-integration-2026-10-06/README.md).
 Current evidence includes scoring the existing 380-row WES segment table and
 agreement with upstream internals, **not** a fresh WES CNV run or biological
-HRD truth-set validation. WGS, containers and diagnostic cutoffs remain separate.
+HRD truth-set validation. The standalone container smoke above is a delivery-path
+check, not a rerun of this scientific suite. WGS, full resequenza container
+validation and diagnostic cutoffs remain separate.

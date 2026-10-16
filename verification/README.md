@@ -13,6 +13,10 @@ That scoped review does not claim scratch outputs are durably archived.
 
 Current evidence sets:
 
+- [hrd-container-2026-10-16/](hrd-container-2026-10-16/README.md): direct-source
+  HRD-only image built and smoke-tested with real Podman/arm64. Non-root CLI
+  scored a tiny all-autosome input 2/2/2, sum 6; unavailable-engine preflight
+  failed before building. No full scientific suite, WES or distro-matrix rerun.
 - [hrd-package-2026-10-06/](hrd-package-2026-10-06/README.md): pure-R
   `scarHRDcore` and installed `hrd-score`; clean ordinary R package check with
   PDF manual, 122 scoring assertions plus R interface checks, 16 CLI contracts

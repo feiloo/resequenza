@@ -56,8 +56,16 @@ caller/segmentation and purity/ploidy/coverage sensitivity assessment, review of
 inherited telomeric-proxy/gap assumptions, and a current-code WES run with the
 optional stage. No diagnostic cutoff is supplied. HRD source-package/CLI
 packaging is complete locally; broader CNV release packaging, other R/platform
-validation, WGS and real-container gates remain open as documented. This is not
-a CRAN/Bioconductor/Conda publication or a clinical release.
+validation, WGS and full resequenza real-container gates remain open as
+documented. This is not a CRAN/Bioconductor/Conda publication or a clinical release.
+
+HRD-only container update (2026-10-16): `./build_hrd_container.sh` now builds a
+single-stage image directly from package source, without a tarball intermediary.
+Real Podman/arm64 build and CLI smoke passed (LOH/TAI/LST 2/2/2, sum 6), running
+as non-root with networking disabled and a read-only root filesystem. The image
+is about 248 MB including R; a missing engine fails before the build. Scoring
+source is unchanged. This narrow delivery check does not close the scientific,
+WES or distro-matrix gates above. [Evidence](verification/hrd-container-2026-10-16/README.md).
 
 ### CNV and preprocessing
 

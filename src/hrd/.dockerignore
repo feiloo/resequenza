@@ -1,0 +1,13 @@
+# Only runtime package files enter the context, never repository data/caches.
+*
+!DESCRIPTION
+!NAMESPACE
+!LICENSE
+!R/
+!R/**
+!exec/
+!exec/**
+!inst/
+!inst/**
+!man/
+!man/**

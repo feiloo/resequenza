@@ -17,7 +17,7 @@ The fresh full strict package check completed with 0 errors, 1 warning, and
 177,004 pinned WES-subset parser rows, not a new full WES pipeline. Earlier WES
 review/repeatability and upstream evidence remain scoped to their revisions.
 Release decisions and full post-fix WES validation remain; no large archives
-were created. Container/distro and WGS work remain deferred.
+were created. Full resequenza container/distro and WGS work remain deferred.
 
 ## HRD scoring (optional, standalone)
 
@@ -43,6 +43,17 @@ also supports GRCh37 without changing resequenza's hg38-only policy.
 See the [input contract, preserved assumptions and limitations](src/hrd/README.md)
 and [pinned scarHRD provenance/debloating](src/hrd/UPSTREAM.md). These are genomic
 scar scores, not a validated clinical HRD-positive/negative classification.
+
+For the small HRD-only container, installed directly from source without a tarball:
+
+```bash
+./build_hrd_container.sh
+podman run --rm localhost/scarhrdcore:latest --help
+```
+
+The helper builds and runs a tiny real-container scoring smoke. See
+[container usage](src/hrd/README.md#small-standalone-container) for mounted inputs,
+Docker, and the scope of the completed Podman/arm64 check.
 
 ## Legacy Sequenza BAM-mode workflow
 

@@ -1,0 +1,19 @@
+# Multi-architecture base index; update deliberately for base-image refreshes.
+FROM docker.io/library/debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f
+
+# R runtime only: no compiler, recommended R packages, or Sequenza tools.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends r-base-core \
+    && rm -rf /var/lib/apt/lists
+
+COPY . /opt/hrd-source
+RUN Rscript --vanilla -e 'source("/opt/hrd-source/R/provenance.R"); stopifnot(unname(tools::md5sum("/opt/hrd-source/R/hrd.R")) == .hrd_engine_md5)' \
+    && mkdir -p /usr/local/lib/R/site-library \
+    && R CMD INSTALL --library=/usr/local/lib/R/site-library /opt/hrd-source \
+    && Rscript --vanilla -e 'scarHRDcore::hrd_install_cli("/usr/local/bin")' \
+    && rm -rf /opt/hrd-source
+
+WORKDIR /data
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/hrd-score"]
+CMD ["--help"]
