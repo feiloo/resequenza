@@ -72,10 +72,16 @@ From the repository root:
 
 ```bash
 ./build_hrd_container.sh
-podman run --rm localhost/scarhrdcore:latest --help
+podman run --rm localhost/scarhrdcore:latest hrd-score --help
+podman run --rm localhost/scarhrdcore:latest /bin/bash -uec 'hrd-score --version'
 # Alternative engine/name:
 ./build_hrd_container.sh --runtime docker --tag scarhrdcore:local
 ```
+
+The image has **no fixed entrypoint**. Supply `hrd-score` explicitly, or run
+`bash`, `Rscript`, or another command normally. With no command, it defaults to
+`hrd-score --help` via `CMD`. Workflow task scripts can call `hrd-score` on PATH
+without an `--entrypoint` workaround. Rebuild older images to use this convention.
 
 One build stage installs directly from `src/hrd/`: no tarball step, host R,
 compiler, Python, Sequenza stack, or extra R packages. The restricted build
@@ -86,17 +92,18 @@ so builds are not bit-for-bit reproducible. Building needs network access;
 scoring does not. No image is published automatically.
 
 The helper checks the actual Podman/Docker engine before building and fails
-on errors, with no host/chroot fallback. It always checks `--version`, `--help`
-and one non-zero known-score input in both generic and ASCAT formats through
-the containerized CLI, with networking disabled, a read-only root filesystem
-and small writable temporary mounts.
+on errors, with no host/chroot fallback. It checks direct `hrd-score` invocation,
+the default help command and a Bash-launched known-score input in both generic
+and ASCAT formats through the containerized CLI, with networking disabled,
+a read-only root filesystem and small writable temporary mounts. This is a
+command-dispatch/scoring smoke, not an end-to-end Nextflow run.
 The default image user is non-root UID/GID 65532. For local rootless Podman,
 map your user to access inputs and write outputs in an existing `hrd-data/` directory:
 
 ```bash
 podman run --rm --network none --userns=keep-id --user "$(id -u):$(id -g)" \
   -v "$PWD/hrd-data:/data:Z" localhost/scarhrdcore:latest \
-  --input /data/segments.tsv --format generic --assembly hg38 \
+  hrd-score --input /data/segments.tsv --format generic --assembly hg38 \
   --output /data/hrd.tsv
 ```
 
@@ -105,7 +112,8 @@ podman run --rm --network none --userns=keep-id --user "$(id -u):$(id -g)" \
 differ from the client with a remote runtime. The build helper's smoke uses
 stdin and temporary mounts, so it also works with a remote engine.
 Real Podman/arm64 validation is recorded in the
-[container smoke evidence](../../verification/hrd-container-2026-10-16/README.md);
+[command-dispatch smoke evidence](../../verification/hrd-container-command-2026-10-21/README.md)
+and [initial container smoke](../../verification/hrd-container-2026-10-16/README.md);
 Docker and other architectures have not been tested here.
 
 ## Run
@@ -127,9 +135,9 @@ hrd-score --input case.segments.txt --format ascat \
 ```
 
 Use `--assembly hg19` for GRCh37. Sample IDs come from the input's `sample`
-column; do not supply `--sample-id`. The container accepts the same arguments
-(mount the input/output directory as above). Existing 0.1.0 installations/images
-must be upgraded or rebuilt to recognize `ascat`.
+column; do not supply `--sample-id`. In the container, invoke `hrd-score` with
+the same arguments (mount the input/output directory as above). Existing 0.1.0
+installations/images must be upgraded or rebuilt to recognize `ascat`.
 
 For another caller, map its allele-specific segment columns to the generic
 schema below (the caller need not use Sequenza at all):

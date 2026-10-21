@@ -32,8 +32,10 @@ df -h "$root"
 run=("$runtime" run --rm --network none --read-only --cap-drop ALL
   --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=32m
   --tmpfs /data:rw,nosuid,nodev,size=1m,mode=1777)
-"${run[@]}" "$tag" --version
-"${run[@]}" "$tag" --help >/dev/null
-"${run[@]}" -i --entrypoint Rscript "$tag" --vanilla - < "$root/tests/smoke-hrd-container.R"
+"${run[@]}" "$tag" hrd-score --version
+"${run[@]}" "$tag" hrd-score --help >/dev/null
+"${run[@]}" "$tag" >/dev/null # No command still defaults to CLI help.
+# Exercise a workflow-style shell launch without an --entrypoint override.
+"${run[@]}" -i "$tag" /bin/bash -uec 'exec Rscript --vanilla -' < "$root/tests/smoke-hrd-container.R"
 "$runtime" image inspect --format 'Image: {{.Id}}; size: {{.Size}} bytes' "$tag"
 echo "[OK] Built and smoke-tested $tag with $runtime."

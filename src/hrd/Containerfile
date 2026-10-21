@@ -15,5 +15,5 @@ RUN Rscript --vanilla -e 'source("/opt/hrd-source/R/provenance.R"); stopifnot(un
 
 WORKDIR /data
 USER 65532:65532
-ENTRYPOINT ["/usr/local/bin/hrd-score"]
-CMD ["--help"]
+# No fixed entrypoint: callers/workflow engines can supply any command.
+CMD ["hrd-score", "--help"]

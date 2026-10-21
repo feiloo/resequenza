@@ -13,6 +13,9 @@ That scoped review does not claim scratch outputs are durably archived.
 
 Current evidence sets:
 
+- [hrd-container-command-2026-10-21/](hrd-container-command-2026-10-21/README.md):
+  removed the fixed entrypoint; real Podman direct CLI, default help and
+  Bash-launched generic/ASCAT scoring smokes passed. Not a Nextflow pipeline run.
 - [hrd-ascat-2026-10-16/](hrd-ascat-2026-10-16/README.md): native ASCAT segments
   in `scarHRDcore` 0.2.0; clean R package check, 150 assertions, 19 CLI tests
   against both entry points, installer/pipeline gates and real Podman generic/

@@ -1,0 +1,30 @@
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p2  3.7T  3.4T   90G  98% /root
+STEP 1/7: FROM docker.io/library/debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f
+STEP 2/7: RUN apt-get update     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends r-base-core     && rm -rf /var/lib/apt/lists
+--> Using cache 52357ffb6014170185c12a24962e0b0e34e66bb273f29f2e54449fb3fb4a13b2
+--> 52357ffb6014
+STEP 3/7: COPY . /opt/hrd-source
+--> Using cache 96d902ff3493904327becb29951580319f9f57b87b85d331ede3b4dfcca85051
+--> 96d902ff3493
+STEP 4/7: RUN Rscript --vanilla -e 'source("/opt/hrd-source/R/provenance.R"); stopifnot(unname(tools::md5sum("/opt/hrd-source/R/hrd.R")) == .hrd_engine_md5)'     && mkdir -p /usr/local/lib/R/site-library     && R CMD INSTALL --library=/usr/local/lib/R/site-library /opt/hrd-source     && Rscript --vanilla -e 'scarHRDcore::hrd_install_cli("/usr/local/bin")'     && rm -rf /opt/hrd-source
+--> Using cache c920ac70ee0478c5d4923d5c53a5abb59054e5ddf8a45ef35ebd57fdb05a1b38
+--> c920ac70ee04
+STEP 5/7: WORKDIR /data
+--> Using cache 0bd14a08322d7a878a633eb6fe893e87ccd5d5dae200d7d5f88d6eed3fb631b5
+--> 0bd14a08322d
+STEP 6/7: USER 65532:65532
+--> Using cache 63c9a0d9ced443c444393c5e910d123b634f6f90e272ad60f713ec5c63affb6c
+--> 63c9a0d9ced4
+STEP 7/7: CMD ["hrd-score", "--help"]
+COMMIT localhost/scarhrdcore:latest
+--> 8ad16503ac20
+Successfully tagged localhost/scarhrdcore:latest
+8ad16503ac20c77b34412320c1f54ac53f50f5c1743e9a0ad498bfbb6232d4fc
+scarHRDcore 0.2.0 
+HRD scores written: /data/scores-generic.tsv
+PASS real-container CLI (generic): 24 segments, all 22 autosomes; LOH/TAI/LST = 2/2/2, sum 6
+HRD scores written: /data/scores-ascat.tsv
+PASS real-container CLI (ascat): 24 segments, all 22 autosomes; LOH/TAI/LST = 2/2/2, sum 6
+Image: 8ad16503ac20c77b34412320c1f54ac53f50f5c1743e9a0ad498bfbb6232d4fc; size: 248318219 bytes
+[OK] Built and smoke-tested localhost/scarhrdcore:latest with podman.

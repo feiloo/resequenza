@@ -53,10 +53,11 @@ For the small HRD-only container, installed directly from source without a tarba
 
 ```bash
 ./build_hrd_container.sh
-podman run --rm localhost/scarhrdcore:latest --help
+podman run --rm localhost/scarhrdcore:latest hrd-score --help
 ```
 
-The helper builds and runs a tiny real-container scoring smoke. See
+The image has no fixed entrypoint; supply `hrd-score` or a shell command
+explicitly. The helper builds and runs a tiny real-container scoring smoke. See
 [container usage](src/hrd/README.md#small-standalone-container) for mounted inputs,
 Docker, and the scope of the completed Podman/arm64 check.
 
