@@ -28,8 +28,9 @@ after these latest changes; current validation is recorded separately below.
 
 ### HRD feature branch (2026-10-06)
 
-The `add_scarhrd` branch now provides the independently installable pure-R
-package `scarHRDcore` 0.1.0 and `hrd-score` CLI, derived from pinned scarHRD.
+The `add_scarhrd` branch introduced the independently installable pure-R
+package `scarHRDcore` 0.1.0 and `hrd-score` CLI, derived from pinned scarHRD
+(0.2.0 adds ASCAT support; see the update below).
 `build_hrd.sh` creates a standard source archive plus SHA-256;
 `install_hrd.sh --prefix DIR` installs a library and CLI that work without the
 checkout. It consumes generic allele-specific segments or a Sequenza-table
@@ -38,7 +39,7 @@ calling; `SCARHRD_R_LIB` selects its library, and a missing package fails before
 preprocessing/fitting. No Sequenza/data.table dependency, refitting, plots,
 online downloads or large fixtures were added. [Contract and limits](src/hrd/README.md).
 
-Packaging leaves the scoring source byte-identical. Fresh artifact validation:
+The 0.1.0 packaging left the scoring source byte-identical. Its artifact validation:
 ordinary `R CMD check`, including the PDF manual, passed with 0 errors, warnings
 or notes (not a CRAN submission check). Installed tests passed 17 base-R blocks /
 122 assertions, R API/launcher checks, both centromere tables and upstream-internal
@@ -64,8 +65,19 @@ single-stage image directly from package source, without a tarball intermediary.
 Real Podman/arm64 build and CLI smoke passed (LOH/TAI/LST 2/2/2, sum 6), running
 as non-root with networking disabled and a read-only root filesystem. The image
 is about 248 MB including R; a missing engine fails before the build. Scoring
-source is unchanged. This narrow delivery check does not close the scientific,
+source was unchanged in that 0.1.0 image. This narrow delivery check does not close the scientific,
 WES or distro-matrix gates above. [Evidence](verification/hrd-container-2026-10-16/README.md).
+
+ASCAT input update (2026-10-16): `scarHRDcore` 0.2.0 accepts final ASCAT segment
+tables via `--format ascat` / `hrd_from_ascat()`. No purity/ploidy file, caller
+dependency or new scientific adjustment is introduced. The source fingerprint
+changes for the adapter/reader additions; existing scoring functions and shared
+validation are unchanged. `R CMD check --no-manual` is clean; 19 base-R blocks /
+150 assertions, 19 CLI tests against each entry point, 9 installer and 3 pipeline
+gate tests pass. The rebuilt real Podman/arm64 image passes both generic and
+ASCAT known-score smokes. This is format/regression validation, not a real ASCAT
+cohort, new WES run or biological truth benchmark.
+[ASCAT evidence](verification/hrd-ascat-2026-10-16/README.md).
 
 ### CNV and preprocessing
 

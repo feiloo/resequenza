@@ -31,7 +31,10 @@ R dependencies. The tiny reference tables are embedded. Tests retain only a
 small, separately pinned upstream oracle, reference object, license and 10.9 KB
 generic example; no large source clone or seqz fixture is vendored. Package
 version 0.1.0 preserves the pre-packaging scoring source byte for byte
-(MD5 `365f400c17490f2b365f28478e55b53b`). Its maintainer is the repository's
+(MD5 `365f400c17490f2b365f28478e55b53b`). Version 0.2.0 adds the named-column
+ASCAT adapter and reader dispatch in that same file, changing its MD5 to
+`e8ca2468bce1f1ea6ea83b64f1c884b3`; the scoring functions, validation rules,
+reference tables and method identifier are unchanged. Its maintainer is the repository's
 flowpoint identity, not the upstream authors. No upstream maintainer is
 represented as responsible for these local changes. This file and the complete
 upstream license are included in installed packages.

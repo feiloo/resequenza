@@ -1,7 +1,7 @@
 Package: scarHRDcore
 Type: Package
 Title: Allele-Specific Genomic Scar Scoring
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: c(
     person("Zsofia", "Sztupinszki", role = c("aut", "cph")),
     person("Nicolai", "Birkbak", role = "aut"),
@@ -9,7 +9,7 @@ Authors@R: c(
 Description: Computes loss-of-heterozygosity, telomeric allelic imbalance,
     large-scale transition counts and their unadjusted sum from human
     allele-specific copy-number segments. A segment-only derivative of
-    'scarHRD' with explicit input validation, a Sequenza table adapter and
+    'scarHRD' with explicit input validation, Sequenza and ASCAT table adapters and
     a standalone command-line interface. Does not fit copy numbers or
     provide a clinical homologous recombination deficiency classification.
 Depends: R (>= 3.5.0)

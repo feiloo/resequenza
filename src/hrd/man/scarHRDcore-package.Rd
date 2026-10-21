@@ -21,6 +21,9 @@ malformed intervals and handles empty arms explicitly. Upstream's core scoring
 thresholds and gap/telomeric-proxy assumptions are retained. No seqz fitting or
 ploidy-adjusted classifier is implemented.
 
+Final Sequenza and ASCAT segment tables can be mapped to the generic schema
+without installing either caller. ASCAT purity/ploidy summaries are not needed.
+
 See \code{\link{hrd_score}}, \code{\link{hrd_read_segments}} and
 \code{\link{hrd_cli}}. Validation against upstream functions is regression
 evidence, not proof of biological or clinical accuracy.

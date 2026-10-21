@@ -37,6 +37,9 @@ seg <- function(start, end, a, b, chrom = "chr1", sample = "sample") {
     data.frame(SampleID = sample, Chromosome = chrom, Start_position = start,
         End_position = end, total_cn = a + b, A_cn = a, B_cn = b)
 }
+ascat <- function(x) data.frame(sample = x$SampleID, chr = x$Chromosome,
+    startpos = x$Start_position, endpos = x$End_position,
+    nMajor = x$A_cn, nMinor = x$B_cn)
 score <- function(x, assembly = "hg38") suppressWarnings(hrd_score(x, assembly, TRUE))
 metrics <- function(x) unlist(x[, c("HRD_LOH", "TAI", "LST", "HRD_sum")], use.names = FALSE)
 oracle <- function(x, assembly = "grch38") {
@@ -224,6 +227,42 @@ test("sequenza adapter is a pure named-column transformation", {
     eq(hrd_score(hrd_from_sequenza(x, "SamplePatient1"), "hg38"), hrd_score(valid, "hg38"))
     error(hrd_from_sequenza(x, NULL), "sample_id")
     error(hrd_from_sequenza(x[, -4L], "sample"), "missing columns")
+})
+test("ASCAT adapter preserves calls, sample identities and scores on both assemblies", {
+    normal <- seg(1, 150e6, 1, 1, paste0("chr", 1:22), "001")
+    x <- rbind(valid[, .hrd_columns], normal,
+        seg(c(1, 1), c(1000, 1000), NA, NA, c("23", "chrY"), "001"))
+    input <- ascat(x)
+    input$nAraw <- 0.5 # Raw estimates and other extra columns are ignored.
+    input$purity <- 0.7
+    input <- input[, rev(names(input))]
+    adapted <- hrd_from_ascat(input)
+    eq(names(adapted), .hrd_columns)
+    eq(adapted$SampleID, x$SampleID)
+    eq(adapted$total_cn, x$total_cn)
+    for (assembly in c("grch37", "grch38")) {
+        eq(hrd_score(adapted, assembly), hrd_score(x, assembly))
+        factors <- as.data.frame(lapply(input, factor))
+        eq(hrd_score(hrd_from_ascat(factors), assembly), hrd_score(x, assembly))
+    }
+})
+test("ASCAT does not repair missing, fractional, invalid or overlapping calls", {
+    x <- ascat(seg(1, 200e6, 1, 1))
+    error(hrd_from_ascat(x[FALSE, ]), "non-empty")
+    error(hrd_from_ascat(x[, -6L]), "missing columns.*nMinor")
+    error(hrd_from_ascat(cbind(x, nMajor = 1)), "duplicate column")
+    error(hrd_from_ascat(data.frame(AberrantCellFraction = 0.7, Ploidy = 2)), "missing columns")
+    error(hrd_score(hrd_from_ascat(x), "hg38"), "missing autosomes")
+    error(score(hrd_from_ascat(rbind(x, x))), "overlapping")
+    for (column in c("nMajor", "nMinor")) {
+        for (value in c(NA, NaN, Inf, -1, 0.5, 201, "not-a-number")) {
+            invalid <- x
+            invalid[[column]] <- value
+            error(score(hrd_from_ascat(invalid)), "finite integers")
+        }
+    }
+    x$nMajor <- x$nMinor <- 0.5 # An integer total cannot hide fractional alleles.
+    error(score(hrd_from_ascat(x)), "finite integers")
 })
 test("seeded synthetic genomes agree with upstream internals on both assemblies", {
     for (assembly in c("grch37", "grch38")) {

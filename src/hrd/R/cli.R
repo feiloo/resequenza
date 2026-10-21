@@ -1,6 +1,6 @@
 hrd_cli <- function(args = commandArgs(trailingOnly = TRUE)) {
     help <- paste(
-        "Usage: hrd-score --input FILE --format generic|sequenza --assembly hg38|hg19",
+        "Usage: hrd-score --input FILE --format generic|sequenza|ascat --assembly hg38|hg19",
         "                  [--sample-id ID] [--output FILE] [--force]",
         "                  [--coordinates 1-based-closed|0-based-half-open]",
         "                  [--allow-partial]",
@@ -8,6 +8,8 @@ hrd_cli <- function(args = commandArgs(trailingOnly = TRUE)) {
         "Segment-only HRD-LOH, TAI, LST and their sum; not a clinical classifier.",
         "Generic TSV: SampleID Chromosome Start_position End_position total_cn A_cn B_cn",
         "Sequenza TSV: chromosome start.pos end.pos CNt A B; requires --sample-id.",
+        "ASCAT TSV: sample chr startpos endpos nMajor nMinor; no --sample-id.",
+        "Use final allele calls; total CN = nMajor + nMinor. No purity/ploidy file needed.",
         "All 22 human autosomes required unless --allow-partial (explicitly labelled).",
         "X/Y excluded. Unknown contigs, invalid/overlapping intervals, missing/fractional",
         "autosomal CN calls and inconsistent allele totals are errors.",

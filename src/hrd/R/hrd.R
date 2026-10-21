@@ -58,10 +58,24 @@ hrd_from_sequenza <- function(segments, sample_id) {
         stringsAsFactors = FALSE)
 }
 
+# Final ASCAT allele calls; sample identities and coordinates are kept as given.
+# Keep the original allele columns so shared scoring validation rejects invalid
+# autosomal calls even when their sum happens to be a valid integer.
+hrd_from_ascat <- function(segments) {
+    .hrd_require_columns(segments,
+        c("sample", "chr", "startpos", "endpos", "nMajor", "nMinor"))
+    major <- suppressWarnings(as.numeric(as.character(segments$nMajor)))
+    minor <- suppressWarnings(as.numeric(as.character(segments$nMinor)))
+    data.frame(SampleID = as.character(segments$sample), Chromosome = segments$chr,
+        Start_position = segments$startpos, End_position = segments$endpos,
+        total_cn = major + minor, A_cn = segments$nMajor, B_cn = segments$nMinor,
+        stringsAsFactors = FALSE)
+}
+
 # Read only explicit named-column TSV schemas; do not guess the caller/assembly.
 hrd_read_segments <- function(path, format = "generic", sample_id = NULL) {
-    if (length(format) != 1L || !format %in% c("generic", "sequenza")) {
-        stop("format must be generic or sequenza", call. = FALSE)
+    if (length(format) != 1L || !format %in% c("generic", "sequenza", "ascat")) {
+        stop("format must be generic, sequenza or ascat", call. = FALSE)
     }
     if (length(path) != 1L || is.na(path) || !file.exists(path) ||
         isTRUE(file.info(path)$isdir)) stop("input file does not exist", call. = FALSE)
@@ -76,9 +90,10 @@ hrd_read_segments <- function(path, format = "generic", sample_id = NULL) {
         na.strings = c("NA", ""))
     if (format == "sequenza") return(hrd_from_sequenza(x, sample_id))
     if (!is.null(sample_id)) {
-        stop("sample_id is only for sequenza input; generic input uses SampleID",
+        stop("sample_id is only for sequenza input; generic/ascat input supplies sample identifiers",
             call. = FALSE)
     }
+    if (format == "ascat") return(hrd_from_ascat(x))
     .hrd_require_columns(x, .hrd_columns)
     x[, .hrd_columns, drop = FALSE]
 }

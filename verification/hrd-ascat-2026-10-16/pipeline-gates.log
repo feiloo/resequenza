@@ -1,0 +1,8 @@
+test_actual_pipeline_prefit_autosome_gate (__main__.HrdPipelineTests.test_actual_pipeline_prefit_autosome_gate) ... ok
+test_missing_package_is_reported_before_preprocessing (__main__.HrdPipelineTests.test_missing_package_is_reported_before_preprocessing) ... ok
+test_pipeline_flag_is_optional_and_recognized (__main__.HrdPipelineTests.test_pipeline_flag_is_optional_and_recognized) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.512s
+
+OK

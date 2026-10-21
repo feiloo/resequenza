@@ -30,6 +30,8 @@ HRD-LOH, TAI, LST and their sum from existing allele-specific segments:
   --sample-id case --assembly hg38 --output out/results/case_hrd.tsv
 "$HOME/.local/bin/hrd-score" --input allele_specific.tsv --format generic \
   --assembly grch38 --output hrd.tsv
+"$HOME/.local/bin/hrd-score" --input case.segments.txt --format ascat \
+  --assembly hg38 --output case.hrd.tsv
 ./run_hrd_tests.sh
 ```
 
@@ -40,6 +42,9 @@ wrapper `./run_hrd.sh` or the production runner's optional `--hrd` stage, set
 `SCARHRD_R_LIB="$HOME/.local/lib/R/library"`. Missing packages fail before
 preprocessing/fitting. All 22 autosomes are required by default. The standalone component
 also supports GRCh37 without changing resequenza's hg38-only policy.
+ASCAT support requires `scarHRDcore` 0.2.0 or newer (reinstall/rebuild older
+artifacts). It reads final `sample chr startpos endpos nMajor nMinor` columns;
+the `.purityploidy.txt` is not needed and no copy-number adjustment is performed.
 See the [input contract, preserved assumptions and limitations](src/hrd/README.md)
 and [pinned scarHRD provenance/debloating](src/hrd/UPSTREAM.md). These are genomic
 scar scores, not a validated clinical HRD-positive/negative classification.

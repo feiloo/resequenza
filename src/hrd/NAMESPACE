@@ -1,5 +1,6 @@
 export(hrd_score)
 export(hrd_read_segments)
 export(hrd_from_sequenza)
+export(hrd_from_ascat)
 export(hrd_cli)
 export(hrd_install_cli)

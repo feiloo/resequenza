@@ -22,7 +22,7 @@ HRD component commands (no add-on R packages; offline except container builds):
 
 - `./build_hrd.sh [--outdir DIR]`: pure-R `scarHRDcore` source tarball plus SHA-256
 - `./install_hrd.sh --prefix DIR [--tarball FILE]`: install library and `DIR/bin/hrd-score`; explicit `--force` for upgrades
-- `DIR/bin/hrd-score --help`: standalone generic/Sequenza segment scoring
+- `DIR/bin/hrd-score --help`: standalone generic/Sequenza/ASCAT segment scoring
 - `SCARHRD_R_LIB=DIR/lib/R/library ./run_hrd.sh --help`: checkout compatibility wrapper
 - `./run_hrd_tests.sh`: clean R package check, installed API/upstream/CLI tests outside the checkout, installer safety and pipeline gates; small logs retained in `/tmp/scarhrd-package.*`
 - `./build_hrd_container.sh [--runtime podman|docker] [--tag IMAGE]`: direct-source HRD-only image plus tiny real-container CLI smoke; downloads the base image and R system packages, fails early if the runtime is unavailable

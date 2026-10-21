@@ -1,0 +1,54 @@
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p2  3.7T  3.3T  243G  94% /root
+STEP 1/8: FROM docker.io/library/debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f
+STEP 2/8: RUN apt-get update     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends r-base-core     && rm -rf /var/lib/apt/lists
+--> Using cache 52357ffb6014170185c12a24962e0b0e34e66bb273f29f2e54449fb3fb4a13b2
+--> 52357ffb6014
+STEP 3/8: COPY . /opt/hrd-source
+--> 96d902ff3493
+STEP 4/8: RUN Rscript --vanilla -e 'source("/opt/hrd-source/R/provenance.R"); stopifnot(unname(tools::md5sum("/opt/hrd-source/R/hrd.R")) == .hrd_engine_md5)'     && mkdir -p /usr/local/lib/R/site-library     && R CMD INSTALL --library=/usr/local/lib/R/site-library /opt/hrd-source     && Rscript --vanilla -e 'scarHRDcore::hrd_install_cli("/usr/local/bin")'     && rm -rf /opt/hrd-source
+time="2026-10-16T19:46:19+02:00" level=warning msg="can't raise ambient capability CAP_CHOWN: operation not permitted"
+time="2026-10-16T19:46:19+02:00" level=warning msg="can't raise ambient capability CAP_DAC_OVERRIDE: operation not permitted"
+time="2026-10-16T19:46:19+02:00" level=warning msg="can't raise ambient capability CAP_FOWNER: operation not permitted"
+time="2026-10-16T19:46:19+02:00" level=warning msg="can't raise ambient capability CAP_FSETID: operation not permitted"
+time="2026-10-16T19:46:19+02:00" level=warning msg="can't raise ambient capability CAP_KILL: operation not permitted"
+time="2026-10-16T19:46:19+02:00" level=warning msg="can't raise ambient capability CAP_NET_BIND_SERVICE: operation not permitted"
+time="2026-10-16T19:46:19+02:00" level=warning msg="can't raise ambient capability CAP_SETFCAP: operation not permitted"
+time="2026-10-16T19:46:19+02:00" level=warning msg="can't raise ambient capability CAP_SETGID: operation not permitted"
+time="2026-10-16T19:46:19+02:00" level=warning msg="can't raise ambient capability CAP_SETPCAP: operation not permitted"
+time="2026-10-16T19:46:19+02:00" level=warning msg="can't raise ambient capability CAP_SETUID: operation not permitted"
+time="2026-10-16T19:46:19+02:00" level=warning msg="can't raise ambient capability CAP_SYS_CHROOT: operation not permitted"
+* installing *source* package 'scarHRDcore' ...
+** this is package 'scarHRDcore' version '0.2.0'
+** using staged installation
+** R
+** exec
+** inst
+** byte-compile and prepare package for lazy loading
+** help
+*** installing help indices
+** building package indices
+** testing if installed package can be loaded from temporary location
+** testing if installed package can be loaded from final location
+** testing if installed package keeps a record of temporary installation path
+* DONE (scarHRDcore)
+Installed HRD CLI: /usr/local/bin/hrd-score
+--> c920ac70ee04
+STEP 5/8: WORKDIR /data
+--> 0bd14a08322d
+STEP 6/8: USER 65532:65532
+--> 63c9a0d9ced4
+STEP 7/8: ENTRYPOINT ["/usr/local/bin/hrd-score"]
+--> 1122f7cc5a90
+STEP 8/8: CMD ["--help"]
+COMMIT localhost/scarhrdcore:latest
+--> d017dcd0a0e5
+Successfully tagged localhost/scarhrdcore:latest
+d017dcd0a0e54d87bcda61e5a27c6e6283941e59a0490f3b7f5e2e4e44cd1004
+scarHRDcore 0.2.0 
+HRD scores written: /data/scores-generic.tsv
+PASS real-container CLI (generic): 24 segments, all 22 autosomes; LOH/TAI/LST = 2/2/2, sum 6
+HRD scores written: /data/scores-ascat.tsv
+PASS real-container CLI (ascat): 24 segments, all 22 autosomes; LOH/TAI/LST = 2/2/2, sum 6
+Image: d017dcd0a0e54d87bcda61e5a27c6e6283941e59a0490f3b7f5e2e4e44cd1004; size: 248318403 bytes
+[OK] Built and smoke-tested localhost/scarhrdcore:latest with podman.

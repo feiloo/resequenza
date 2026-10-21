@@ -14,8 +14,14 @@ import unittest
 # Explicit installed artifacts, so this suite can be copied and run without a checkout.
 RUNNER = Path(os.environ["SCARHRD_TEST_RUNNER"]).resolve()
 FIXTURES = Path(os.environ["SCARHRD_TEST_FIXTURES"]).resolve()
-ENGINE_MD5 = "365f400c17490f2b365f28478e55b53b"
+ENGINE_MD5 = "e8ca2468bce1f1ea6ea83b64f1c884b3"
 FIELDS = ["SampleID", "Chromosome", "Start_position", "End_position", "total_cn", "A_cn", "B_cn"]
+ASCAT_FIELDS = ["sample", "chr", "startpos", "endpos", "nMajor", "nMinor"]
+
+
+def ascat_rows(rows):
+    mapping = dict(zip(ASCAT_FIELDS, FIELDS[:4] + FIELDS[5:]))
+    return [{new: row[old] for new, old in mapping.items()} for row in rows]
 
 
 class HrdCliTests(unittest.TestCase):
@@ -52,7 +58,9 @@ class HrdCliTests(unittest.TestCase):
         return list(csv.DictReader(io.StringIO(result.stdout), delimiter="\t"))
 
     def test_help_and_argument_errors(self):
-        self.assertIn("Segment-only", self.run_cli("--help", default=False).stdout)
+        help_text = self.run_cli("--help", default=False).stdout
+        self.assertIn("Segment-only", help_text)
+        self.assertIn("generic|sequenza|ascat", help_text)
         for args, text in [([], "--input is required"), (["--input"], "missing value"),
                            (["--bogus"], "unknown argument"),
                            (["--input", "x", "--input", "y"], "duplicate argument")]:
@@ -86,6 +94,65 @@ class HrdCliTests(unittest.TestCase):
         self.assertEqual(row["SampleID"], "case ; $(not executed)")
         self.assertEqual(row["HRD_sum"], "93")
         self.assertEqual(row["input_format"], "sequenza")
+
+    def test_ascat_matches_generic_and_preserves_sample_ids_and_provenance(self):
+        rows = [dict(row, SampleID="001") for row in self.rows]
+        rows += [dict(row, SampleID='sample "two"', total_cn="2", A_cn="1", B_cn="1")
+                 for row in self.rows]
+        rows += [dict(rows[0], Chromosome="23", Start_position="1", End_position="1000",
+                      total_cn="NA", A_cn="NA", B_cn="NA")]
+        source = self.work / "case.segments.txt"
+        # Reordered columns and extra raw estimates must not affect named mapping.
+        ascat = [dict(row, nAraw="0.5", Ploidy="99") for row in ascat_rows(rows)]
+        self.write(source, ascat, list(reversed(ASCAT_FIELDS)) + ["nAraw", "Ploidy"])
+        self.write(self.input, rows)
+        before = source.read_bytes()
+        for assembly in ["hg38", "hg19"]:
+            with self.subTest(assembly=assembly):
+                expected = self.parsed(self.run_cli("--input", self.input, "--format", "generic",
+                                                   "--assembly", assembly, default=False))
+                result = self.parsed(self.run_cli("--input", source, "--format", "ascat",
+                                                 "--assembly", assembly, default=False))
+                self.assertEqual([row["SampleID"] for row in result], ["001", 'sample "two"'])
+                for actual, generic in zip(result, expected):
+                    self.assertEqual(actual["input_format"], "ascat")
+                    self.assertEqual(actual["input_md5"], hashlib.md5(before).hexdigest())
+                    self.assertEqual({k: v for k, v in actual.items() if k not in ["input_format", "input_md5"]},
+                                     {k: v for k, v in generic.items() if k not in ["input_format", "input_md5"]})
+        self.assertEqual(source.read_bytes(), before)
+
+    def test_ascat_requires_named_columns_and_its_own_sample_ids(self):
+        rows = ascat_rows(self.rows)
+        self.write(self.input, rows, ASCAT_FIELDS)
+        args = ["--input", self.input, "--format", "ascat", "--assembly", "hg38"]
+        self.assertIn("only for sequenza", self.run_cli(*args, "--sample-id", "override",
+                                                       default=False, success=False).stderr)
+        for fields, message in [(ASCAT_FIELDS[:-1], "missing columns: nMinor"),
+                                (ASCAT_FIELDS + ["nMajor"], "duplicate column")]:
+            self.write(self.input, rows, fields)
+            self.assertIn(message, self.run_cli(*args, default=False, success=False).stderr)
+        self.write(self.input, [{"AberrantCellFraction": "0.7", "Ploidy": "2"}],
+                   ["AberrantCellFraction", "Ploidy"])
+        self.assertIn("missing columns", self.run_cli(*args, default=False, success=False).stderr)
+
+    def test_ascat_invalid_calls_preserve_output_without_rounding_or_imputation(self):
+        rows = ascat_rows(self.rows)
+        output = self.work / "ascat-scores.tsv"
+        args = ["--input", self.input, "--format", "ascat", "--assembly", "hg38", "--output", output]
+        self.write(self.input, rows, ASCAT_FIELDS)
+        self.run_cli(*args, default=False)
+        before = output.read_bytes()
+        for changes in [{"nMinor": "NA"}, {"nMajor": "bad"}, {"nMajor": "Inf"},
+                        {"nMajor": "201"}, {"nMajor": "-1", "nMinor": "2"},
+                        {"nMajor": "0.5", "nMinor": "0.5"}]:
+            with self.subTest(changes=changes):
+                invalid = [dict(row) for row in rows]
+                invalid[0].update(changes)
+                self.write(self.input, invalid, ASCAT_FIELDS)
+                self.assertIn("finite integers", self.run_cli(*args, "--force", default=False,
+                                                              success=False).stderr)
+                self.assertEqual(output.read_bytes(), before)
+                self.assertEqual(list(self.work.glob(".ascat-scores.tsv.*")), [])
 
     def test_multi_sample_and_quoted_identifiers(self):
         second = []

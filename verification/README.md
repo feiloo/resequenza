@@ -13,6 +13,10 @@ That scoped review does not claim scratch outputs are durably archived.
 
 Current evidence sets:
 
+- [hrd-ascat-2026-10-16/](hrd-ascat-2026-10-16/README.md): native ASCAT segments
+  in `scarHRDcore` 0.2.0; clean R package check, 150 assertions, 19 CLI tests
+  against both entry points, installer/pipeline gates and real Podman generic/
+  ASCAT smoke. Scoring functions unchanged; no real ASCAT cohort or WES rerun.
 - [hrd-container-2026-10-16/](hrd-container-2026-10-16/README.md): direct-source
   HRD-only image built and smoke-tested with real Podman/arm64. Non-root CLI
   scored a tiny all-autosome input 2/2/2, sum 6; unavailable-engine preflight

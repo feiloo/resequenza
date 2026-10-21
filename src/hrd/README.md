@@ -11,8 +11,9 @@ BAF, or an R Sequenza object. There is no dependency on Sequenza, copynumber,
 data.table, Python, a compiler, or network access at scoring time. Only Rscript
 and the packages shipped with R (`utils`, `tools`) are used by the CLI.
 `scarHRDcore` is a separate package, not the original `scarHRD` package or a
-drop-in replacement for its API. The scoring engine is `R/hrd.R`; packaging
-has not changed its algorithm or source bytes.
+drop-in replacement for its API. `R/hrd.R` contains the scorer and input adapters.
+Version 0.2.0 adds ASCAT input without changing the scoring algorithm; its source
+fingerprint changes because that file also contains the adapters.
 
 ## Install and distribute
 
@@ -38,9 +39,9 @@ To make a distributable artifact without installing:
 
 ```bash
 ./build_hrd.sh --outdir /path/to/new-dist
-# scarHRDcore_0.1.0.tar.gz and scarHRDcore_0.1.0.tar.gz.sha256
+# scarHRDcore_0.2.0.tar.gz and scarHRDcore_0.2.0.tar.gz.sha256
 ./install_hrd.sh --prefix /path/to/hrd \
-  --tarball /path/to/new-dist/scarHRDcore_0.1.0.tar.gz
+  --tarball /path/to/new-dist/scarHRDcore_0.2.0.tar.gz
 ```
 
 The builder refuses to overwrite existing artifact paths. The installer checks
@@ -55,12 +56,12 @@ Standard R tools also work; `src/hrd/` is a complete standalone source package:
 ```bash
 R CMD build src/hrd
 mkdir -p /path/to/r-library
-R CMD INSTALL --library=/path/to/r-library scarHRDcore_0.1.0.tar.gz
+R CMD INSTALL --library=/path/to/r-library scarHRDcore_0.2.0.tar.gz
 Rscript --vanilla -e 'library(scarHRDcore, lib.loc="/path/to/r-library"); scarHRDcore::hrd_install_cli("/path/to/bin")'
 ```
 
 Or, in R, install a trusted tarball with
-`install.packages("scarHRDcore_0.1.0.tar.gz", repos=NULL, type="source", lib="/path/to/r-library")`.
+`install.packages("scarHRDcore_0.2.0.tar.gz", repos=NULL, type="source", lib="/path/to/r-library")`.
 There is no compilation and no third-party R dependency. Declared minimum R is
 3.5.0; the current packaging checks were run on R 4.5.3/Linux. This is a local
 source distribution, not a CRAN/Bioconductor/Conda publication.
@@ -86,8 +87,9 @@ scoring does not. No image is published automatically.
 
 The helper checks the actual Podman/Docker engine before building and fails
 on errors, with no host/chroot fallback. It always checks `--version`, `--help`
-and one non-zero known-score input through the containerized CLI, with networking
-disabled, a read-only root filesystem and small writable temporary mounts.
+and one non-zero known-score input in both generic and ASCAT formats through
+the containerized CLI, with networking disabled, a read-only root filesystem
+and small writable temporary mounts.
 The default image user is non-root UID/GID 65532. For local rootless Podman,
 map your user to access inputs and write outputs in an existing `hrd-data/` directory:
 
@@ -116,6 +118,18 @@ hrd-score --input out/results/case_segments.txt \
   --format sequenza --sample-id case --assembly hg38 \
   --output out/results/case_hrd.tsv
 ```
+
+For final ASCAT `.segments.txt` output, no conversion or purity/ploidy file is needed:
+
+```bash
+hrd-score --input case.segments.txt --format ascat \
+  --assembly hg38 --output case.hrd.tsv
+```
+
+Use `--assembly hg19` for GRCh37. Sample IDs come from the input's `sample`
+column; do not supply `--sample-id`. The container accepts the same arguments
+(mount the input/output directory as above). Existing 0.1.0 installations/images
+must be upgraded or rebuilt to recognize `ascat`.
 
 For another caller, map its allele-specific segment columns to the generic
 schema below (the caller need not use Sequenza at all):
@@ -189,6 +203,19 @@ SampleID	Chromosome	Start_position	End_position	total_cn	A_cn	B_cn
 The Sequenza adapter requires `chromosome`, `start.pos`, `end.pos`, `CNt`, `A`,
 `B` plus an explicit `--sample-id`. It does not load Sequenza or refit anything.
 
+The ASCAT adapter (`--format ascat`, `hrd_from_ascat()`) requires the standard
+[ASCAT segment columns](https://github.com/VanLoo-lab/ascat/blob/master/ASCAT/R/ascat.runAscat.R):
+`sample`, `chr`, `startpos`, `endpos`, `nMajor`, `nMinor`. It maps sample and
+coordinates directly, sets `A_cn = nMajor`, `B_cn = nMinor`, and computes
+`total_cn = nMajor + nMinor`. Column order does not matter, extra columns are
+ignored, and one or multiple samples are supported. Use the final integer
+allele calls, not fractional raw estimates; balanced/neutral segments must be
+kept. Standard ASCAT positions use the default 1-based closed convention.
+The [purity/ploidy summary](https://github.com/nf-core/modules/blob/master/modules/nf-core/ascat/main.nf)
+is not read, and cannot substitute for segment data. No purity correction,
+ploidy scaling, rounding, missing-call imputation or assembly inference is
+performed. All shared validation rules above remain in force.
+
 ## Preserved scoring rules and limitations
 
 The human centromere coordinates are the exact small tables shipped upstream.
@@ -230,13 +257,15 @@ segments <- hrd_read_segments("segments.tsv", format = "generic")
 scores <- hrd_score(segments, assembly = "grch38")
 # Or adapt an in-memory Sequenza result without loading its package:
 # segments <- hrd_from_sequenza(result_table, sample_id = "case")
+# Or: segments <- hrd_read_segments("case.segments.txt", format = "ascat")
+# Or: segments <- hrd_from_ascat(ascat_segment_data_frame)
 # help("hrd_score", package = "scarHRDcore")
 ```
 
 One output row per sample: `HRD_LOH`, `TAI`, `LST`, `HRD_sum`, assembly, scope,
 autosome/missing/excluded-row counts, method version and upstream commit.
 CLI output adds input format/coordinate convention, input/engine MD5 hashes and
-`package_version`. `engine_md5` identifies the scoring source at build time,
+`package_version`. `engine_md5` identifies the scoring/adapter source at build time,
 not the installed lazy-load database; the builder verifies that fingerprint.
 These are content identities, not security signatures. R API scoring performs no file
 writes. Keep these fields with the scores; identical numbers alone do not show
@@ -263,6 +292,11 @@ upstream test sources/data are checksum-pinned; none are used at runtime.
 Algorithm and R interface tests are in the source package's `tests/` and run
 under ordinary `R CMD check` without Python or this checkout. They are omitted
 from normal installations; `R CMD INSTALL --install-tests` includes them.
+
+The [0.2.0 ASCAT checks](../../verification/hrd-ascat-2026-10-16/README.md)
+cover generic/ASCAT score equality on both assemblies, sample identities,
+invalid-input rejection and original-file provenance, plus a real Podman smoke.
+They use synthetic/schema-transformed fixtures, not a real ASCAT patient cohort.
 
 See [package evidence](../../verification/hrd-package-2026-10-06/README.md) and
 [original integration evidence](../../verification/hrd-integration-2026-10-06/README.md).

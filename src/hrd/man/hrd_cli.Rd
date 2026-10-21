@@ -17,6 +17,8 @@ hrd_install_cli(bin_dir, overwrite = FALSE)
 The installer creates a small shell launcher for the current package instance.}
 \details{
 Required CLI options are \code{--input}, \code{--format} and \code{--assembly}.
+Formats are \code{generic}, \code{sequenza} and \code{ascat}; see
+\code{\link{hrd_read_segments}} for their named-column schemas.
 Sequenza input also requires \code{--sample-id}. Optional switches are
 \code{--output}, \code{--force}, \code{--coordinates} and \code{--allow-partial}.
 Without \code{--output}, TSV goes to stdout; messages go to stderr. File output
@@ -27,7 +29,7 @@ errors to exit status 1.
 
 CLI output includes source-engine MD5, package version, input MD5, input format
 and coordinates as provenance. MD5 is a content identity, not a security claim.
-The engine hash identifies the unchanged scoring source at build time, not an
+The engine hash identifies the scoring/adapter source at build time, not an
 installed lazy-load database. Scientific behavior is described in
 \code{\link{hrd_score}}.
 

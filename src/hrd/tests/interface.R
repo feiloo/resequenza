@@ -2,7 +2,7 @@
 local({
 ns <- asNamespace("scarHRDcore")
 stopifnot(identical(sort(getNamespaceExports(ns)), sort(c("hrd_score",
-    "hrd_read_segments", "hrd_from_sequenza", "hrd_cli", "hrd_install_cli"))))
+    "hrd_read_segments", "hrd_from_sequenza", "hrd_from_ascat", "hrd_cli", "hrd_install_cli"))))
 version <- as.character(getNamespaceVersion(ns))
 stopifnot(identical(trimws(utils::capture.output(scarHRDcore::hrd_cli("--version"))),
     paste("scarHRDcore", version)))
