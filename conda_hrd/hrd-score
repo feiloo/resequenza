@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+# Resolve within this environment, never an R/R library inherited from base.
+hrd_bin="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
+SCARHRD_R_LIB="$hrd_bin/../lib/R/library" exec "$hrd_bin/Rscript" --vanilla \
+    -e 'source(file.path(Sys.getenv("SCARHRD_R_LIB"), "scarHRDcore", "exec", "hrd-score"))' "$@"

@@ -13,6 +13,10 @@ That scoped review does not claim scratch outputs are durably archived.
 
 Current evidence sets:
 
+- [hrd-conda-2026-10-21/](hrd-conda-2026-10-21/README.md): real local Conda
+  build/install from an indexed `file:///` channel, 19 installed CLI contracts,
+  6 offline build guards and an actual one-process Nextflow/Conda run with
+  generic/ASCAT scoring. Linux aarch64 only; no publication or WES/scientific rerun.
 - [hrd-container-command-2026-10-21/](hrd-container-command-2026-10-21/README.md):
   removed the fixed entrypoint; real Podman direct CLI, default help and
   Bash-launched generic/ASCAT scoring smokes passed. Not a Nextflow pipeline run.

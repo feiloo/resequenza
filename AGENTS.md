@@ -18,7 +18,7 @@ No project-specific build/test pipeline is configured yet. Until one is added, u
 
 When build/test tooling is introduced, add canonical commands to this section (for example, `make test`, `npm test`, or `pytest`).
 
-HRD component commands (no add-on R packages; offline except container builds):
+HRD component commands (no add-on R packages; container/Conda setup may download dependencies):
 
 - `./build_hrd.sh [--outdir DIR]`: pure-R `scarHRDcore` source tarball plus SHA-256
 - `./install_hrd.sh --prefix DIR [--tarball FILE]`: install library and `DIR/bin/hrd-score`; explicit `--force` for upgrades
@@ -26,6 +26,8 @@ HRD component commands (no add-on R packages; offline except container builds):
 - `SCARHRD_R_LIB=DIR/lib/R/library ./run_hrd.sh --help`: checkout compatibility wrapper
 - `./run_hrd_tests.sh`: clean R package check, installed API/upstream/CLI tests outside the checkout, installer safety and pipeline gates; small logs retained in `/tmp/scarhrd-package.*`
 - `./build_hrd_container.sh [--runtime podman|docker] [--tag IMAGE]`: direct-source HRD-only image plus tiny real-container CLI smoke; downloads the base image and R system packages, fails early if the runtime is unavailable
+- `./build_hrd_conda.sh [--outdir NEW_DIR] [--conda EXE]`: direct-source Conda package, installed CLI smoke, indexed local channel and Nextflow environment YAML; requires conda-build/conda-index, no base install or upload
+- `nextflow run ./conda_hrd/smoke.nf -with-conda --hrd_env /absolute/path/environment.yml -work-dir ephemeral_build_testdata/hrd-nextflow-work`: optional tiny real Nextflow/Conda integration smoke
 - `./run_sequenza_redesign.sh ... --hrd`: opt-in post-CNV stage, requiring all 22 autosomes
 
 See `src/hrd/README.md` for the schema and scientific limitations. Never infer

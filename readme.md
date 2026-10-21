@@ -61,6 +61,12 @@ explicitly. The helper builds and runs a tiny real-container scoring smoke. See
 [container usage](src/hrd/README.md#small-standalone-container) for mounted inputs,
 Docker, and the scope of the completed Podman/arm64 check.
 
+For a locally installable Conda package, use `./build_hrd_conda.sh --outdir NEW_DIR`
+from a build environment containing `conda-build` and `conda-index`. It produces
+`r-scarhrdcore`, an indexed `file:///` channel and `environment.yml` for Nextflow's
+process `conda` directive. See [Conda / Nextflow usage](conda_hrd/README.md),
+including why installing only into `base` is not sufficient.
+
 ## Legacy Sequenza BAM-mode workflow
 
 this project, improvements and ports are based on sequenza-utils tag 3.0.0 commit: 628964e0041567352edb42288ed8ae81f263cd42

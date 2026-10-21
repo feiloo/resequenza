@@ -66,6 +66,25 @@ There is no compilation and no third-party R dependency. Declared minimum R is
 3.5.0; the current packaging checks were run on R 4.5.3/Linux. This is a local
 source distribution, not a CRAN/Bioconductor/Conda publication.
 
+## Local Conda package / Nextflow
+
+With `conda-build` and `conda-index` installed in a dedicated build environment:
+
+```bash
+./build_hrd_conda.sh --outdir "$PWD/ephemeral_build_testdata/hrd-conda-local"
+conda env create --prefix /path/to/new-hrd-env \
+  --file "$PWD/ephemeral_build_testdata/hrd-conda-local/environment.yml"
+/path/to/new-hrd-env/bin/hrd-score --help
+```
+
+This builds `r-scarhrdcore` directly from source, runs tiny generic/ASCAT CLI
+smokes, and produces an indexed local `file:///` channel plus an environment
+YAML. Use that YAML in a Nextflow process's `conda` directive, with
+`-with-conda`; installing HRD into `base` is not a substitute for declaring the
+process dependency. No upload or base-environment install is performed.
+See [Conda build/install, Nextflow and later hosting](../../conda_hrd/README.md)
+for commands, runtime constraints and the reusable Nextflow smoke.
+
 ## Small standalone container
 
 From the repository root:

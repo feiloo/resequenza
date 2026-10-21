@@ -1,0 +1,36 @@
+{% set version = load_file_regex(load_file="../src/hrd/DESCRIPTION", regex_pattern="(?m)^Version: ([^\n]+)", from_recipe_dir=True).group(1) %}
+
+package:
+  name: r-scarhrdcore
+  version: {{ version }}
+
+source:
+  path: ../src/hrd
+
+build:
+  number: 0
+  string: r46_0
+  noarch: generic
+
+requirements:
+  host:
+    - r-base 4.6.*
+  run:
+    - r-base >=4.6,<4.7
+    - __unix
+
+test:
+  files:
+    - smoke.R
+  commands:
+    - hrd-score --version
+    - hrd-score --help
+    - Rscript --vanilla smoke.R
+
+about:
+  summary: Standalone allele-specific genomic scar scoring, without caller dependencies
+  license: MIT
+  license_file: inst/UPSTREAM-LICENSE
+  description: >-
+    Pure-R scarHRDcore and the hrd-score CLI for generic, Sequenza and ASCAT
+    segments. A derivative of scarHRD, not a clinical HRD classifier.

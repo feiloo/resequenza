@@ -79,6 +79,18 @@ ASCAT known-score smokes. This is format/regression validation, not a real ASCAT
 cohort, new WES run or biological truth benchmark.
 [ASCAT evidence](verification/hrd-ascat-2026-10-16/README.md).
 
+HRD Conda delivery update (2026-10-21): `./build_hrd_conda.sh` builds the small
+`r-scarhrdcore` package directly from source, smoke-tests it and emits an indexed
+local channel plus a Nextflow environment YAML using `file:///`. Real build and
+separate-prefix install passed on Linux aarch64/R 4.6.1, as did 19 installed CLI
+contracts, 6 builder safety guards and one real Nextflow 26.10.3 process that
+created/activated its own Conda environment and scored generic/ASCAT fixtures
+2/2/2, sum 6. No base install or publication; R's dependency tree remains much
+larger than the ~75 KiB HRD artifact. Other platforms/remote executors, hosted
+channel publication, full dependency locking and the scientific/WES gates above
+are not covered. [Usage](conda_hrd/README.md);
+[evidence](verification/hrd-conda-2026-10-21/README.md).
+
 ### CNV and preprocessing
 
 - CNV-001: shared finite-uncertainty policy and rejection of unsupported or

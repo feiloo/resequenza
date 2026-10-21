@@ -63,6 +63,7 @@ SCARHRD_TEST_TARBALL="$tarball" python3 "${script_dir}/tests/test-hrd-install.py
 SCARHRD_R_LIB="$work/library" SCARHRD_TEST_RUNNER="${script_dir}/run_hrd.sh" \
   python3 "$work/test-hrd-cli.py" 2>&1 | tee "$work/checkout-cli.log"
 python3 "${script_dir}/tests/test-hrd-pipeline.py" 2>&1 | tee "$work/pipeline-gates.log"
+python3 "${script_dir}/tests/test-hrd-conda.py" 2>&1 | tee "$work/conda-build-guards.log"
 du -sh "$work"
 echo "[OK] HRD package, installed CLI, upstream parity, installer and pipeline gates passed."
 echo "[INFO] Artifacts/logs: $work"
